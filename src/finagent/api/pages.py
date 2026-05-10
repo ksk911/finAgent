@@ -84,7 +84,7 @@ async def blog_index():
         '<div class="flex items-center gap-8"><a href="/" class="text-xl font-extrabold text-gray-900 tracking-tight">Arth</a>'
         '<a href="/blogs" class="text-sm font-medium text-emerald-600">Blog</a></div>'
         '<div class="flex items-center gap-6"><a href="/demo" class="text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors">Product</a>'
-        '<a href="/waitlist" class="text-sm font-medium text-white bg-gray-900 px-4 py-2 rounded-lg hover:bg-gray-800 transition-colors">Get Access</a></div>'
+        '<a href="/" class="text-sm font-medium text-white bg-gray-900 px-4 py-2 rounded-lg hover:bg-gray-800 transition-colors">Get Access</a></div>'
         '</div></nav>'
         f'<div class="max-w-5xl mx-auto px-6 py-12"><h1 class="text-3xl font-extrabold text-gray-900 mb-2">Blog</h1>'
         f'<p class="text-gray-500 mb-10">Insights on personal finance, investing, and building wealth.</p>'
