@@ -7,32 +7,50 @@
 <script src="https://cdn.tailwindcss.com"></script>
 <style>
   .blog-body h2 { font-size: 1.375rem; font-weight: 800; color: #111827; margin: 2rem 0 0.75rem; }
-  .blog-body p { color: #4b5563; line-height: 1.8; margin-bottom: 1rem; }
-  .blog-body ul { list-style: disc; padding-left: 1.5rem; margin-bottom: 1rem; }
-  .blog-body li { color: #4b5563; line-height: 1.8; margin-bottom: 0.5rem; }
+  .blog-body p { color: #374151; line-height: 1.9; margin-bottom: 1.25rem; font-size: 1.0625rem; }
+  .blog-body ul { list-style: disc; padding-left: 1.5rem; margin-bottom: 1.25rem; }
+  .blog-body li { color: #374151; line-height: 1.9; margin-bottom: 0.5rem; font-size: 1.0625rem; }
   .blog-body strong { color: #111827; }
-  .blog-body em { color: #9ca3af; }
+  .blog-body em { color: #6b7280; font-style: italic; }
 </style>
 </head>
-<body class="bg-gray-50 min-h-screen">
-  <nav class="bg-white border-b sticky top-0 z-10">
-    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center gap-3">
-      <a href="/demo" class="flex items-center gap-2 text-sm font-bold text-gray-500 hover:text-gray-900">← Back to Arth</a>
+<body class="bg-white min-h-screen">
+  <nav class="border-b border-gray-100 sticky top-0 z-10 bg-white/95 backdrop-blur-sm">
+    <div class="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-8">
+        <a href="/" class="text-xl font-extrabold text-gray-900 tracking-tight">Arth</a>
+        <a href="/blogs" class="text-sm font-medium text-emerald-600">Blog</a>
+      </div>
+      <div class="flex items-center gap-6">
+        <a href="/demo" class="text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors">Product</a>
+        <a href="/waitlist" class="text-sm font-medium text-white bg-gray-900 px-4 py-2 rounded-lg hover:bg-gray-800 transition-colors">Get Access</a>
+      </div>
     </div>
   </nav>
-  <article class="max-w-3xl mx-auto px-4 py-8">
-    <img src="{{IMAGE}}" alt="" class="w-full h-56 sm:h-72 object-cover rounded-2xl mb-8">
-    <div class="mb-6">
-      <span class="text-xs font-bold text-emerald-600 uppercase tracking-widest">{{READ_TIME}}</span>
-      <h1 class="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight mt-2 leading-tight">{{TITLE}}</h1>
+  <article class="max-w-2xl mx-auto px-6 py-12">
+    <div class="mb-8">
+      <span class="text-xs font-semibold text-emerald-600 uppercase tracking-widest">{{READ_TIME}}</span>
+      <h1 class="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight mt-3 leading-tight">{{TITLE}}</h1>
     </div>
+    <img src="{{IMAGE}}" alt="" class="w-full h-56 sm:h-72 object-cover rounded-xl mb-10">
     <div class="blog-body">{{BODY}}</div>
-    <div class="mt-12 pt-8 border-t">
-      <div class="bg-gradient-to-br from-gray-900 to-emerald-900 rounded-2xl p-6 text-center">
-        <p class="text-white font-bold text-lg mb-2">Want to run these numbers on YOUR finances?</p>
-        <a href="/demo" class="inline-block bg-emerald-500 text-white font-bold px-6 py-3 rounded-xl hover:bg-emerald-400 transition-all">Try Arth Free →</a>
+    <div class="mt-14 pt-8 border-t border-gray-100">
+      <div class="bg-gray-50 rounded-xl p-8 text-center">
+        <p class="text-gray-900 font-bold text-lg mb-1">Run these numbers on your finances</p>
+        <p class="text-gray-500 text-sm mb-4">Arth looks at your full picture and tells you what actually matters.</p>
+        <a href="/waitlist" class="inline-block bg-gray-900 text-white font-semibold px-6 py-3 rounded-lg hover:bg-gray-800 transition-colors">Get Access →</a>
       </div>
     </div>
   </article>
+  <footer class="border-t border-gray-100 py-8">
+    <div class="max-w-5xl mx-auto px-6 flex justify-between items-center text-sm text-gray-400">
+      <span>© 2026 Arth</span>
+      <div class="flex gap-6">
+        <a href="/blogs" class="hover:text-gray-600">Blog</a>
+        <a href="/about" class="hover:text-gray-600">About</a>
+        <a href="/demo" class="hover:text-gray-600">Product</a>
+      </div>
+    </div>
+  </footer>
 </body>
 </html>
