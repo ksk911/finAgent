@@ -44,10 +44,10 @@ async function handleGoogleCredential(response) {
     const data = await res.json();
     if (data.status === 'ok') {
       if (typeof trackEvent === 'function') trackEvent('sign_in', { method: 'google' });
-      // Check access status before redirecting
-      const me = await fetch('/auth/me').then(r => r.json());
-      if (me.access === 'active') {
+      if (data.access === 'active') {
         window.location.href = '/app';
+      } else if (data.access === 'blocked') {
+        window.location.href = '/';
       } else {
         window.location.href = '/waitlist';
       }

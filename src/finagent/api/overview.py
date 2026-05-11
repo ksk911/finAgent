@@ -391,7 +391,7 @@ async def overview_demo():
         "context_actions": ctx_actions,
         "has_holdings": len(holdings) > 0,
         "has_profile": profile is not None and profile.onboarding_complete,
-        "user_name": profile.name if profile else "Suraj",
+        "user_name": profile.name if profile and profile.name else "",
     })
 
 

@@ -137,7 +137,7 @@ async def get_holdings(request: Request):
 @router.post("/demo")
 async def demo(request: Request):
     """Load a demo portfolio for users to explore without uploading."""
-    user_id = get_user_id(request) or DEMO_USER_ID
+    user_id = DEMO_USER_ID  # Always use demo user, never overwrite real user data
     log.info(f"[demo] resolved user_id={user_id}")
     from datetime import date as _date
     from finagent.models.mf import MFHolding, MFTransaction

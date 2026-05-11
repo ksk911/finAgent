@@ -1,6 +1,7 @@
 """Single-user SQLite storage for parsed financial data."""
 import json
 import logging
+import os
 import sqlite3
 from dataclasses import asdict
 from datetime import date, datetime, timezone
@@ -8,6 +9,8 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 from finagent.models.mf import MFHolding, MFTransaction
+
+_DEV_MODE = os.environ.get("DEV_MODE", "").lower() in ("1", "true")
 from finagent.models.goal import Goal
 from finagent.models.profile import UserProfile
 
@@ -228,9 +231,11 @@ def get_or_create_user(google_id: str, email: str = "", name: str = "", picture:
         conn.commit()
         conn.close()
         return row[0]
-    cur = conn.execute("INSERT INTO users (google_id, email, name, picture) VALUES (?, ?, ?, ?)", (google_id, email, name, picture))
+    access = "active" if _DEV_MODE else "waitlist"
+    cur = conn.execute("INSERT INTO users (google_id, email, name, picture, access_status) VALUES (?, ?, ?, ?, ?)", (google_id, email, name, picture, access))
     conn.commit()
     uid = cur.lastrowid
+    log.info(f"Created user {uid} with access={access}")
     conn.close()
     return uid
 

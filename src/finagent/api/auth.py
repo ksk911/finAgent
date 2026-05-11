@@ -22,7 +22,8 @@ async def auth_google(request: Request):
     try:
         token, user_info = create_session(credential)
         user_id = get_or_create_user(user_info["google_id"], user_info["email"], user_info["name"], user_info["picture"])
-        resp = JSONResponse({"status": "ok", "user": {"name": user_info["name"], "email": user_info["email"], "picture": user_info["picture"]}})
+        access = get_user_access_status(user_id)
+        resp = JSONResponse({"status": "ok", "access": access, "user": {"name": user_info["name"], "email": user_info["email"], "picture": user_info["picture"]}})
         resp.set_cookie("session", token, max_age=7 * 86400, httponly=True, samesite="lax")
         return resp
     except Exception as e:
