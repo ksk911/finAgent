@@ -1,8 +1,8 @@
 <p align="center">
-  <h1 align="center">FinBestie</h1>
+  <h1 align="center">Arth</h1>
   <p align="center"><strong>Your money, your agent, your rules.</strong></p>
   <p align="center">
-    <a href="https://captwist.in">Live Demo</a> · <a href="#-quick-start">Local Setup</a> · <a href="./ARCHITECTURE.md">Architecture</a> · <a href="./ROADMAP.md">Roadmap</a>
+    <a href="https://askarth.com">Live Demo</a> · <a href="#-quick-start">Local Setup</a> · <a href="./ARCHITECTURE.md">Architecture</a> · <a href="./ROADMAP.md">Roadmap</a>
   </p>
   <p align="center">
     <img src="https://img.shields.io/badge/python-3.11+-blue" alt="Python 3.11+">
@@ -15,18 +15,11 @@
 
 An open-source AI financial agent that works exclusively for **you**. No commissions, no hidden incentives, no conflicts of interest. You employ the agent — not the other way around.
 
+![Arth — AI financial advisor](screenshots/01-landing-page.png)
+
 ## 🚀 Quick Start
 
-Get FinBestie running locally in under 2 minutes.
-
-### Prerequisites
-
-- Python 3.11+
-- An LLM provider (any one of these):
-  - [Gemini API key](https://aistudio.google.com/apikey) (free tier works) — set in `config.toml`
-  - `kiro-cli`, `claude`, or `gemini` CLI installed locally
-
-### Option A: One-liner (recommended)
+**Requirements:** Python 3.11+ and an LLM provider — either a [Gemini API key](https://aistudio.google.com/apikey) (free tier works) or a local CLI (`kiro-cli`, `claude`, or `gemini`).
 
 ```bash
 git clone https://github.com/Suraj1074/finagent.git
@@ -34,39 +27,77 @@ cd finagent
 ./start.sh
 ```
 
-`start.sh` handles everything — creates a virtual environment, installs dependencies, copies default config, and starts the server.
+That's it. The script creates a virtual environment, installs dependencies, sets up default config, and starts the server at **http://localhost:8000**.
 
-### Option B: Manual setup
+## 📖 User Guide
 
-```bash
-git clone https://github.com/Suraj1074/finagent.git
-cd finagent/src
+### First-Time Setup (Onboarding)
 
-# Create and activate virtual environment
-python3.11 -m venv .venv
-source .venv/bin/activate
+When you sign in for the first time, Arth walks you through a 3-step profile setup:
 
-# Install dependencies
-pip install -e .
+**Step 1 — About You**
+- Name, age, occupation, city, marital status
+- This helps Arth personalize advice for your life stage and location
 
-# Configure
-cp config.toml.example config.toml
-# Edit config.toml — add your Gemini API key or set default = "auto" for CLI
+**Step 2 — Monthly Money Flow**
+- In-hand salary, fixed expenses, EMIs, monthly investments/SIPs
+- Arth uses this to compute your savings rate and identify surplus
 
-# Run
-python -m finagent.main
-```
+**Step 3 — Safety Net**
+- Term life cover, health insurance cover, risk appetite
+- Arth flags insurance gaps and calibrates fund recommendations to your risk tolerance
 
-Open **http://localhost:8000** — you should see the FinBestie dashboard.
+> Every field is optional — skip anything and update later from the Profile tab.
 
-### Upload Your First Statement
+After onboarding, Arth opens the chat and gives you an initial assessment based on what you shared. From here, the conversation is continuous — Arth remembers everything and builds on it.
 
-1. Download your mutual fund statement from [CAMS](https://www.camsonline.com/Investors/Statements/Consolidated-Account-Statement) or [KFintech](https://mfs.kfintech.com/investor/) (PDF format, "Detailed" statement)
-2. Click **Review My Portfolio** on the landing page
-3. Upload the PDF
+### What You Can Do
+
+| Tab | What's there |
+|-----|-------------|
+| **Overview** | Net worth, asset allocation, cash flow, smart nudges, data gaps |
+| **Mutual Funds** | Holdings table, returns (XIRR), NAV charts, benchmark comparison, insights |
+| **Goals** | Financial goals with progress tracking, fund allocation per goal |
+| **Profile** | Your financial data — income, expenses, insurance, assets |
+| **Chat** (sidebar) | Ask anything — Arth reasons over your complete financial picture |
+
+### Chat: What to Ask
+
+Arth understands natural language. Some things you can ask:
+
+- "Give me a summary of my portfolio"
+- "Which of my funds has the highest expense ratio?"
+- "Should I switch from regular to direct plans?"
+- "How did Parag Parikh do during COVID?"
+- "Do I need term life insurance? What cover amount?"
+- "I have ₹20K surplus monthly — where should it go?"
+- "Create a retirement goal — I want to retire at 50"
+- "I have a home loan at 8.5%, ₹15K EMI, 18 years left"
+
+Arth also picks up financial data from your messages automatically. If you say "I earn ₹1.5L/month and pay ₹25K rent", it extracts and saves that to your profile without you needing to fill forms.
+
+### Adding Your Data
+
+**Upload your Mutual Fund statement (CAS)**
+
+1. Download your CAS from [CAMS](https://www.camsonline.com/Investors/Statements/Consolidated-Account-Statement) or [KFintech](https://mfs.kfintech.com/investor/) — choose "Detailed" PDF format
+2. Click the **Upload** button (📤) in the top bar
+3. Enter your PDF password (usually your PAN in uppercase, e.g. `ABCDE1234F`)
 4. Within seconds: parsed holdings, live NAV enrichment, portfolio insights, and benchmark comparisons
 
-> 💡 Your data stays on your machine. The PDF is parsed locally, stored in a local SQLite database, and never sent anywhere except to the LLM for analysis.
+**Tell Arth about other assets via chat**
+
+- **EPF/PPF** — "My EPF balance is ₹8.2L, PPF is ₹3L"
+- **FDs** — "I have a ₹5L FD in SBI at 7.1%"
+- **Gold** — "I have 50g in SGBs worth ₹3.8L"
+- **ESOP/RSU** — "I have ₹3.3L vested Amazon stock"
+- **Real Estate** — "I own a flat in Bangalore worth ₹80L"
+- **Loans** — "Car loan: ₹5L principal, ₹15K EMI"
+- **NPS** — "NPS balance is ₹3.5L in Tier 1"
+
+Arth saves these to your profile and includes them in your net worth and allocation analysis.
+
+> 💡 Your data stays on your machine (self-hosted) or our server (hosted version). The PDF is parsed locally, stored in SQLite, and only sent to the LLM for analysis — never to third parties.
 
 ## The Problem
 
@@ -78,7 +109,7 @@ Your mutual funds don't know about your insurance. Your insurance app doesn't kn
 
 ## The Solution
 
-FinBestie is an AI agent that:
+Arth is an AI agent that:
 
 - **Sees everything** — Upload any financial document (MF statements, insurance policies, loan agreements, tax forms). Each one joins your complete financial picture.
 - **Reasons across products** — "Your ELSS is pointless because EPF already maxes Section 80C." No app today can tell you this because no app sees both.
@@ -89,28 +120,21 @@ FinBestie is an AI agent that:
 
 ```
 You: Upload CAMS mutual fund statement
-FinBestie: Parses 47 holdings, enriches with live NAV data, flags 3 funds
-           with expense ratios 2x higher than index alternatives
+Arth: Parses 6 holdings, enriches with live NAV data, computes XIRR per fund,
+      flags 2 regular-plan funds costing you ₹4,200/year in hidden commissions
 
-You: "Should I prepay my home loan or invest more in mutual funds?"
-FinBestie: Compares your loan interest rate (8.5%) against your portfolio
-           returns (12.3% CAGR), factors in tax benefits on both sides,
-           and gives you a clear recommendation with the math shown
+You: "How did Parag Parikh mutual fund perform during COVID?"
+Arth: Fetches full NAV history — fund dropped 28.4% peak-to-trough in March 2020,
+      recovered in 5 months. Your SIP bought units at the dip, boosting XIRR by 3.2%.
+
+You: "Create a retirement goal — I want to retire at 50"
+Arth: Uses your age (32), expenses (₹55K/mo), and 6% inflation to compute
+      target corpus of ₹6.5 Cr. Links your flexi-cap and balanced funds at 60/40.
 ```
-
-## What You Get Today
-
-- 📊 **Portfolio Dashboard** — Holdings, allocation breakdown, portfolio growth chart
-- 📈 **Returns Analysis** — Per-fund and portfolio-level XIRR, gains tracking
-- 🏆 **Benchmark Comparison** — Compare your returns against Nifty 50, Midcap, Smallcap, Gold (money-weighted)
-- 💡 **10 AI-Generated Insights** — "What's working" + "Worth a look" grounded in your actual data
-- 💬 **AI Chat** — Ask questions about your portfolio in natural language
-- 🔐 **Google Sign-In** — Your portfolio is tied to your account, private to you
-- 📱 **Responsive UI** — Works on desktop and mobile
 
 ## Architecture
 
-FinBestie uses a **domain-rich, adapter-thin** architecture:
+Arth uses a **domain-rich, adapter-thin** architecture:
 
 - **Domain Agents** — Deep expertise per financial product (mutual funds, insurance, loans, tax)
 - **Orchestrator** — Routes questions to the right agent(s), combines cross-product reasoning
@@ -118,104 +142,9 @@ FinBestie uses a **domain-rich, adapter-thin** architecture:
 
 > 📐 Full architecture: [ARCHITECTURE.md](./ARCHITECTURE.md)
 
-## Configuration
-
-The config file lives at `src/config.toml` (copied from `config.toml.example` on first run):
-
-```toml
-[llm]
-default = "auto"        # "auto" picks whatever CLI is installed
-                        # "gemini", "kiro", "claude", or "api" for explicit choice
-
-[llm.api]
-# gemini_key = ""       # needed only if default = "api"
-
-[server]
-host = "0.0.0.0"
-port = 8000
-```
-
-| Setting | What it does |
-|---------|-------------|
-| `llm.default = "auto"` | Auto-detects installed LLM CLI (kiro-cli, claude, gemini) |
-| `llm.default = "api"` | Uses API key from `[llm.api]` section instead of CLI |
-| `server.port` | Change the port (default 8000) |
-
-## Project Structure
-
-```
-finagent/
-├── start.sh                 # One-command setup + launch
-├── src/
-│   ├── config.toml.example  # Config template
-│   ├── pyproject.toml       # Python dependencies
-│   ├── finagent/
-│   │   ├── main.py          # FastAPI app + routes
-│   │   ├── auth.py          # Google OAuth
-│   │   ├── config.py        # Config loader
-│   │   ├── agents/          # Domain-specific AI agents
-│   │   ├── connectors/      # PDF parsers (CAMS, KFintech)
-│   │   ├── analytics/       # Returns, benchmarks, insights
-│   │   ├── llm/             # LLM provider abstraction
-│   │   └── storage/         # SQLite persistence
-│   ├── ui/                  # Frontend (HTML + JS + CSS)
-│   └── tests/               # pytest suite
-└── docs/                    # Research + persona reviews
-```
-
-## Current Status
-
-✅ **Live** at [captwist.in](https://captwist.in) — 185+ commits.
-
-| Feature | Status |
-|---------|--------|
-| Mutual Fund analysis (CAMS/KFintech) | ✅ Live |
-| Portfolio dashboard + charts | ✅ Live |
-| Benchmark comparison (5 indices) | ✅ Live |
-| AI insights engine (10 insights) | ✅ Live |
-| AI chat | ✅ Live |
-| Google Sign-In | ✅ Live |
-| Goal-based planning (8 templates) | ✅ Live |
-| Fund allocation per goal | ✅ Live |
-| EPF/NPS/Stocks connectors | 🔜 Next |
-| Cross-asset unified dashboard | 🔜 Planned |
-
-> See [ROADMAP.md](./ROADMAP.md) for the full plan.
-
-## 🧪 Running Tests
-
-```bash
-cd src
-
-# Install dev dependencies (once)
-pip install -e ".[dev]"
-
-# Run all unit tests
-pytest
-
-# Run a specific test file
-pytest tests/test_unified_asset_layer.py
-
-# Run with verbose output
-pytest -v
-
-# Include E2E tests (requires kiro-cli or gemini CLI installed)
-pytest -m e2e
-
-# Run everything (unit + E2E)
-pytest -m ""
-```
-
-> Unit tests run fast (~5s). E2E tests call a real LLM and take ~60-90s.
-
 ## Contributing
 
-Contributions welcome:
-
-1. Fork the repo
-2. Create a feature branch (`git checkout -b feature/my-feature`)
-3. Run tests: `cd src && pytest`
-4. Submit a PR
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for local setup, testing, and PR workflow.
 
 ## License
 

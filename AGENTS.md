@@ -1,11 +1,13 @@
-# AGENTS.md — FinAgent Project Guide
+# AGENTS.md — Arth Project Guide
 
 > This file is for AI agents working on this repo. Read this first.
+>
+> **Naming:** Public brand is **Arth**. Python package is `finagent`. Domain: captwist.in.
 
 ## Repo Layout
 
 ```
-finagent/
+arth (finagent)/
 ├── src/              # Product code (Python + FastAPI)
 │   ├── finagent/     # Main package
 │   │   ├── llm/      # LLM provider abstraction (CLI-first)
@@ -30,7 +32,7 @@ finagent/
 | `ARCHITECTURE.md` | System design — domain-rich adapter-thin pattern, routing, data models |
 | `DESIGN_PLAN.md` | Implementation plan — LLM strategy, build order, success criteria |
 | `ROADMAP.md` | 4-phase timeline with weekly targets |
-| `README.md` | User-facing: what is FinAgent + quick start |
+| `README.md` | User-facing: what is Arth + quick start |
 
 ## Architecture Decisions (Do Not Revisit)
 
@@ -38,8 +40,8 @@ finagent/
 - **Rich domain models** — each domain has its own dataclasses. No flat schemas.
 - **Thin cross-domain adapter** — `FinancialSummary` is the only type the orchestrator sees.
 - **No agent frameworks** — no LangChain, CrewAI, AutoGen. Custom routing is simpler.
-- **CLI-first LLM** — `KiroCLIProvider` via `asyncio.create_subprocess_exec`. API provider is future.
-- **Local-first** — SQLite per user, data never leaves their machine.
+- **CLI-first LLM** — `KiroCLIProvider` via `asyncio.create_subprocess_exec`. Gemini API for cloud.
+- **Local-first** — SQLite per deployment, data stays on our VM or user's machine.
 - **Global architecture** — India beachhead, but code is market-agnostic. Multi-currency, pluggable connectors.
 
 ## Coding Conventions
@@ -56,12 +58,28 @@ finagent/
 ./start.sh          # One-command: venv + deps + launch
 ```
 
+## Testing
+
+```bash
+cd src
+
+pytest                    # Unit tests only (~5s)
+pytest -v                 # Verbose output
+pytest -m e2e             # E2E tests (needs LLM CLI)
+pytest -m ""              # Everything (unit + E2E)
+pytest tests/models/      # Specific directory
+```
+
+- Unit tests don't need an LLM — they mock or skip LLM calls.
+- E2E tests call a real LLM (kiro-cli or gemini) and take ~60-90s.
+- Always run `pytest` before pushing to `dev`.
+
 ## Current Sprint
 
-- **Phase 1, Week 2** (target: Apr 11, 2026)
-- Focus: MF domain agent + CAMS connector + chat UI
-- LLM provider: kiro-cli (zero cost)
-- See `DESIGN_PLAN.md` Section 4 for build order
+- **Phase 2** — Unified Investment Tracker + Cross-Asset Reasoning
+- Phase 1 (MF agent + portfolio tracker + goals + onboarding) is COMPLETE and deployed
+- Focus: Cross-product reasoning, insurance adequacy, tax optimization
+- See `ROADMAP.md` for full status, `DESIGN_PLAN.md` Section 8 for priorities
 
 ## Development & Testing
 

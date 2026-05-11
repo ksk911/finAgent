@@ -1,8 +1,10 @@
-# FinAgent — Architecture Document
+# Arth — Architecture Document
 
 > **Your money, your agent, your rules.**
 
-This document explains not just *what* FinAgent's architecture looks like, but *why* every design decision was made. It's written for contributors, early users, and anyone evaluating whether this approach is sound.
+This document explains not just *what* Arth's architecture looks like, but *why* every design decision was made. It's written for contributors, early users, and anyone evaluating whether this approach is sound.
+
+> **Naming:** The product is publicly branded as **Arth** (meaning "wealth/purpose" in Hindi). The Python package remains `finagent` for historical reasons. The domain is [captwist.in](https://captwist.in).
 
 ---
 
@@ -61,7 +63,7 @@ Why modes instead of separate agents? Because the same domain knowledge powers a
 
 Production finance apps (Mezzi, Monarch Money, Copilot) all learned the same lesson: **don't let the LLM decide which tool to call.** LLM-driven routing degrades with 10+ tools and produces unpredictable behavior.
 
-FinAgent uses **intent classification → deterministic routing**:
+Arth uses **intent classification → deterministic routing**:
 
 ```
 User query → Intent Classifier → Route to domain agent + mode
@@ -379,7 +381,7 @@ Frameworks like LangChain let the LLM decide which tool to call via function des
 
 Production finance apps (Mezzi, Monarch, Copilot Money) all converged on the same pattern: **pre-computed analytics + deterministic pipelines + LLM at the presentation layer.**
 
-### FinAgent's Routing
+### Arth's Routing
 
 ```
 User: "Does my health insurance cover knee surgery?"
@@ -474,7 +476,7 @@ Notice: the agent combined **analyze** (your data) with a lightweight **research
                     Closed Source          Open Source
                    ┌──────────────────┬──────────────────┐
                    │                  │                  │
-  Agent-first      │  Mezzi           │  FinAgent ← US  │
+  Agent-first      │  Mezzi           │  Arth ← US     │
   (AI reasons      │  (US, invest-    │                  │
    over your data) │   ment only)     │  EMPTY QUADRANT  │
                    │                  │                  │
@@ -488,7 +490,7 @@ Notice: the agent combined **analyze** (your data) with a lightweight **research
                    └──────────────────┴──────────────────┘
 ```
 
-FinAgent occupies the **open-source + agent-first** quadrant — currently empty globally. The closest competitor (Mezzi) is closed-source, US-only, and investment-only (no insurance, no loans, no cross-product reasoning).
+Arth occupies the **open-source + agent-first** quadrant — currently empty globally. The closest competitor (Mezzi) is closed-source, US-only, and investment-only (no insurance, no loans, no cross-product reasoning).
 
 ## Tech Stack Summary
 
@@ -509,26 +511,42 @@ FinAgent occupies the **open-source + agent-first** quadrant — currently empty
 
 ---
 
-## What's Next: Phase 1 Build Plan
+## Implementation Status
 
-Phase 1 delivers the **MF domain agent** as proof of the architecture:
+Phase 1 (MF domain agent) is **complete and deployed**. The architecture proved out exactly as designed:
 
-1. **Core abstractions** — `FinancialSummary`, `DomainAgent` ABC, `Connector` ABC, `Orchestrator` skeleton
-2. **MF rich model** — `MFHolding`, `MFTransaction` with full casparser field mapping
-3. **CAMS connector** — Upload PDF → casparser → `MFHolding` objects → stored
-4. **AMFI enrichment** — mftool lookup for live NAV, scheme metadata
-5. **MF analyze mode** — Answer questions about user's portfolio (expense ratios, returns, tax)
-6. **MF research mode** — Search AMFI data for better fund alternatives
-7. **Intent classifier + router** — Classify query → route to agent + mode
-8. **Knowledge graph** — Track tax sections, risk relationships
-9. **Chat API** — FastAPI endpoint for natural language queries
-10. **Web UI** — Upload documents + chat interface
-11. **Deploy** — Railway/Render free tier
+| Component | Status | Notes |
+|-----------|--------|-------|
+| Core abstractions | ✅ | `FinancialSummary`, `DomainAgent` ABC, `Connector` ABC |
+| MF rich model | ✅ | `MFHolding`, `MFTransaction` with full casparser mapping |
+| CAMS connector | ✅ | Upload PDF → casparser → `MFHolding` → stored |
+| AMFI enrichment | ✅ | Live NAV, category, AUM, expense ratio, Morningstar |
+| MF analyze mode | ✅ | Expense ratios, returns, overlap, XIRR |
+| MF research mode | ✅ | Category peer comparison, alternatives |
+| Intent classifier + router | ✅ | LLM classification + keyword fallback |
+| Chat API | ✅ | Streaming SSE + action system |
+| Web UI | ✅ | Multi-tab app (Overview, MF, Goals, Chat, Profile) |
+| Deploy | ✅ | Azure VM, CI/CD, Google OAuth |
 
-Each step is independently testable. The architecture doc you're reading now is step 0 — making sure the design is sound before writing code.
+### What's Proven
+
+- **Deterministic routing works.** Intent classification → agent dispatch is reliable and debuggable.
+- **Rich domain models pay off.** The `MFHolding` model captures everything casparser extracts; the `to_summary()` adapter keeps the orchestrator simple.
+- **Action system > function calling.** `[ACTION: ...]` markers in LLM output are simple to parse and don't require provider-specific function-calling APIs.
+- **Unified asset table > per-type tables.** Single `user_assets` table with `asset_type` column handles MF, FD, Gold, Real Estate, ESOP, EPF, NPS, Loans without schema migrations.
+
+### What's Next
+
+The architecture supports multi-domain reasoning but only the MF agent is fully built. Next:
+
+1. **Cross-domain reasoning** — Orchestrator collects `FinancialSummary` from all asset types and reasons across them (tax optimization, allocation rebalancing)
+2. **Insurance agent** — Policy document parsing, adequacy calculation, comparison
+3. **Loan agent** — EMI optimization, prepayment vs invest analysis
+4. **Knowledge graph** — NetworkX graph tracking tax section claims, product relationships
+5. **Auto-import connectors** — EPFO passbook, NPS CRA, broker APIs
 
 ---
 
-*This is a living document. As we build, we'll update it with lessons learned, performance data, and architectural changes.*
+*This is a living document. Updated as the system evolves.*
 
-*Last updated: March 22, 2026*
+*Last updated: May 11, 2026*
