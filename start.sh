@@ -40,6 +40,9 @@ if [ ! -f config.toml ]; then
     cp config.toml.example config.toml
 fi
 
+# Load env vars if .env exists
+[ -f .env ] && export $(grep -v '^#' .env | xargs)
+
 # Launch
 echo ""
 echo "🚀 Starting FinAgent on http://0.0.0.0:8000"

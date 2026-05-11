@@ -17,3 +17,7 @@ src/config.toml
 # OS
 .DS_Store
 finagent.db
+
+# Secrets
+.env
+!.env.example
