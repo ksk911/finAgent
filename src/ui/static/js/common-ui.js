@@ -21,6 +21,7 @@
     { href: '/', label: 'Home', id: 'home' },
     { href: '/about', label: 'About', id: 'about' },
     { href: '/blogs', label: 'Blog', id: 'blog' },
+    { href: '/careers', label: 'Careers', id: 'careers' },
   ];
 
   function navHTML() {
@@ -100,6 +101,7 @@
           <div class="flex flex-wrap justify-center gap-4 sm:gap-6 text-sm text-gray-500">
             <a href="/about" class="hover:text-gray-900 transition-colors">About</a>
             <a href="/blogs" class="hover:text-gray-900 transition-colors">Blog</a>
+            <a href="/careers" class="hover:text-gray-900 transition-colors">Careers</a>
             <a href="/privacy" class="hover:text-gray-900 transition-colors">Privacy</a>
             <a href="/terms" class="hover:text-gray-900 transition-colors">Terms</a>
             <a href="/disclaimer" class="hover:text-gray-900 transition-colors">Disclaimer</a>

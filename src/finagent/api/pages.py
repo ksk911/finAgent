@@ -47,6 +47,54 @@ async def disclaimer():
     f = _PAGES_DIR / "disclaimer.html"
     return f.read_text() if f.exists() else "<h1>Disclaimer</h1>"
 
+# --- Careers ---
+
+JOBS = {
+    "D58E2810": {
+        "listing": "JOB_RESEARCH_INTERN.md",
+        "assignment": "JOB_RESEARCH_INTERN_ASSIGNMENT.md",
+    },
+}
+
+
+@router.get("/careers", response_class=HTMLResponse)
+async def careers():
+    f = _UI_DIR / "careers.html"
+    return f.read_text() if f.exists() else "<h1>Careers</h1>"
+
+
+@router.get("/careers/{job_id}", response_class=HTMLResponse)
+async def careers_job_detail(job_id: str):
+    if job_id not in JOBS:
+        return HTMLResponse("<h1>Job not found</h1>", status_code=404)
+    f = _UI_DIR / "job-detail.html"
+    return f.read_text() if f.exists() else "<h1>Job Details</h1>"
+
+
+@router.get("/api/careers/{job_id}")
+async def careers_job_markdown(job_id: str):
+    from fastapi.responses import PlainTextResponse
+    if job_id not in JOBS:
+        return PlainTextResponse("# Job not found", status_code=404)
+    docs_dir = Path(__file__).parent.parent.parent.parent / "docs"
+    f = docs_dir / JOBS[job_id]["listing"]
+    return PlainTextResponse(f.read_text() if f.exists() else "# Job description not found")
+
+
+@router.get("/api/careers/{job_id}/assignment")
+async def careers_job_assignment(job_id: str):
+    from fastapi.responses import PlainTextResponse
+    if job_id not in JOBS:
+        return PlainTextResponse("# Job not found", status_code=404)
+    docs_dir = Path(__file__).parent.parent.parent.parent / "docs"
+    listing = docs_dir / JOBS[job_id]["listing"]
+    assignment = docs_dir / JOBS[job_id]["assignment"]
+    listing_content = listing.read_text() if listing.exists() else ""
+    assignment_content = assignment.read_text() if assignment.exists() else ""
+    combined = listing_content + "\n\n---\n\n" + assignment_content
+    return PlainTextResponse(combined)
+
+
 @router.get("/help/cas", response_class=HTMLResponse)
 async def help_cas():
     f = _PAGES_DIR / "help-cas.html"

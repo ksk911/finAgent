@@ -2,7 +2,7 @@
   <h1 align="center">Arth</h1>
   <p align="center"><strong>Your money, your agent, your rules.</strong></p>
   <p align="center">
-    <a href="https://askarth.com">Live Demo</a> · <a href="#-quick-start">Local Setup</a> · <a href="./ARCHITECTURE.md">Architecture</a> · <a href="./ROADMAP.md">Roadmap</a>
+    <a href="https://askarth.com">Try it Now</a> · <a href="#-quick-start">Local Setup</a> · <a href="./ARCHITECTURE.md">Architecture</a> · <a href="./ROADMAP.md">Roadmap</a>
   </p>
   <p align="center">
     <img src="https://img.shields.io/badge/python-3.11+-blue" alt="Python 3.11+">
@@ -153,5 +153,5 @@ MIT — see [LICENSE](./LICENSE).
 ---
 
 <p align="center">
-  <strong>Try it now:</strong> <a href="https://captwist.in">captwist.in</a> · <strong>Run locally:</strong> <code>./start.sh</code>
+  <strong>Try it now:</strong> <a href="https://askarth.com/">captwist.in</a> · <strong>Run locally:</strong> <code>./start.sh</code>
 </p>
