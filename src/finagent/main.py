@@ -36,10 +36,11 @@ async def add_coop_header(request, call_next):
     return response
 
 
-# Serve UI
+# Serve UI static assets (css, js, img)
 _UI_DIR = Path(__file__).parent.parent / "ui"
-if _UI_DIR.exists():
-    app.mount("/static", StaticFiles(directory=str(_UI_DIR)), name="static")
+_STATIC_DIR = _UI_DIR / "static"
+if _STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
 
 # Register all route modules
 register_routes(app)

@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Arth — Your Wealth Companion</title>
 <meta name="description" content="AI financial advisor that runs the math on YOUR numbers. Free, private, no commissions.">
-<link rel="stylesheet" href="/static/theme.css">
+<link rel="icon" type="image/png" href="/static/img/logo.png">
+<link rel="stylesheet" href="/static/css/theme.css">
 <script src="https://cdn.tailwindcss.com"></script>
 <style>
   html { scroll-behavior: smooth; }
@@ -59,7 +60,7 @@
           <div class="bg-gray-950 rounded-t-lg p-4 sm:p-6 overflow-hidden" style="min-height:280px">
             <!-- App header -->
             <div class="flex items-center justify-between mb-4">
-              <img src="/static/logo.png" alt="Arth" class="h-8">
+              <img src="/static/img/logo.png" alt="Arth" class="h-8">
               <div class="flex gap-3 text-xs text-gray-500"><span class="text-emerald-400 border-b border-emerald-400 pb-0.5">Overview</span><span>Holdings</span><span>Goals</span><span>Profile</span></div>
             </div>
             <!-- Net worth -->
@@ -305,19 +306,8 @@
   </div>
 </section>
 
-<!-- FOOTER -->
-<footer class="py-10 bg-gray-50 border-t border-gray-200">
-  <div class="max-w-5xl mx-auto px-6 flex flex-col sm:flex-row justify-between items-center gap-4">
-    <div class="text-sm text-gray-500">
-      <span class="font-semibold text-gray-700">Arth</span> · Made in India 🇮🇳
-    </div>
-    <div class="flex gap-6 text-sm text-gray-500">
-      <a href="/about" class="hover:text-gray-900">About</a>
-      <a href="/blogs" class="hover:text-gray-900">Blog</a>
-      <a href="/demo" class="hover:text-gray-900">Demo</a>
-    </div>
-  </div>
-</footer>
+<!-- FOOTER (injected by common-ui.js) -->
+<script src="/static/js/common-ui.js" data-header="false" data-active="home"></script>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <!-- Sign-in overlay -->

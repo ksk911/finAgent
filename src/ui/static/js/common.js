@@ -8,9 +8,13 @@ const $ = id => document.getElementById(id);
 const safeJson = r => {
   if (r.ok) return r.json();
   if (r.status === 401) {
-    // If we're not on the landing page, redirect to it
     if (window.location.pathname !== '/') window.location.href = '/';
     return Promise.reject(new Error('Unauthenticated'));
+  }
+  if (r.status === 403) {
+    // Waitlisted user trying to access protected resource — redirect to waitlist
+    window.location.href = '/waitlist';
+    return Promise.reject(new Error('Waitlisted'));
   }
   return Promise.reject(new Error(`Server error: ${r.status}`));
 };
@@ -40,7 +44,13 @@ async function handleGoogleCredential(response) {
     const data = await res.json();
     if (data.status === 'ok') {
       if (typeof trackEvent === 'function') trackEvent('sign_in', { method: 'google' });
-      window.location.href = '/app';
+      // Check access status before redirecting
+      const me = await fetch('/auth/me').then(r => r.json());
+      if (me.access === 'active') {
+        window.location.href = '/app';
+      } else {
+        window.location.href = '/waitlist';
+      }
     } else {
       console.error('Login failed:', data.error);
     }
@@ -84,16 +94,33 @@ function renderSignIn() {
 }
 
 // Check session on load
+// On post-login pages (/app, /demo), redirects waitlisted users to /waitlist
 async function checkSession() {
   try {
-    const data = await fetch('/auth/me').then(safeJson);
+    const resp = await fetch('/auth/me');
+    if (!resp.ok) {
+      if (resp.status === 401 && window.location.pathname !== '/') {
+        window.location.href = '/';
+      }
+      renderSignIn();
+      return null;
+    }
+    const data = await resp.json();
     if (data.status === 'ok') {
+      // Gate: if user is on a protected page but still waitlisted, redirect
+      const protectedPages = ['/app', '/demo'];
+      if (protectedPages.includes(window.location.pathname) && data.access !== 'active') {
+        window.location.href = '/waitlist';
+        // Throw to stop any further execution in the caller
+        throw new Error('Waitlisted');
+      }
       showUser(data.user);
       return data.user;
     } else {
       renderSignIn();
     }
   } catch (e) {
+    if (e.message === 'Waitlisted') throw e; // re-throw so caller's catch handles it
     renderSignIn();
   }
   return null;

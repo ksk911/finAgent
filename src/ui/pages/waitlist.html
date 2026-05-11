@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arth — You're on the list!</title>
+<meta name="description" content="You're on the Arth early access list. Enter your invite code to get started.">
+<link rel="icon" type="image/png" href="/static/img/logo.png">
+<link rel="stylesheet" href="/static/css/theme.css">
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-white min-h-screen flex flex-col antialiased">
+
+<script src="/static/js/common-ui.js" data-active="" data-hide-cta="true"></script>
+
+<main class="flex-1 flex flex-col items-center justify-center px-6 py-16">
+  <!-- Hero -->
+  <div class="text-center max-w-lg mx-auto">
+    <div class="w-20 h-20 bg-emerald-100 rounded-2xl flex items-center justify-center text-4xl mx-auto mb-6">🎉</div>
+    <h1 class="text-3xl sm:text-4xl font-extrabold text-gray-900 mb-3">You're on the list!</h1>
+    <p class="text-gray-500 text-lg mb-8">We're letting people in gradually to keep quality high. Got an invite code? Enter it below.</p>
+
+    <!-- Invite Code Form -->
+    <div class="flex gap-2 max-w-sm mx-auto mb-3">
+      <input
+        type="text"
+        id="inviteCode"
+        placeholder="ARTH-XXXXXX"
+        maxlength="12"
+        class="flex-1 px-4 py-3 border-2 border-gray-200 rounded-xl text-center text-sm font-bold uppercase tracking-widest focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all"
+      >
+      <button
+        onclick="redeemCode()"
+        class="px-6 py-3 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-xl transition-colors shadow-lg shadow-emerald-500/20"
+      >Enter</button>
+    </div>
+    <div id="inviteMsg" class="min-h-[24px] text-sm"></div>
+  </div>
+
+  <!-- What Arth Does -->
+  <div class="max-w-lg mx-auto mt-12 bg-gray-50 border border-gray-200 rounded-2xl p-6 sm:p-8">
+    <h3 class="text-sm font-bold text-gray-900 uppercase tracking-wider mb-4">While you wait — here's what Arth does</h3>
+    <ul class="space-y-3">
+      <li class="flex items-start gap-3 text-sm text-gray-600">
+        <span class="text-emerald-500 font-bold mt-0.5">→</span>
+        <span>Sees your complete financial picture (MFs, goals, loans, insurance)</span>
+      </li>
+      <li class="flex items-start gap-3 text-sm text-gray-600">
+        <span class="text-emerald-500 font-bold mt-0.5">→</span>
+        <span>Gives advice with no commission bias — runs on YOUR numbers</span>
+      </li>
+      <li class="flex items-start gap-3 text-sm text-gray-600">
+        <span class="text-emerald-500 font-bold mt-0.5">→</span>
+        <span>Tracks goals, suggests SIP allocations, flags tax inefficiencies</span>
+      </li>
+      <li class="flex items-start gap-3 text-sm text-gray-600">
+        <span class="text-emerald-500 font-bold mt-0.5">→</span>
+        <span>Works like a conversation — ask anything about your money</span>
+      </li>
+    </ul>
+  </div>
+</main>
+
+<script>
+// Check auth — redirect if not logged in or already active
+fetch('/auth/me').then(r => {
+  if (r.status === 401) { window.location.href = '/'; return; }
+  return r.json();
+}).then(data => {
+  if (data && data.access === 'active') window.location.href = '/app';
+}).catch(() => window.location.href = '/');
+
+function redeemCode() {
+  const code = document.getElementById('inviteCode').value.trim();
+  if (!code) return;
+  fetch('/auth/redeem-invite', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: code })
+  }).then(r => r.json()).then(data => {
+    const msg = document.getElementById('inviteMsg');
+    if (data.status === 'ok') {
+      msg.innerHTML = '<p class="text-emerald-600 font-semibold">✅ ' + data.message + ' Redirecting...</p>';
+      setTimeout(() => window.location.href = '/app', 1500);
+    } else {
+      msg.innerHTML = '<p class="text-red-500">' + data.error + '</p>';
+    }
+  });
+}
+
+document.getElementById('inviteCode').addEventListener('keypress', e => {
+  if (e.key === 'Enter') redeemCode();
+});
+</script>
+
+</body>
+</html>

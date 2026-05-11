@@ -4,13 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Reddit Response Tool — Arth</title>
+<link rel="icon" type="image/png" href="/static/img/logo.png">
+<link rel="stylesheet" href="/static/css/theme.css">
+<script src="https://cdn.tailwindcss.com"></script>
 <style>
 :root { --teal: #0D7377; --gold: #D4A843; --bg: #f8f9fa; --card: #fff; --text: #1a1a2e; --muted: #6c757d; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
-.header { background: var(--teal); color: white; padding: 1rem 2rem; display: flex; align-items: center; gap: 1rem; }
-.header h1 { font-size: 1.3rem; font-weight: 600; }
-.header .badge { background: var(--gold); color: var(--text); padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 600; }
 .container { max-width: 1200px; margin: 0 auto; padding: 1.5rem; }
 
 /* Input section */
@@ -59,11 +59,9 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; b
 .full-width { grid-column: 1 / -1; }
 </style>
 </head>
-<body>
-<div class="header">
-  <h1>📝 Reddit Response Tool</h1>
-  <span class="badge">ADMIN</span>
-</div>
+<body class="bg-[var(--bg)] min-h-screen flex flex-col antialiased">
+
+<script src="/static/js/common-ui.js" data-active=""></script>
 
 <div class="container">
   <!-- Input -->
