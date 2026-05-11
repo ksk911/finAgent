@@ -18,6 +18,12 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest", "pytest-asyncio", "httpx"]
+tracing = [
+    "arize-phoenix-otel>=0.16.0",
+    "openinference-semantic-conventions>=0.1.0",
+    "opentelemetry-sdk>=1.41.0",
+    "opentelemetry-semantic-conventions>=0.62b0",
+]
 
 [tool.setuptools.packages.find]
 where = ["."]
