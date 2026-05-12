@@ -70,9 +70,11 @@ KNOWN_FACTS = {
 @pytest.fixture(autouse=True)
 def setup_dummy_portfolio(tmp_path, monkeypatch):
     """Seed dummy portfolio before each test, clean up after."""
-    save_holdings(DUMMY_PORTFOLIO)
+    from tests.conftest import TEST_USER_ID
+    from finagent.storage import reconcile_and_save, clear_mf_assets
+    reconcile_and_save(TEST_USER_ID, "mf", DUMMY_PORTFOLIO, source_detail="test")
     yield
-    clear_holdings()
+    clear_mf_assets(TEST_USER_ID)
 
 
 @pytest.fixture

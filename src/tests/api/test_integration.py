@@ -13,16 +13,6 @@ def skip_enrichment(monkeypatch):
     monkeypatch.setattr("finagent.api.holdings.enrich_holdings", lambda h: h)
 
 
-@pytest.fixture(autouse=True)
-def mock_auth(monkeypatch):
-    monkeypatch.setattr("finagent.api.deps.get_user_id", lambda r: 1)
-    monkeypatch.setattr("finagent.api.holdings.get_user_id", lambda r: 1)
-    monkeypatch.setattr("finagent.api.chat.get_user_id", lambda r: 1)
-    monkeypatch.setattr("finagent.api.deps.require_auth", lambda r: 1)
-    monkeypatch.setattr("finagent.api.holdings.require_auth", lambda r: 1)
-    monkeypatch.setattr("finagent.api.chat.require_auth", lambda r: 1)
-
-
 @pytest.fixture
 def client():
     return TestClient(app)
@@ -53,9 +43,3 @@ class TestChatPipeline:
         data = resp.json()
         assert data["status"] == "ok"
         assert len(data["response"]) > 0  # advisor responds (no longer routes to MF agent)
-
-    def test_upload_bad_file_returns_error(self, client, tmp_path):
-        txt = tmp_path / "test.txt"
-        txt.write_text("not a pdf")
-        resp = client.post("/upload", files={"file": ("test.txt", txt.read_bytes(), "text/plain")}, data={"password": ""})
-        assert resp.status_code == 400

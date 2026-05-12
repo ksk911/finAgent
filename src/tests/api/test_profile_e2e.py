@@ -7,16 +7,7 @@ import pytest
 
 from fastapi.testclient import TestClient
 from finagent.main import app
-
-_TEST_UID = 888
-
-
-@pytest.fixture(autouse=True)
-def mock_auth(monkeypatch):
-    monkeypatch.setattr("finagent.api.deps.get_user_id", lambda r: _TEST_UID)
-    monkeypatch.setattr("finagent.api.profile.get_user_id", lambda r: _TEST_UID)
-    monkeypatch.setattr("finagent.api.chat.get_user_id", lambda r: _TEST_UID)
-    monkeypatch.setattr("finagent.api.deps.require_auth", lambda r: _TEST_UID)
+from tests.conftest import TEST_USER_ID as _TEST_UID
 
 
 @pytest.fixture

@@ -8,6 +8,8 @@ import pytest
 # Ensure finagent package is importable from any test subfolder
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+TEST_USER_ID = 888
+
 
 @pytest.fixture(autouse=True)
 def test_db(tmp_path, monkeypatch):
@@ -22,6 +24,32 @@ def test_db(tmp_path, monkeypatch):
     reset_engine()
     init_db()
 
+    # Create a test user with active access so auth doesn't block
+    from finagent.storage import get_or_create_user, set_user_access_status
+    uid = get_or_create_user("test-google-id", "test@arth.local", "Test User")
+    set_user_access_status(uid, "active")
+
     yield db_path
 
     reset_engine()
+
+
+@pytest.fixture(autouse=True)
+def mock_auth(monkeypatch):
+    """Bypass auth globally — all requests resolve to TEST_USER_ID.
+
+    Patches get_user_id in deps AND all consuming modules so the local
+    reference is also overridden. Sets DEV_MODE so require_auth skips
+    access_status checks.
+    """
+    monkeypatch.setenv("DEV_MODE", "1")
+    monkeypatch.setattr("finagent.api.deps._DEV_MODE", True)
+
+    # Patch get_user_id in deps (source) and all modules that import it
+    _mock_get_user_id = lambda r: TEST_USER_ID
+    monkeypatch.setattr("finagent.api.deps.get_user_id", _mock_get_user_id)
+    monkeypatch.setattr("finagent.api.profile.get_user_id", _mock_get_user_id)
+    monkeypatch.setattr("finagent.api.chat.get_user_id", _mock_get_user_id)
+    monkeypatch.setattr("finagent.api.holdings.get_user_id", _mock_get_user_id)
+    monkeypatch.setattr("finagent.api.goals.get_user_id", _mock_get_user_id)
+    monkeypatch.setattr("finagent.api.overview.get_user_id", _mock_get_user_id)
