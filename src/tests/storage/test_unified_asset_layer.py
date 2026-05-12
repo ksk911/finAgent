@@ -2,11 +2,13 @@
 import json
 
 from finagent.models.mf import MFHolding, MFTransaction
-from finagent.storage.sqlite import (
-    _get_conn, _scheme_match, reconcile_and_save, load_mf_assets,
+from finagent.storage import (
+    reconcile_and_save, load_mf_assets,
     clear_mf_assets, save_assets, load_assets, get_or_create_user,
     save_holdings, load_holdings,
 )
+from finagent.storage.asset_ops import _scheme_match
+from finagent.storage.database import get_session
 from datetime import date
 
 
@@ -167,23 +169,25 @@ class TestSourceColumns:
 
     def test_verified_has_source_metadata(self):
         reconcile_and_save(self.uid, "mf", [_make_holding()])
-        conn = _get_conn()
-        row = conn.execute(
-            "SELECT source, source_detail, verified_at FROM user_assets "
-            "WHERE user_id = ? AND asset_type = 'mf'", (self.uid,)
-        ).fetchone()
-        conn.close()
-        assert row[0] == "verified"
-        assert row[1] == "cas_upload"
-        assert row[2] is not None
+        from finagent.storage.models import UserAsset
+        from sqlalchemy import select
+        with get_session() as db:
+            row = db.execute(
+                select(UserAsset).where(UserAsset.user_id == self.uid, UserAsset.asset_type == "mf")
+            ).scalar_one_or_none()
+        assert row.source == "verified"
+        assert row.source_detail == "cas_upload"
+        assert row.verified_at is not None
 
     def test_declared_has_default_source(self):
         save_assets(self.uid, "mf", [{"scheme": "Test", "current_value": 1000}], source="declared")
-        conn = _get_conn()
-        row = conn.execute(
-            "SELECT source FROM user_assets "
-            "WHERE user_id = ? AND asset_type = 'mf' AND source = 'declared'", (self.uid,)
-        ).fetchone()
-        conn.close()
+        from finagent.storage.models import UserAsset
+        from sqlalchemy import select
+        with get_session() as db:
+            row = db.execute(
+                select(UserAsset).where(
+                    UserAsset.user_id == self.uid, UserAsset.asset_type == "mf", UserAsset.source == "declared"
+                )
+            ).scalar_one_or_none()
         assert row is not None
-        assert row[0] == "declared"
+        assert row.source == "declared"

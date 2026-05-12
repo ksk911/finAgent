@@ -2,7 +2,7 @@
 
 from finagent.models.profile import UserProfile
 from finagent.agents.onboarding import apply_extractions
-from finagent.storage.sqlite import load_assets, get_or_create_user
+from finagent.storage import load_assets, get_or_create_user
 
 
 def _uid():
@@ -25,7 +25,7 @@ class TestMfDeclaredExtraction:
 
     def test_merge_with_existing(self):
         uid = _uid()
-        from finagent.storage.sqlite import save_assets
+        from finagent.storage import save_assets
         save_assets(uid, "mf", [{"scheme": "Nifty 50 Index", "monthly_sip": 5000}], source="declared")
         p = UserProfile(user_id=uid)
         apply_extractions(p, {"mf_sips": [

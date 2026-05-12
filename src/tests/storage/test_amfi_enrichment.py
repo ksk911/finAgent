@@ -4,14 +4,10 @@ import pytest
 from unittest.mock import patch, MagicMock
 
 from finagent.models.mf import MFHolding
-from finagent.storage import sqlite as storage_mod
+from finagent.storage import save_nav_cache, get_cached_nav
 
 
 class TestAMFIEnrichment:
-    @pytest.fixture(autouse=True)
-    def use_tmp_db(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(storage_mod, "_DB_DIR", tmp_path)
-        monkeypatch.setattr(storage_mod, "_DB_PATH", tmp_path / "test.db")
 
     def _make_holding(self, amfi="120503", units=100, nav=50):
         return MFHolding(scheme_name="Test Fund", folio="F1", amc="AMC",
@@ -30,7 +26,7 @@ class TestAMFIEnrichment:
 
     def test_uses_cache_when_available(self):
         from finagent.connectors.amfi import enrich_holdings
-        storage_mod.save_nav_cache("120503", 60.0, "Test", 0.005)
+        save_nav_cache("120503", 60.0, "Test", 0.005)
         h = self._make_holding(units=100)
         with patch("finagent.connectors.amfi._fetch_scheme") as mock_fetch:
             enrich_holdings([h])

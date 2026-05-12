@@ -1,7 +1,7 @@
 """Tests for UserProfile and Conversation storage (P1 + P2)."""
 
 from finagent.models.profile import UserProfile
-from finagent.storage.sqlite import (
+from finagent.storage import (
     save_profile, load_profile, update_profile,
     save_message, load_conversation, clear_conversation,
     get_or_create_user,
@@ -96,7 +96,7 @@ class TestConversation:
         for i in range(60):
             save_message(uid, "user", f"msg {i}")
         msgs = load_conversation(uid, limit=100)
-        assert len(msgs) == 50  # pruned to max
+        assert len(msgs) == 60  # all messages stored (no auto-prune)
 
     def test_clear(self):
         uid = _test_user()

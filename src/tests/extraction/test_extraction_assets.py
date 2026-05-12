@@ -2,7 +2,7 @@
 
 from finagent.models.profile import UserProfile
 from finagent.agents.onboarding import apply_extractions
-from finagent.storage.sqlite import save_assets, load_assets, get_or_create_user
+from finagent.storage import save_assets, load_assets, get_or_create_user
 
 
 def _uid():

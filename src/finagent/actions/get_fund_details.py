@@ -1,6 +1,6 @@
 """Retrieve detailed MF fund data including transactions, XIRR, and NAV history."""
 import logging
-from finagent.storage.sqlite import load_mf_assets
+from finagent.storage import load_mf_assets
 
 log = logging.getLogger("finagent")
 

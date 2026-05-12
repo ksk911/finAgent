@@ -5,7 +5,7 @@ import urllib.request
 import urllib.parse
 
 from finagent.models.mf import MFHolding
-from finagent.storage.sqlite import save_nav_cache, get_cached_nav
+from finagent.storage import save_nav_cache, get_cached_nav
 
 log = logging.getLogger("finagent.enrichment.amfi")
 

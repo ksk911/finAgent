@@ -1,7 +1,7 @@
 """Link a user asset to an existing goal."""
 import logging
 from difflib import SequenceMatcher
-from finagent.storage.sqlite import load_goals, load_assets, load_mf_assets, save_goal
+from finagent.storage import load_goals, load_assets, load_mf_assets, save_goal
 
 log = logging.getLogger("finagent")
 

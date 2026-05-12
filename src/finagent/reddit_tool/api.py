@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from finagent.orchestrator.engine import handle_query
 from finagent.agents.onboarding import extract_profile_data, apply_extractions
-from finagent.storage.sqlite import (
+from finagent.storage import (
     load_profile, save_profile, save_message, load_conversation,
 )
 from finagent.models.profile import UserProfile

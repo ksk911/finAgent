@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 
 from finagent.models.goal import Goal
-from finagent.storage.sqlite import reconcile_and_save, clear_mf_assets, save_goal, clear_goals
+from finagent.storage import reconcile_and_save, clear_mf_assets, save_goal, clear_goals
 from finagent.api.deps import _DEV_MODE, _get_dev_user_id, DEMO_USER_ID
 
 log = logging.getLogger("finagent")
@@ -17,7 +17,7 @@ async def dev_seed():
     if not _DEV_MODE:
         raise HTTPException(status_code=404)
     from finagent.api.holdings import demo
-    from finagent.storage.sqlite import load_mf_assets
+    from finagent.storage import load_mf_assets
     demo_holdings = load_mf_assets(DEMO_USER_ID)
     if not demo_holdings:
         await demo()

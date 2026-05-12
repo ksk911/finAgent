@@ -5,15 +5,8 @@ from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
 from finagent.main import app
-from finagent.storage import sqlite as storage_mod
 
 _TEST_UID = 999
-
-
-@pytest.fixture(autouse=True)
-def use_tmp_db(tmp_path, monkeypatch):
-    monkeypatch.setattr(storage_mod, "_DB_DIR", tmp_path)
-    monkeypatch.setattr(storage_mod, "_DB_PATH", tmp_path / "test.db")
 
 
 @pytest.fixture(autouse=True)
@@ -105,8 +98,20 @@ class TestOnboardingE2EPersonalisation:
         _, captured = self._chat_capture_advisor(client, "Let's talk about goals")
 
         advisor_prompt = captured[-1]
-        assert "create_goal" in advisor_prompt, "create_goal tool missing from advisor prompt"
-        assert "analyze_portfolio" in advisor_prompt, "analyze_portfolio tool missing"
+        expected_tools = [
+            "create_goal",
+            "update_goal",
+            "link_asset_to_goal",
+            "get_fund_details",
+            "fund_performance",
+            "fund_risk",
+            "fund_sip_simulate",
+            "fund_stress_test",
+            "search_term_insurance",
+            "collect_profile_data",
+        ]
+        for tool in expected_tools:
+            assert tool in advisor_prompt, f"{tool} tool missing from advisor prompt"
 
     def test_wrapup_sees_full_context(self, client):
         """Profile with goals should be visible to the advisor."""

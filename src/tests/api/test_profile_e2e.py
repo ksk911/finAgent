@@ -7,15 +7,8 @@ import pytest
 
 from fastapi.testclient import TestClient
 from finagent.main import app
-from finagent.storage import sqlite as storage_mod
 
 _TEST_UID = 888
-
-
-@pytest.fixture(autouse=True)
-def use_tmp_db(tmp_path, monkeypatch):
-    monkeypatch.setattr(storage_mod, "_DB_DIR", tmp_path)
-    monkeypatch.setattr(storage_mod, "_DB_PATH", tmp_path / "test.db")
 
 
 @pytest.fixture(autouse=True)
@@ -212,7 +205,7 @@ class TestProfileContext:
         client.post("/profile/assets", json={"asset_type": "income", "items": [{"monthly_income": 285000}]})
         client.post("/profile/assets", json={"asset_type": "expenses", "items": [{"total_monthly_expenses": 80000, "emis": 20000}]})
 
-        from finagent.storage.sqlite import load_profile
+        from finagent.storage import load_profile
         from finagent.orchestrator.engine import _build_profile_context
         import json
 
@@ -233,7 +226,7 @@ class TestProfileContext:
         client.post("/profile/assets", json={"asset_type": "meta", "items": [{"onboarding_complete": True}]})
         client.post("/profile/assets", json={"asset_type": "fd", "items": [{"bank": "SBI", "amount": 500000}]})
 
-        from finagent.storage.sqlite import load_profile
+        from finagent.storage import load_profile
         from finagent.orchestrator.engine import _build_profile_context
         import json
 
@@ -252,7 +245,7 @@ class TestProfileContext:
         """No income → no surplus field in context."""
         client.post("/profile/assets", json={"asset_type": "expenses", "items": [{"total_monthly_expenses": 50000}]})
 
-        from finagent.storage.sqlite import load_profile
+        from finagent.storage import load_profile
         from finagent.orchestrator.engine import _build_profile_context
         import json
 
@@ -267,7 +260,7 @@ class TestProfileContext:
         """ESOP data should appear under assets.esop."""
         client.post("/profile/assets", json={"asset_type": "esop", "items": [{"company": "Amazon", "vested": 3000000}]})
 
-        from finagent.storage.sqlite import load_profile
+        from finagent.storage import load_profile
         from finagent.orchestrator.engine import _build_profile_context
         import json
 
@@ -284,7 +277,7 @@ class TestProfileContext:
         """monthly_sip should appear in profile context when set."""
         client.post("/profile/assets", json={"asset_type": "income", "items": [{"monthly_income": 100000, "monthly_sip": 25000}]})
 
-        from finagent.storage.sqlite import load_profile
+        from finagent.storage import load_profile
         from finagent.orchestrator.engine import _build_profile_context
         import json
 
@@ -316,7 +309,7 @@ class TestGoalDedup:
     def test_existing_goals_in_context(self, client):
         """After creating a goal, existing_goals appears in profile context."""
         from finagent.actions.create_goal import execute as create_goal
-        from finagent.storage.sqlite import load_profile, save_profile
+        from finagent.storage import load_profile, save_profile
         from finagent.models.profile import UserProfile
         from finagent.orchestrator.engine import _build_profile_context
         import asyncio, json
@@ -342,7 +335,7 @@ class TestGoalDedup:
         """update_goal modifies existing goal without creating duplicate."""
         from finagent.actions.create_goal import execute as create_goal
         from finagent.actions.update_goal import execute as update_goal
-        from finagent.storage.sqlite import load_goals
+        from finagent.storage import load_goals
         import asyncio
 
         result = asyncio.get_event_loop().run_until_complete(
@@ -374,7 +367,7 @@ class TestGoalDedup:
     def test_multiple_goals_distinct_in_context(self, client):
         """Two different goals both appear in existing_goals."""
         from finagent.actions.create_goal import execute as create_goal
-        from finagent.storage.sqlite import load_profile, save_profile
+        from finagent.storage import load_profile, save_profile
         from finagent.models.profile import UserProfile
         from finagent.orchestrator.engine import _build_profile_context
         import asyncio, json
@@ -431,7 +424,7 @@ class TestGoalTransparency:
     def test_goal_detail_api_returns_description(self, client):
         """GET /goals/{id}/detail includes the description field."""
         from finagent.actions.create_goal import execute as create_goal
-        from finagent.storage.sqlite import load_goals
+        from finagent.storage import load_goals
         import asyncio
 
         client.put("/profile", json={"age": 30, "total_monthly_expenses": 50000})
@@ -450,7 +443,7 @@ class TestGoalTransparency:
     def test_goals_list_api_returns_description(self, client):
         """GET /goals includes description for each goal."""
         from finagent.actions.create_goal import execute as create_goal
-        from finagent.storage.sqlite import load_goals
+        from finagent.storage import load_goals
         import asyncio
 
         client.put("/profile", json={"age": 28, "total_monthly_expenses": 30000})
@@ -671,7 +664,7 @@ class TestExtractionE2E:
         })
         assert resp.status_code == 200
 
-        from finagent.storage.sqlite import load_profile
+        from finagent.storage import load_profile
         profile = load_profile(_TEST_UID)
         assert profile.monthly_sip > 0, f"monthly_sip={profile.monthly_sip}, expected > 0"
 

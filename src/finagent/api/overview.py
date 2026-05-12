@@ -10,8 +10,8 @@ from finagent.api.deps import get_user_id, DEMO_USER_ID
 from finagent.api.goals import _compute_goal_progress, _asset_value, ASSET_VALUE_FIELDS
 from finagent.models.goal import Goal
 from finagent.models.profile import UserProfile
-from finagent.storage.sqlite import (
-    load_mf_assets, load_goals, load_assets, load_profile, load_conversation, _get_conn,
+from finagent.storage import (
+    load_mf_assets, load_goals, load_assets, load_profile, load_conversation,
 )
 
 log = logging.getLogger(__name__)
@@ -280,19 +280,22 @@ def _data_gaps(user_id: int) -> list:
 
 def _recent_activity(user_id: int) -> list:
     """Last 4 meaningful activities from conversation metadata."""
-    conn = _get_conn()
-    rows = conn.execute(
-        """SELECT content, metadata, created_at FROM conversations
-           WHERE user_id = ? AND role = 'assistant' AND metadata != '{}'
-           ORDER BY created_at DESC LIMIT 20""",
-        (user_id,),
-    ).fetchall()
-    conn.close()
+    from finagent.storage.database import get_session
+    from finagent.storage.models import Conversation
+    from sqlalchemy import select
+
+    with get_session() as db:
+        rows = db.execute(
+            select(Conversation)
+            .where(Conversation.user_id == user_id, Conversation.role == "assistant")
+            .order_by(Conversation.created_at.desc())
+            .limit(20)
+        ).scalars().all()
 
     activities = []
     seen = set()
-    for content, meta_str, ts in rows:
-        meta = json.loads(meta_str) if meta_str else {}
+    for row in rows:
+        meta = row.meta or {}
         actions = meta.get("actions", [])
         for act in actions:
             action_type = act.get("action", "")

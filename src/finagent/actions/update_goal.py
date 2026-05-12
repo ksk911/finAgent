@@ -1,7 +1,7 @@
 """Update an existing financial goal."""
 import logging
 from finagent.models.goal import Goal, GOAL_TEMPLATES
-from finagent.storage.sqlite import load_goals, save_goal
+from finagent.storage import load_goals, save_goal
 
 log = logging.getLogger("finagent")
 

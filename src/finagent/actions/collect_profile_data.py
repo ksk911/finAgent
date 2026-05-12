@@ -1,6 +1,6 @@
 """Action: collect_profile_data — collect or auto-save structured profile data."""
 import logging
-from finagent.storage.sqlite import save_assets, load_assets
+from finagent.storage import save_assets, load_assets
 
 log = logging.getLogger(__name__)
 

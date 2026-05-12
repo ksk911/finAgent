@@ -4,7 +4,7 @@ import logging
 from datetime import date
 from finagent.models.goal import Goal, GOAL_TEMPLATES
 from finagent.models.goal_calculator import calculate_goal
-from finagent.storage.sqlite import save_goal, load_profile
+from finagent.storage import save_goal, load_profile
 
 log = logging.getLogger("finagent")
 

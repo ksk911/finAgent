@@ -2,7 +2,7 @@
 
 from finagent.api.goals import _asset_value, _compute_goal_progress
 from finagent.models.goal import Goal
-from finagent.storage.sqlite import save_assets, get_or_create_user, load_assets
+from finagent.storage import save_assets, get_or_create_user, load_assets
 
 
 def _uid():
@@ -39,7 +39,7 @@ class TestGoalProgressWithAssets:
     def test_asset_linked_to_goal(self):
         uid = _uid()
         save_assets(uid, "fd", [{"bank": "SBI", "amount": 300000}])
-        items = __import__("finagent.storage.sqlite", fromlist=["load_assets"]).load_assets(uid, "fd")
+        items = load_assets(uid, "fd")
         fd_id = items[0].get("id", 0)
 
         goal = Goal(user_id=uid, name="Emergency Fund", template="emergency",
@@ -52,7 +52,7 @@ class TestGoalProgressWithAssets:
     def test_partial_allocation(self):
         uid = _uid()
         save_assets(uid, "gold", [{"type": "SGB", "value": 400000}])
-        items = __import__("finagent.storage.sqlite", fromlist=["load_assets"]).load_assets(uid, "gold")
+        items = load_assets(uid, "gold")
         gold_id = items[0].get("id", 0)
 
         goal = Goal(user_id=uid, name="Travel", template="travel",
@@ -80,7 +80,7 @@ class TestLinkAssetToGoalAction:
         import asyncio, uuid
         uid = get_or_create_user(f"test-link-{uuid.uuid4().hex[:8]}", "l@t.com", "T")
         save_assets(uid, "fd", [{"bank": "SBI", "amount": 300000}])
-        from finagent.storage.sqlite import save_goal, load_goals
+        from finagent.storage import save_goal, load_goals
         goal = Goal(user_id=uid, name="Emergency Fund", template="emergency",
                     target_amount=500000, target_date="2027-01-01")
         gid = save_goal(goal)
@@ -97,7 +97,7 @@ class TestLinkAssetToGoalAction:
         import asyncio, uuid
         uid = get_or_create_user(f"test-dup-{uuid.uuid4().hex[:8]}", "d@t.com", "T")
         save_assets(uid, "nps", [{"nps_balance": 100000}])
-        from finagent.storage.sqlite import save_goal, load_assets as la
+        from finagent.storage import save_goal, load_assets as la
         items = la(uid, "nps")
         aid = items[0].get("id", 0)
         goal = Goal(user_id=uid, name="Retirement", template="retirement",
@@ -114,7 +114,7 @@ class TestLinkAssetToGoalAction:
         """Link a CAS-uploaded MF holding to a goal via folio key."""
         import asyncio, uuid
         from finagent.models.mf import MFHolding
-        from finagent.storage.sqlite import save_goal, reconcile_and_save, load_goals
+        from finagent.storage import save_goal, reconcile_and_save, load_goals
         uid = get_or_create_user(f"test-mf-{uuid.uuid4().hex[:8]}", "mf@t.com", "T")
         h = MFHolding(scheme_name="Parag Parikh Flexi Cap Fund Direct Growth",
                       folio="12345", amc="PPFAS", current_value=200000)
@@ -135,7 +135,7 @@ class TestLinkAssetToGoalAction:
     def test_link_mf_from_declared(self):
         """Link a chat-declared MF to a goal via unified load_mf_assets."""
         import asyncio, uuid
-        from finagent.storage.sqlite import save_goal, load_goals
+        from finagent.storage import save_goal, load_goals
         uid = get_or_create_user(f"test-mfd-{uuid.uuid4().hex[:8]}", "mfd@t.com", "T")
         save_assets(uid, "mf", [{"scheme": "HDFC Conservative Hybrid", "current_value": 150000}], source="declared")
         goal = Goal(user_id=uid, name="Marriage Fund", template="marriage",
@@ -154,7 +154,7 @@ class TestLinkAssetToGoalAction:
     def test_mf_sip_included_in_goal_progress(self):
         """Declared MF monthly_sip should count in goal's monthly_sip total."""
         import uuid
-        from finagent.storage.sqlite import save_goal, load_goals
+        from finagent.storage import save_goal, load_goals
         from finagent.api.goals import _compute_goal_progress
         uid = get_or_create_user(f"test-sip-{uuid.uuid4().hex[:8]}", "sip@t.com", "T")
         save_assets(uid, "mf", [{"scheme": "Nifty 50", "current_value": 100000, "monthly_sip": 5000}], source="declared")
@@ -171,7 +171,7 @@ class TestLinkAssetToGoalAction:
     def test_link_mf_no_holdings(self):
         """MF link fails gracefully when no holdings exist."""
         import asyncio, uuid
-        from finagent.storage.sqlite import save_goal
+        from finagent.storage import save_goal
         uid = get_or_create_user(f"test-mfn-{uuid.uuid4().hex[:8]}", "mfn@t.com", "T")
         goal = Goal(user_id=uid, name="Travel", template="travel",
                     target_amount=200000, target_date="2027-01-01")
@@ -186,7 +186,7 @@ class TestLinkAssetToGoalAction:
 class TestSuggestedEmergencyFund:
     def test_auto_creates_when_expenses_available(self):
         import uuid
-        from finagent.storage.sqlite import load_goals
+        from finagent.storage import load_goals
         from finagent.orchestrator.engine import _maybe_suggest_emergency_fund
         from finagent.models.profile import UserProfile
         uid = get_or_create_user(f"test-ef-{uuid.uuid4().hex[:8]}", "ef@t.com", "T")
@@ -200,7 +200,7 @@ class TestSuggestedEmergencyFund:
 
     def test_no_duplicate_if_exists(self):
         import uuid
-        from finagent.storage.sqlite import save_goal, load_goals
+        from finagent.storage import save_goal, load_goals
         from finagent.orchestrator.engine import _maybe_suggest_emergency_fund
         from finagent.models.profile import UserProfile
         uid = get_or_create_user(f"test-efd-{uuid.uuid4().hex[:8]}", "efd@t.com", "T")
@@ -213,7 +213,7 @@ class TestSuggestedEmergencyFund:
 
     def test_goal_status_active_by_default(self):
         import uuid
-        from finagent.storage.sqlite import save_goal, load_goals
+        from finagent.storage import save_goal, load_goals
         uid = get_or_create_user(f"test-sta-{uuid.uuid4().hex[:8]}", "sta@t.com", "T")
         goal = Goal(user_id=uid, name="House", template="house",
                     target_amount=5000000, target_date="2030-01-01")
@@ -223,7 +223,7 @@ class TestSuggestedEmergencyFund:
 
     def test_accept_changes_status(self):
         import uuid
-        from finagent.storage.sqlite import save_goal, load_goals
+        from finagent.storage import save_goal, load_goals
         uid = get_or_create_user(f"test-acc-{uuid.uuid4().hex[:8]}", "acc@t.com", "T")
         goal = Goal(user_id=uid, name="Emergency Fund", template="emergency",
                     target_amount=360000, target_date="", status="suggested")

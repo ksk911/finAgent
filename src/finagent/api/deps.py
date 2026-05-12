@@ -5,7 +5,7 @@ import os
 from fastapi import HTTPException, Request
 
 from finagent.auth import get_session_user
-from finagent.storage.sqlite import get_or_create_user, get_user_access_status
+from finagent.storage import get_or_create_user, get_user_access_status
 
 log = logging.getLogger("finagent")
 

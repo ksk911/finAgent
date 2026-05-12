@@ -14,17 +14,10 @@ os.environ["DEV_MODE"] = "1"
 import pytest
 from fastapi.testclient import TestClient
 from finagent.main import app
-from finagent.storage import sqlite as storage_mod
 
 COOKIES = {"session": "arth-dev"}
 
 pytestmark = pytest.mark.e2e
-
-
-@pytest.fixture(autouse=True)
-def isolated_db(tmp_path, monkeypatch):
-    monkeypatch.setattr(storage_mod, "_DB_DIR", tmp_path)
-    monkeypatch.setattr(storage_mod, "_DB_PATH", tmp_path / "test.db")
 
 
 @pytest.fixture

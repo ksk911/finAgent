@@ -6,13 +6,6 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from finagent.main import app
-from finagent.storage import sqlite as storage_mod
-
-
-@pytest.fixture(autouse=True)
-def use_tmp_db(tmp_path, monkeypatch):
-    monkeypatch.setattr(storage_mod, "_DB_DIR", tmp_path)
-    monkeypatch.setattr(storage_mod, "_DB_PATH", tmp_path / "test.db")
 
 
 @pytest.fixture(autouse=True)

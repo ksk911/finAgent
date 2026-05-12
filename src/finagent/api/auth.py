@@ -5,7 +5,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from finagent.auth import create_session, get_session_user, clear_session
-from finagent.storage.sqlite import get_or_create_user, get_user_access_status, redeem_invite_code
+from finagent.storage import get_or_create_user, get_user_access_status, redeem_invite_code
 from finagent.api.deps import _DEV_MODE, _DEV_TOKEN, _get_dev_user_id
 
 log = logging.getLogger("finagent")

@@ -17,7 +17,7 @@ SCHEMA = {
 
 
 async def execute(params: dict, user_id: int, context: dict) -> dict:
-    from finagent.storage.sqlite import load_mf_assets
+    from finagent.storage import load_mf_assets
     match_kw = (params.get("match") or "").strip().lower()
     if not match_kw:
         return {"error": "Please specify which fund."}

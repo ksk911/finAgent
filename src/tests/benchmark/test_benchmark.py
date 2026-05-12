@@ -8,8 +8,7 @@ from fastapi.testclient import TestClient
 
 from finagent.main import app
 from finagent.models.mf import MFHolding
-from finagent.storage import sqlite as storage_mod
-from finagent.storage.sqlite import save_holdings, clear_holdings
+from finagent.storage import save_holdings, clear_holdings
 
 # Skip all tests in this file if not running E2E
 pytestmark = pytest.mark.e2e
@@ -71,8 +70,6 @@ KNOWN_FACTS = {
 @pytest.fixture(autouse=True)
 def setup_dummy_portfolio(tmp_path, monkeypatch):
     """Seed dummy portfolio before each test, clean up after."""
-    monkeypatch.setattr(storage_mod, "_DB_DIR", tmp_path)
-    monkeypatch.setattr(storage_mod, "_DB_PATH", tmp_path / "test.db")
     save_holdings(DUMMY_PORTFOLIO)
     yield
     clear_holdings()

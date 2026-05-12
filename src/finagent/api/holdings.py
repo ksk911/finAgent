@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from finagent.connectors.base import ConnectorRegistry
 from finagent.connectors.cams import CAMSConnector
 from finagent.connectors.amfi import enrich_holdings, fetch_category_peers
-from finagent.storage.sqlite import (
+from finagent.storage import (
     reconcile_and_save, load_mf_assets, clear_mf_assets, save_goal, load_goals,
     clear_goals, clear_profile, clear_conversation, clear_snapshots, clear_assets,
     save_assets,

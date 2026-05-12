@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from finagent.models.goal import Goal, GOAL_TEMPLATES
-from finagent.storage.sqlite import save_goal, load_goals, delete_goal, load_mf_assets, load_assets
+from finagent.storage import save_goal, load_goals, delete_goal, load_mf_assets, load_assets
 from finagent.api.deps import get_user_id, require_auth, DEMO_USER_ID
 
 log = logging.getLogger("finagent")

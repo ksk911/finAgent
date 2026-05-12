@@ -9,7 +9,7 @@ from finagent.agents.mf import MFAgent
 from finagent.agents.onboarding import extract_profile_data, apply_extractions
 from finagent.orchestrator.router import classify_intent
 from finagent.tracing.decorators import traced_orchestrator, traced_orchestrator_stream
-from finagent.storage.sqlite import (
+from finagent.storage import (
     load_mf_assets, reconcile_and_save, load_profile, save_profile,
     load_conversation, save_message, get_latest_snapshot, save_snapshot,
     load_assets, load_goals, save_goal,

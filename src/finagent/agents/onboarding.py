@@ -9,7 +9,7 @@ import logging
 
 from finagent.llm import get_provider
 from finagent.models.profile import UserProfile
-from finagent.storage.sqlite import save_assets, load_assets
+from finagent.storage import save_assets, load_assets
 
 log = logging.getLogger("finagent")
 

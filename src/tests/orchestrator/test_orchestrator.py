@@ -3,16 +3,10 @@ import pytest
 from unittest.mock import patch, AsyncMock
 
 from finagent.orchestrator.engine import handle_query
-from finagent.storage import sqlite as storage_mod
 
 
 class TestHandleQuery:
     """Verify handle_query returns non-empty responses for different intents."""
-
-    @pytest.fixture(autouse=True)
-    def use_tmp_db(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(storage_mod, "_DB_DIR", tmp_path)
-        monkeypatch.setattr(storage_mod, "_DB_PATH", tmp_path / "test.db")
 
     @pytest.mark.asyncio
     async def test_general_intent_returns_nonempty(self):

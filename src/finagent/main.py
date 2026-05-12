@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from finagent.api import register_routes
 from finagent.config import get_config
+from finagent.storage import init_db
 
 # Logging setup
 _LOG_DIR = Path(__file__).parent.parent / "data"
@@ -25,6 +26,9 @@ log = logging.getLogger("finagent")
 log.setLevel(logging.DEBUG)
 
 app = FastAPI(title="FinAgent", version="0.1.0")
+
+# Initialize database tables
+init_db()
 
 _DEV_MODE = os.environ.get("DEV_MODE", "").lower() in ("1", "true")
 

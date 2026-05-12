@@ -34,7 +34,7 @@ RULES:
 
 async def execute(params: dict, user_id: int | None, context: dict) -> dict:
     from finagent.llm import get_provider
-    from finagent.storage.sqlite import load_profile, save_snapshot, get_latest_snapshot
+    from finagent.storage import load_profile, save_snapshot, get_latest_snapshot
 
     if not user_id or user_id <= 0:
         return {"error": "Sign in to generate your financial snapshot"}
@@ -77,7 +77,7 @@ async def execute(params: dict, user_id: int | None, context: dict) -> dict:
     snap_id = save_snapshot(user_id, snapshot, trigger=reason)
     # Also cache on profile for backward compat
     profile.financial_snapshot = snapshot
-    from finagent.storage.sqlite import save_profile
+    from finagent.storage import save_profile
     save_profile(profile)
 
     log.info(f"[snapshot] Generated snapshot #{snap_id} for user {user_id} (trigger={reason})")

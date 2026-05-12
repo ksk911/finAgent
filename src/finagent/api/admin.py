@@ -4,7 +4,7 @@ import os
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from finagent.storage.sqlite import (
+from finagent.storage import (
     set_user_access_status, list_waitlist_users,
     create_invite_codes, list_invite_codes,
 )

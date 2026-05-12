@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from finagent.orchestrator.engine import handle_query
-from finagent.storage.sqlite import load_conversation
+from finagent.storage import load_conversation
 from finagent.api.deps import get_user_id, require_auth, DEMO_USER_ID
 
 log = logging.getLogger("finagent")
