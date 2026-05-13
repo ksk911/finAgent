@@ -113,29 +113,15 @@ async def reddit_tool():
 @router.get("/blogs", response_class=HTMLResponse)
 @router.get("/blogs/", response_class=HTMLResponse)
 async def blog_index():
-    articles = json.loads((_DATA_DIR / "blogs.json").read_text()) if (_DATA_DIR / "blogs.json").exists() else {}
-    if not articles:
-        return HTMLResponse("<h1>No articles yet</h1>")
-    cards = "".join(
-        f'<a href="/blogs/{slug}" class="group block">'
-        f'<div class="overflow-hidden rounded-xl mb-3"><img src="{a["image"]}" class="w-full h-44 object-cover group-hover:scale-105 transition-transform duration-300"></div>'
-        f'<span class="text-xs font-semibold text-emerald-600 uppercase tracking-widest">{a["read_time"]}</span>'
-        f'<h2 class="text-lg font-bold text-gray-900 mt-1 group-hover:text-emerald-700 transition-colors">{a["title"]}</h2></a>'
-        for slug, a in articles.items()
-    )
-    return HTMLResponse(
-        '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">'
-        '<title>Blog — Arth</title>'
-        '<link rel="icon" type="image/png" href="/static/img/logo.png">'
-        '<link rel="stylesheet" href="/static/css/theme.css">'
-        '<script src="https://cdn.tailwindcss.com"></script></head>'
-        '<body class="bg-white min-h-screen flex flex-col antialiased">'
-        '<script src="/static/js/common-ui.js" data-active="blog"></script>'
-        f'<main class="flex-1"><div class="max-w-5xl mx-auto px-6 py-12"><h1 class="text-3xl font-extrabold text-gray-900 mb-2">Blog</h1>'
-        f'<p class="text-gray-500 mb-10">Insights on personal finance, investing, and building wealth.</p>'
-        f'<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">{cards}</div></div></main>'
-        '</body></html>'
-    )
+    f = _PAGES_DIR / "blog-index.html"
+    return f.read_text() if f.exists() else HTMLResponse("<h1>Blog</h1>")
+
+
+@router.get("/api/blogs")
+async def blog_api():
+    """Return blog articles as JSON for client-side rendering."""
+    f = _DATA_DIR / "blogs.json"
+    return json.loads(f.read_text()) if f.exists() else {}
 
 
 @router.get("/blogs/{slug}", response_class=HTMLResponse)
