@@ -15,12 +15,24 @@ fi
 echo "=== 2. Set up beta venv ==="
 cd finAgent-beta/src
 python3.11 -m venv .venv
-.venv/bin/pip install -e ".[dev]" --quiet
+.venv/bin/pip install -e ".[postgres,dev]" --quiet
 
-echo "=== 3. Create beta data directory ==="
+echo "=== 3. Create beta .env file ==="
+if [ ! -f /home/azureuser/finAgent-beta/src/.env ]; then
+  cat > /home/azureuser/finAgent-beta/src/.env <<'ENVEOF'
+# Beta environment
+DEV_MODE=1
+DATABASE_URL=postgresql://postgres:PASSWORD@db.XXXX.supabase.co:5432/postgres
+ENVEOF
+  echo "⚠️  Edit /home/azureuser/finAgent-beta/src/.env with your Supabase credentials"
+else
+  echo ".env already exists, skipping"
+fi
+
+echo "=== 4. Create beta data directory ==="
 mkdir -p /home/azureuser/finAgent-beta/data
 
-echo "=== 4. Create beta systemd service ==="
+echo "=== 5. Create beta systemd service ==="
 sudo tee /etc/systemd/system/finbestie-beta.service > /dev/null <<'EOF'
 [Unit]
 Description=FinBestie Beta (dev branch)
@@ -29,9 +41,9 @@ After=network.target
 [Service]
 User=azureuser
 WorkingDirectory=/home/azureuser/finAgent-beta/src
+EnvironmentFile=/home/azureuser/finAgent-beta/src/.env
 ExecStart=/home/azureuser/finAgent-beta/src/.venv/bin/uvicorn finagent.main:app --host 127.0.0.1 --port 8001
 Restart=always
-Environment=FINBESTIE_DATA=/home/azureuser/finAgent-beta/data
 Environment=DEV_MODE=1
 
 [Install]
@@ -42,7 +54,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable finbestie-beta
 sudo systemctl start finbestie-beta
 
-echo "=== 5. Create nginx config for beta ==="
+echo "=== 6. Create nginx config for beta ==="
 sudo tee /etc/nginx/sites-available/beta.captwist.in > /dev/null <<'EOF'
 server {
     listen 80;
@@ -61,7 +73,7 @@ EOF
 sudo ln -sf /etc/nginx/sites-available/beta.captwist.in /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 
-echo "=== 6. SSL certificate ==="
+echo "=== 7. SSL certificate ==="
 sudo certbot --nginx -d beta.captwist.in --non-interactive --agree-tos --redirect
 
 echo "=== Done! ==="

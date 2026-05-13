@@ -23,6 +23,12 @@ source .venv/bin/activate
 echo "📦 Installing dependencies..."
 pip install -e . --quiet 2>&1 || { echo "❌ Dependency install failed"; exit 1; }
 
+# Install postgres driver if DATABASE_URL points to postgres
+if echo "${DATABASE_URL:-}" | grep -qi "^postgres"; then
+    echo "🐘 PostgreSQL detected — installing postgres driver..."
+    pip install -e ".[postgres]" --quiet 2>&1
+fi
+
 # Install tracing deps + start Phoenix if enabled
 if [ "${PHOENIX_ENABLED:-0}" = "1" ] || [ "${PHOENIX_ENABLED:-}" = "true" ]; then
     echo "📡 Phoenix tracing enabled — installing tracing deps..."

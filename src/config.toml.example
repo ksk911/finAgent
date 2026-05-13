@@ -1,4 +1,4 @@
-# FinAgent Configuration
+# Arth (FinAgent) Configuration
 
 [llm]
 default = "auto"            # "auto", "gemini", "kiro", or "api" — auto picks whatever CLI is installed
@@ -13,9 +13,15 @@ default = "auto"            # "auto", "gemini", "kiro", or "api" — auto picks 
 host = "0.0.0.0"
 port = 8000
 
-[database]
-# SQLite (default) - uses local file
-# url = "sqlite:///data/finagent.db"
-
-# PostgreSQL - uncomment and configure for production
-# url = "postgresql://user:password@localhost:5432/finagent"
+# ─── Database ───────────────────────────────────────────────────────────────
+# Default: SQLite (local file, zero config needed)
+#   Automatically uses sqlite:///data/finagent.db
+#
+# PostgreSQL (Supabase or any Postgres):
+#   Set DATABASE_URL in .env or environment:
+#   DATABASE_URL=postgresql://user:password@db.xxxx.supabase.co:5432/postgres
+#
+#   Install postgres driver:
+#     pip install -e ".[postgres]"
+#
+# Migrations run automatically on startup for both backends.

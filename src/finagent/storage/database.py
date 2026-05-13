@@ -1,4 +1,8 @@
-"""Database engine and session management (sync SQLAlchemy)."""
+"""Database engine and session management (sync SQLAlchemy + Alembic migrations).
+
+Supports both SQLite (local) and PostgreSQL (Supabase/production).
+Backend is selected via DATABASE_URL environment variable.
+"""
 import logging
 import os
 from pathlib import Path
@@ -13,9 +17,17 @@ log = logging.getLogger("finagent.storage")
 _engine = None
 _SessionFactory = None
 
+# Path to alembic.ini (lives at src/alembic.ini)
+_ALEMBIC_INI = Path(__file__).parent.parent.parent / "alembic.ini"
+
 
 def _get_database_url() -> str:
-    """Resolve database URL from env or default to local SQLite."""
+    """Resolve database URL from env or default to local SQLite.
+
+    Priority:
+      1. DATABASE_URL env var (supports both sqlite:/// and postgresql://)
+      2. Default: SQLite file at src/data/finagent.db
+    """
     url = os.environ.get("DATABASE_URL", "")
     if url:
         return url
@@ -45,10 +57,33 @@ def get_session() -> Session:
 
 
 def init_db():
-    """Create all tables if they don't exist."""
-    engine = get_engine()
-    Base.metadata.create_all(engine)
-    log.info("[storage] Database initialized")
+    """Run Alembic migrations to bring the database to the latest schema.
+
+    Works identically for SQLite and PostgreSQL — Alembic handles dialect
+    differences via batch mode (render_as_batch=True in env.py).
+
+    Falls back to metadata.create_all() if alembic.ini is not found
+    (e.g., packaged distributions without migration files).
+    """
+    if _ALEMBIC_INI.exists():
+        _run_migrations()
+    else:
+        # Fallback: create tables directly (no version tracking)
+        engine = get_engine()
+        Base.metadata.create_all(engine)
+        log.info("[storage] Database initialized (create_all fallback)")
+
+
+def _run_migrations():
+    """Execute Alembic upgrade to head."""
+    from alembic.config import Config
+    from alembic import command
+
+    alembic_cfg = Config(str(_ALEMBIC_INI))
+    # Override sqlalchemy.url so Alembic uses the same resolved URL
+    alembic_cfg.set_main_option("sqlalchemy.url", _get_database_url())
+    command.upgrade(alembic_cfg, "head")
+    log.info("[storage] Database migrated to head")
 
 
 def reset_engine():
