@@ -1,7 +1,7 @@
 #!/bin/bash
 # Arth production server setup (fresh VM)
-# Usage: sudo ./setup-prod.sh [email@example.com]
-# Assumes: Ubuntu/Debian, azureuser home, repo cloned at /home/azureuser/finAgent
+# Usage: ./setup-prod.sh [email@example.com]
+# Run as azureuser (not root) — script uses sudo only where needed.
 set -e
 
 DOMAIN="askarth.com"
@@ -15,20 +15,22 @@ echo "════════════════════════�
 
 # ─── Step 1: Python environment ───────────────────────────────────────────────
 echo ""
-echo "� Step 1: Setting up Python environment..."
+echo "🐍 Step 1: Setting up Python environment..."
 
-if [ ! -f "$APP_DIR/.venv/bin/pip" ]; then
-    sudo -u azureuser python3 -m venv "$APP_DIR/.venv"
-    echo "   Created venv at $APP_DIR/.venv"
+cd "$APP_DIR"
+if [ ! -d .venv ]; then
+    python3 -m venv .venv
+    echo "   Created venv"
 fi
-sudo -u azureuser "$APP_DIR/.venv/bin/pip" install -e "$APP_DIR/.[postgres]" --quiet
+source .venv/bin/activate
+pip install -r requirements.lock
 echo "✅ Python dependencies installed."
 
 # ─── Step 2: Systemd service ──────────────────────────────────────────────────
 echo ""
 echo "⚙️  Step 2: Creating systemd service..."
 
-cat > /etc/systemd/system/arth.service <<EOF
+sudo tee /etc/systemd/system/arth.service > /dev/null <<EOF
 [Unit]
 Description=Arth (production)
 After=network.target
@@ -45,8 +47,8 @@ RestartSec=3
 WantedBy=multi-user.target
 EOF
 
-systemctl daemon-reload
-systemctl enable arth
+sudo systemctl daemon-reload
+sudo systemctl enable arth
 echo "✅ Systemd service created."
 
 # ─── Step 3: Verify app starts ────────────────────────────────────────────────
@@ -59,7 +61,7 @@ if [ ! -f "$APP_DIR/.env" ]; then
     exit 1
 fi
 
-systemctl start arth
+sudo systemctl start arth
 sleep 3
 
 if curl -sf http://127.0.0.1:$APP_PORT/health > /dev/null 2>&1; then
@@ -75,15 +77,9 @@ fi
 echo ""
 echo "🌐 Step 4: Setting up nginx reverse proxy..."
 
-if command -v apt &>/dev/null; then
-    apt update -qq && apt install -y -qq nginx certbot python3-certbot-nginx
-elif command -v yum &>/dev/null; then
-    yum install -y nginx certbot python3-certbot-nginx
-else
-    echo "❌ Unsupported package manager"; exit 1
-fi
+sudo apt update -qq && sudo apt install -y -qq nginx certbot python3-certbot-nginx
 
-cat > /etc/nginx/sites-available/arth <<EOF
+sudo tee /etc/nginx/sites-available/arth > /dev/null <<EOF
 server {
     listen 80;
     server_name $DOMAIN www.$DOMAIN;
@@ -102,16 +98,16 @@ server {
 }
 EOF
 
-ln -sf /etc/nginx/sites-available/arth /etc/nginx/sites-enabled/
-rm -f /etc/nginx/sites-enabled/default
-nginx -t && systemctl restart nginx
+sudo ln -sf /etc/nginx/sites-available/arth /etc/nginx/sites-enabled/
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo nginx -t && sudo systemctl restart nginx
 echo "✅ Nginx configured. http://$DOMAIN → localhost:$APP_PORT"
 
 # ─── Step 5: SSL ─────────────────────────────────────────────────────────────
 echo ""
 read -p "🔒 Step 5: Set up HTTPS with Let's Encrypt? [Y/n] " ssl
 if [[ "${ssl:-Y}" =~ ^[Yy]$ ]]; then
-    certbot --nginx -d "$DOMAIN" -d "www.$DOMAIN" --non-interactive --agree-tos -m "$EMAIL"
+    sudo certbot --nginx -d "$DOMAIN" -d "www.$DOMAIN" --non-interactive --agree-tos -m "$EMAIL"
     echo "✅ HTTPS enabled."
 else
     echo "⏭️  Skipped. Run later: sudo certbot --nginx -d $DOMAIN -d www.$DOMAIN"
@@ -124,26 +120,7 @@ echo "  🎉 Production setup complete!"
 echo "  https://$DOMAIN is live."
 echo "═══════════════════════════════════════════"
 echo ""
-echo "🎉 Done! Your app is live at http://$DOMAIN"
-echo ""
-echo "📋 Next: Create the systemd service for the app:"
-echo "   sudo tee /etc/systemd/system/arth.service <<EOF"
-echo "   [Unit]"
-echo "   Description=Arth (prod)"
-echo "   After=network.target"
-echo ""
-echo "   [Service]"
-echo "   User=azureuser"
-echo "   WorkingDirectory=/home/azureuser/finAgent/src"
-echo "   EnvironmentFile=/home/azureuser/finAgent/src/.env"
-echo "   ExecStart=/home/azureuser/finAgent/src/.venv/bin/uvicorn finagent.main:app --host 127.0.0.1 --port 8000"
-echo "   Restart=always"
-echo ""
-echo "   [Install]"
-echo "   WantedBy=multi-user.target"
-echo "   EOF"
-echo ""
-echo "   Then add DATABASE_URL to /home/azureuser/finAgent/src/.env:"
-echo "   DATABASE_URL=postgresql://postgres:PASSWORD@db.XXXX.supabase.co:5432/postgres"
-echo ""
-echo "   sudo systemctl daemon-reload && sudo systemctl enable --now arth"
+echo "Useful commands:"
+echo "  journalctl -u arth -f          # tail logs"
+echo "  sudo systemctl restart arth    # restart app"
+echo "  ./scripts/update-prod.sh       # deploy latest main"

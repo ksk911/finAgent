@@ -3,7 +3,15 @@
 set -e
 cd /home/azureuser/finAgent-beta
 git pull origin dev
-cd src && .venv/bin/pip install -e ".[postgres]" --quiet
+
+cd src
+if [ ! -d .venv ]; then
+    echo "⚠️  venv missing — recreating..."
+    python3 -m venv .venv
+fi
+source .venv/bin/activate
+pip install -e . --quiet
+
 # Ensure DEV_MODE and PATH are set in beta service
 SVCFILE=/etc/systemd/system/finbestie-beta.service
 NEED_RELOAD=0
