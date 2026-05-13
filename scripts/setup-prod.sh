@@ -54,5 +54,33 @@ else
     echo "⏭️  Skipped HTTPS. Run later: sudo certbot --nginx -d $DOMAIN"
 fi
 
+# Set up Python venv + deps
+echo "🐍 Setting up Python venv..."
+APP_DIR="/home/azureuser/finAgent/src"
+if [ ! -f "$APP_DIR/.venv/bin/pip" ]; then
+    sudo -u azureuser python3 -m venv "$APP_DIR/.venv"
+fi
+sudo -u azureuser "$APP_DIR/.venv/bin/pip" install -e "$APP_DIR/.[postgres]" --quiet
+echo "✅ Python dependencies installed."
+
 echo ""
 echo "🎉 Done! Your app is live at http://$DOMAIN"
+echo ""
+echo "📋 Next: Create the systemd service:"
+echo "   sudo tee /etc/systemd/system/arth.service <<EOF"
+echo "   [Unit]"
+echo "   Description=Arth (production)"
+echo "   After=network.target"
+echo ""
+echo "   [Service]"
+echo "   User=azureuser"
+echo "   WorkingDirectory=$APP_DIR"
+echo "   EnvironmentFile=$APP_DIR/.env"
+echo "   ExecStart=$APP_DIR/.venv/bin/uvicorn finagent.main:app --host 127.0.0.1 --port 8000"
+echo "   Restart=always"
+echo ""
+echo "   [Install]"
+echo "   WantedBy=multi-user.target"
+echo "   EOF"
+echo ""
+echo "   sudo systemctl daemon-reload && sudo systemctl enable --now arth"
