@@ -1,44 +1,74 @@
 {
-  "retirement-crore-myth": {
+  "s1p26": {
+    "slug": "you-paused-your-sip-during-the-crash-smart-move",
+    "title": "You Paused Your SIP During the Crash. Smart Move?",
+    "image": "/static/img/blog/sip-crash-2026/03-nav-journey.png",
+    "read_time": "7 min read",
+    "published": "2026-05-14",
+    "status": "published",
+    "body": "<p>Nifty fell 15% between January and March 2026. The worst quarter since COVID.</p><p>If you paused your SIP during those months — you're not alone. The SIP stoppage ratio hit 100% in March. But was it the right call?</p><p>We took two investors with identical ₹25,000/month SIPs into a Nifty 50 index fund and simulated what actually happened to their money.</p><hr><h2>Meet Deepa and Prateek</h2><img src=\"/static/img/blog/sip-crash-2026/03-nav-journey.png\" alt=\"The NAV journey from Jan to May 2026 — showing where Deepa bought and where Prateek paused\"><figcaption>The NAV journey from Jan to May 2026 — showing where Deepa bought and where Prateek paused</figcaption><p><strong>Deepa</strong> didn't touch anything. Auto-debit ran. She didn't even open her broker app.</p><p><strong>Prateek</strong> saw the headlines — Iran, oil, FII outflows — and paused his SIP in February. Resumed in May once things calmed down.</p><p>Same fund. Same amount. Same 5 months. One decision different.</p><hr><h2>What They Actually Bought</h2><img src=\"/static/img/blog/sip-crash-2026/01-units-purchased.png\" alt=\"Units purchased each month — Deepa vs Prateek\"><figcaption>Units purchased each month — Deepa vs Prateek. April was the cheapest month and Prateek missed it.</figcaption><p>Here's the thing most people miss: <strong>April was the cheapest month.</strong> NAV hit ₹158.54 — the lowest in over a year. Deepa's SIP automatically bought 157.7 units that month. Her most units in any single month.</p><p>Prateek's SIP was paused. He missed the biggest discount.</p><table><thead><tr><th></th><th>Deepa</th><th>Prateek</th></tr></thead><tbody><tr><td>Total units owned</td><td>730</td><td>286</td></tr><tr><td>Cash in hand</td><td>₹0</td><td>₹75,656</td></tr><tr><td>Average cost per unit</td><td>₹171.30</td><td>₹175.03</td></tr></tbody></table><hr><h2>So Who's Winning?</h2><p><strong>Today (May 8, 2026):</strong> Prateek. By ₹606.</p><p>The market hasn't fully recovered. Deepa's crash purchases are roughly flat. Prateek's cash didn't lose value. Caution paid off — for now.</p><p>But Prateek still has ₹75K sitting in savings. He'll invest it eventually. The question is: <strong>at what price?</strong></p><p>That depends on which future plays out.</p><hr><h2>Three Futures, Three Winners</h2><img src=\"/static/img/blog/sip-crash-2026/02-three-scenarios.png\" alt=\"Three scenarios compared — who wins in each possible future\"><figcaption>Three scenarios compared — who wins in each possible future</figcaption><h3>If the market recovers in 3 months</h3><p>Prateek invests his ₹75K as the market rises back to its January peak. He buys at ₹174-184. Deepa already bought at ₹158-175.</p><p><strong>Deepa wins by ₹4,562.</strong> She locked in crash prices. Prateek paid recovery prices.</p><h3>If the market grinds sideways for a year</h3><p>Prateek invests his ₹75K at roughly current levels (~₹170). Market eventually recovers by mid-2027.</p><p><strong>Deepa wins by ₹602.</strong> Barely. But her April purchase at ₹158.54 still gives her the edge.</p><h3>If the market keeps falling for 3 years</h3><p>Nifty drops further. Stays around 22,000-23,000. Prateek invests his ₹75K at ₹152-160 — even cheaper than Deepa's crash buys.</p><p><strong>Prateek wins by ₹6,225.</strong> He got luckier prices because the crash deepened after he paused.</p><hr><h2>The Scoreboard</h2><img src=\"/static/img/blog/sip-crash-2026/04-scoreboard.png\" alt=\"Scoreboard — Deepa wins 2 out of 3 scenarios\"><figcaption>Scoreboard — Deepa wins 2 out of 3 scenarios</figcaption><table><thead><tr><th>What happens next</th><th>Winner</th><th>By how much</th></tr></thead><tbody><tr><td>Market recovers quickly</td><td>Deepa</td><td>+₹4,562</td></tr><tr><td>Market recovers slowly</td><td>Deepa</td><td>+₹602</td></tr><tr><td>Market keeps falling</td><td>Prateek</td><td>+₹6,225</td></tr></tbody></table><p><strong>Deepa wins in 2 out of 3 scenarios.</strong> Prateek wins only if the market falls <em>further</em> after he pauses — meaning the crash wasn't the bottom.</p><hr><h2>The Bet You're Making</h2><p>When you pause a SIP during a crash, you're betting: <strong>\"This will get worse.\"</strong></p><p>If you're right, you buy cheaper later. If you're wrong, you missed the discount.</p><p>Historical base rate: Indian markets have recovered from every 15%+ drawdown. Median recovery time from a fall this size: 8-14 months. A multi-year bear market where Nifty stays below its previous peak has always eventually resolved upward.</p><p>Doesn't mean it can't happen. Means you're betting against the base rate.</p><hr><h2>The Part Nobody Talks About</h2><p>This simulation is generous to Prateek. It assumes he reinvests his ₹75K within 3 months of resuming.</p><p>In reality? Most people who pause don't resume at ₹170. They wait for \"clarity.\" Clarity arrives at ₹185. By then, the discount is gone.</p><p>The biggest risk of pausing isn't the market. It's that pausing becomes the default.</p><hr><h2>Your Numbers</h2><p>The math scales linearly:</p><ul><li>₹10K/month SIP → divide all numbers by 2.5</li><li>₹50K/month SIP → multiply by 2</li></ul><p>The question isn't about the amount. It's about which future you think is most likely.</p><hr><p><em>Data: UTI Nifty 50 Index Fund - Direct Growth, actual NAVs from Jan-May 2026</em></p><p><em>Source: mfapi.in | Analysis date: May 2026</em></p>"
+  },
+  "rt1cr": {
+    "slug": "why-1-crore-wont-save-your-retirement",
     "title": "Why ₹1 Crore Won't Save Your Retirement",
     "image": "https://images.unsplash.com/photo-1473186578172-c141e6798cf4?w=800&h=400&fit=crop",
     "read_time": "5 min read",
+    "published": null,
+    "status": "draft",
     "body": "<p>Most retirement calculators will tell you that ₹1 Crore is a comfortable retirement corpus. They're wrong — dangerously wrong.</p><h2>The Inflation Problem</h2><p>If you're 25 today with monthly expenses of ₹20,000, here's what inflation does over 35 years at 6% per year:</p><ul><li>Your ₹20,000/month becomes <strong>₹2.8 Lakh/month</strong> by age 60</li><li>That's ₹33.6 Lakh per year just to maintain your current lifestyle</li><li>₹1 Crore would last you barely 3 years</li></ul><h2>The Real Number</h2><p>For a 25-year retirement (age 60 to 85), accounting for inflation and a 4% safe withdrawal rate, you actually need <strong>₹6-7 Crore</strong>.</p><h2>What Can You Do?</h2><p>Start early. A ₹10,000/month SIP at 12% CAGR for 35 years grows to approximately ₹6.5 Crore. The math works — but only if you start now.</p><p><em>This is a draft article. Detailed calculations and interactive tools coming soon.</em></p>"
   },
-  "rent-vs-buy": {
+  "rvb01": {
+    "slug": "rent-vs-buy-the-math-nobody-shows-you",
     "title": "Rent vs Buy: The Math Nobody Shows You",
     "image": "https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=800&h=400&fit=crop",
     "read_time": "6 min read",
+    "published": null,
+    "status": "draft",
     "body": "<p>\"Rent is throwing money away\" is the most expensive financial myth in India. Let's do the actual math.</p><h2>The Hidden Costs of Buying</h2><ul><li><strong>Registration & Stamp Duty:</strong> 7-10% of property value (₹7-10L on a ₹1 Cr flat)</li><li><strong>Home Loan Interest:</strong> At 8.5% for 20 years, you pay ₹1.1 Cr in interest on a ₹80L loan</li><li><strong>Maintenance:</strong> ₹5,000-15,000/month for society charges, repairs</li><li><strong>Opportunity Cost:</strong> That ₹20L down payment in equity mutual funds at 12% becomes ₹1.9 Cr in 20 years</li></ul><h2>When Buying Makes Sense</h2><p>Buying wins when: (a) you'll stay 10+ years, (b) rent-to-EMI ratio exceeds 0.5, (c) property appreciation exceeds 8% annually, or (d) you value stability over returns.</p><h2>The Verdict</h2><p>There's no universal answer. Run the numbers for YOUR city, YOUR rent, YOUR loan terms. That's exactly what Arth helps you do.</p><p><em>This is a draft article. Interactive rent-vs-buy calculator coming soon.</em></p>"
   },
-  "education-inflation": {
+  "ed10y": {
+    "slug": "20-lakh-degree-will-cost-52-lakh-in-10-years",
     "title": "That ₹20L Degree Will Cost ₹52L in 10 Years",
     "image": "https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=800&h=400&fit=crop",
     "read_time": "4 min read",
+    "published": null,
+    "status": "draft",
     "body": "<p>Education costs in India are rising at 10-12% per year — nearly double the general inflation rate.</p><h2>The Numbers</h2><ul><li>IIT B.Tech (2024): ~₹10 Lakh → <strong>₹26 Lakh</strong> in 2034</li><li>Top MBA (2024): ~₹25 Lakh → <strong>₹65 Lakh</strong> in 2034</li><li>MS Abroad (2024): ~₹30 Lakh → <strong>₹78 Lakh</strong> in 2034</li></ul><h2>Start a Child Education Fund</h2><p>A ₹15,000/month SIP started when your child is born, growing at 12% CAGR, gives you approximately ₹70 Lakh by the time they turn 18. That covers most scenarios.</p><p>The key insight: <strong>every year you delay costs you ₹2-3 Lakh more</strong> in the final corpus needed.</p><p><em>This is a draft article. Detailed education planning calculator coming soon.</em></p>"
   },
-  "emergency-fund-truth": {
+  "ef6mo": {
+    "slug": "the-6-month-emergency-fund-rule-is-a-lie",
     "title": "The 6-Month Rule is a Lie",
     "image": "https://images.unsplash.com/photo-1633158829585-23ba8f7c8caf?w=800&h=400&fit=crop",
     "read_time": "4 min read",
+    "published": null,
+    "status": "draft",
     "body": "<p>Every personal finance article says \"keep 6 months of expenses as emergency fund.\" It's a starting point, not the answer.</p><h2>What They Don't Tell You</h2><ul><li><strong>Job loss in tech:</strong> Average job search in 2024 takes 4-8 months. 6 months barely covers it.</li><li><strong>Medical emergencies:</strong> A single hospitalization can cost ₹5-15 Lakh even with insurance (co-pay, non-covered items)</li><li><strong>If you have dependents:</strong> Your emergency fund needs to cover their expenses too</li></ul><h2>The Real Formula</h2><p>Emergency Fund = (Monthly Expenses × Job Search Buffer) + (Insurance Deductible) + (One Major Repair)</p><p>For most salaried professionals, this works out to <strong>9-12 months of expenses</strong>, not 6.</p><p><em>This is a draft article. Personalized emergency fund calculator coming soon.</em></p>"
   },
-  "car-loan-vs-sip": {
+  "cl3lk": {
+    "slug": "car-loan-vs-sip-one-wins-by-3-lakhs",
     "title": "Car Loan vs SIP: One Wins by ₹3 Lakhs",
     "image": "https://images.unsplash.com/photo-1549317661-bd32c8ce0afa?w=400&h=240&fit=crop",
     "read_time": "4 min read",
+    "published": null,
+    "status": "draft",
     "body": "<p>You want a ₹10 Lakh car. Should you take a loan or save via SIP and buy later?</p><h2>Option A: Car Loan</h2><ul><li>Loan: ₹8L at 9% for 5 years → EMI ₹16,600/month</li><li>Total paid: ₹9.96 Lakh (interest: ₹1.96L)</li><li>Plus down payment: ₹2 Lakh</li><li><strong>Total cost: ₹11.96 Lakh</strong></li></ul><h2>Option B: SIP for 3 Years</h2><ul><li>SIP: ₹25,000/month at 12% for 3 years → ₹10.8 Lakh</li><li>Buy car outright, negotiate cash discount (₹30-50K)</li><li><strong>Total cost: ₹9 Lakh + you earned ₹80K in returns</strong></li></ul><h2>The Catch</h2><p>Option B requires patience — 3 years without the car. But you save ₹3 Lakh and avoid debt. The math is clear; the choice depends on your situation.</p><p><em>This is a draft article. Interactive loan-vs-SIP calculator coming soon.</em></p>"
   },
-  "wedding-planning": {
+  "wd25l": {
+    "slug": "the-25-lakh-wedding-nobody-planned-for",
     "title": "The ₹25 Lakh Wedding Nobody Planned For",
     "image": "https://images.unsplash.com/photo-1519741497674-611481863552?w=800&h=400&fit=crop",
     "read_time": "5 min read",
+    "published": null,
+    "status": "draft",
     "body": "<p>The average Indian wedding costs ₹12-25 Lakh. Most families start planning finances 6 months before. That's 5 years too late.</p><h2>Where the Money Goes</h2><ul><li>Venue & Catering: 35-40%</li><li>Jewelry & Clothing: 20-25%</li><li>Decoration & Photography: 15-20%</li><li>Everything else: 15-20%</li></ul><h2>The Smart Approach</h2><p>If your wedding is 5 years away, a ₹30,000/month SIP at 12% gives you ₹24.5 Lakh. Start 3 years out and you need ₹55,000/month for the same amount.</p><p>The earlier you start, the less it hurts.</p><p><em>This is a draft article. Wedding budget planner coming soon.</em></p>"
   },
-  "travel-fund": {
+  "tv5km": {
+    "slug": "5k-per-month-to-international-trip-every-2-years",
     "title": "₹5K/Month to an International Trip Every 2 Years",
     "image": "https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=800&h=400&fit=crop",
     "read_time": "3 min read",
+    "published": null,
+    "status": "draft",
     "body": "<p>Travel is the goal everyone wants but nobody budgets for. Here's how to fix that.</p><h2>The Math</h2><ul><li>₹5,000/month in a liquid fund (7% returns)</li><li>After 2 years: ₹1.28 Lakh</li><li>That covers: Southeast Asia trip for 2, or a solo Europe backpacking trip</li></ul><h2>Level Up</h2><ul><li>₹10,000/month → ₹2.56 Lakh in 2 years → Europe/Japan for 2</li><li>₹15,000/month → ₹3.84 Lakh in 2 years → Premium international trip</li></ul><p>The trick: treat it as a non-negotiable SIP, not \"whatever's left over.\"</p><p><em>This is a draft article. Travel fund calculator coming soon.</em></p>"
   }
 }

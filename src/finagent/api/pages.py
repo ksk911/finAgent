@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 router = APIRouter(tags=["pages"])
@@ -113,36 +113,60 @@ async def reddit_tool():
 @router.get("/blogs", response_class=HTMLResponse)
 @router.get("/blogs/", response_class=HTMLResponse)
 async def blog_index():
-    articles = json.loads((_DATA_DIR / "blogs.json").read_text()) if (_DATA_DIR / "blogs.json").exists() else {}
-    if not articles:
-        return HTMLResponse("<h1>No articles yet</h1>")
-    cards = "".join(
-        f'<a href="/blogs/{slug}" class="group block">'
-        f'<div class="overflow-hidden rounded-xl mb-3"><img src="{a["image"]}" class="w-full h-44 object-cover group-hover:scale-105 transition-transform duration-300"></div>'
-        f'<span class="text-xs font-semibold text-emerald-600 uppercase tracking-widest">{a["read_time"]}</span>'
-        f'<h2 class="text-lg font-bold text-gray-900 mt-1 group-hover:text-emerald-700 transition-colors">{a["title"]}</h2></a>'
-        for slug, a in articles.items()
-    )
-    return HTMLResponse(
-        '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">'
-        '<title>Blog — Arth</title>'
-        '<link rel="icon" type="image/png" href="/static/img/logo.png">'
-        '<link rel="stylesheet" href="/static/css/theme.css">'
-        '<script src="https://cdn.tailwindcss.com"></script></head>'
-        '<body class="bg-white min-h-screen flex flex-col antialiased">'
-        '<script src="/static/js/common-ui.js" data-active="blog"></script>'
-        f'<main class="flex-1"><div class="max-w-5xl mx-auto px-6 py-12"><h1 class="text-3xl font-extrabold text-gray-900 mb-2">Blog</h1>'
-        f'<p class="text-gray-500 mb-10">Insights on personal finance, investing, and building wealth.</p>'
-        f'<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">{cards}</div></div></main>'
-        '</body></html>'
-    )
+    f = _PAGES_DIR / "blog-index.html"
+    return f.read_text() if f.exists() else HTMLResponse("<h1>Blog</h1>")
 
 
-@router.get("/blogs/{slug}", response_class=HTMLResponse)
-async def blog_article(slug: str):
+@router.get("/api/blogs")
+async def blog_api():
+    """Return published blog articles as JSON for client-side rendering."""
+    f = _DATA_DIR / "blogs.json"
+    if not f.exists():
+        return {}
+    all_articles = json.loads(f.read_text())
+    # Only return published articles
+    return {
+        slug: article for slug, article in all_articles.items()
+        if article.get("status") == "published"
+    }
+
+
+@router.get("/blogs/{code}/{slug}", response_class=HTMLResponse)
+@router.get("/blogs/{code}", response_class=HTMLResponse)
+async def blog_article(request: Request, code: str, slug: str = ""):
     articles = json.loads((_DATA_DIR / "blogs.json").read_text()) if (_DATA_DIR / "blogs.json").exists() else {}
-    article = articles.get(slug)
-    if not article:
+    article = articles.get(code)
+    if not article or article.get("status") != "published":
         return HTMLResponse("<h1>Article not found</h1>", status_code=404)
+    # Redirect to canonical URL if slug is missing or wrong
+    canonical_slug = article.get("slug", "")
+    if slug != canonical_slug:
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse(f"/blogs/{code}/{canonical_slug}", status_code=301)
+    # Build base URL from request (works on any domain — beta, prod, localhost)
+    base_url = str(request.base_url).rstrip("/")
+    # Format published date
+    pub_date = ""
+    if article.get("published"):
+        from datetime import datetime
+        dt = datetime.strptime(article["published"], "%Y-%m-%d")
+        pub_date = f'<span class="text-gray-400 ml-2">· {dt.strftime("%-d %b %Y")}</span>'
+    # OG meta: extract first ~160 chars of text for description
+    import re
+    og_desc = re.sub(r'<[^>]+>', '', article["body"])[:160].strip() + "..."
+    og_image = article["image"]
+    # Make image absolute URL for OG tags
+    if og_image.startswith("/"):
+        og_image = f"{base_url}{og_image}"
+    og_url = f"{base_url}/blogs/{code}/{canonical_slug}"
     tpl = (_PAGES_DIR / "blog-template.html").read_text()
-    return tpl.replace("{{TITLE}}", article["title"]).replace("{{IMAGE}}", article["image"]).replace("{{READ_TIME}}", article["read_time"]).replace("{{BODY}}", article["body"])
+    return (tpl
+        .replace("{{TITLE}}", article["title"])
+        .replace("{{IMAGE}}", article["image"])
+        .replace("{{READ_TIME}}", article["read_time"])
+        .replace("{{PUBLISHED_DATE}}", pub_date)
+        .replace("{{OG_DESCRIPTION}}", og_desc)
+        .replace("{{OG_IMAGE}}", og_image)
+        .replace("{{OG_URL}}", og_url)
+        .replace("{{BODY}}", article["body"])
+    )

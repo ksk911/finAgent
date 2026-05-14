@@ -21,3 +21,7 @@ finagent.db
 # Secrets
 .env
 !.env.example
+
+# Playwright MCP
+.playwright-mcp/
+blog-article-full.png
