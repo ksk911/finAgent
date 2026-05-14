@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 router = APIRouter(tags=["pages"])
@@ -133,7 +133,7 @@ async def blog_api():
 
 @router.get("/blogs/{code}/{slug}", response_class=HTMLResponse)
 @router.get("/blogs/{code}", response_class=HTMLResponse)
-async def blog_article(code: str, slug: str = ""):
+async def blog_article(request: Request, code: str, slug: str = ""):
     articles = json.loads((_DATA_DIR / "blogs.json").read_text()) if (_DATA_DIR / "blogs.json").exists() else {}
     article = articles.get(code)
     if not article or article.get("status") != "published":
@@ -143,6 +143,8 @@ async def blog_article(code: str, slug: str = ""):
     if slug != canonical_slug:
         from fastapi.responses import RedirectResponse
         return RedirectResponse(f"/blogs/{code}/{canonical_slug}", status_code=301)
+    # Build base URL from request (works on any domain — beta, prod, localhost)
+    base_url = str(request.base_url).rstrip("/")
     # Format published date
     pub_date = ""
     if article.get("published"):
@@ -155,8 +157,8 @@ async def blog_article(code: str, slug: str = ""):
     og_image = article["image"]
     # Make image absolute URL for OG tags
     if og_image.startswith("/"):
-        og_image = f"https://captwist.in{og_image}"
-    og_url = f"https://captwist.in/blogs/{code}/{canonical_slug}"
+        og_image = f"{base_url}{og_image}"
+    og_url = f"{base_url}/blogs/{code}/{canonical_slug}"
     tpl = (_PAGES_DIR / "blog-template.html").read_text()
     return (tpl
         .replace("{{TITLE}}", article["title"])
