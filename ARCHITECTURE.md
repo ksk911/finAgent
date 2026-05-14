@@ -4,7 +4,7 @@
 
 This document explains not just *what* Arth's architecture looks like, but *why* every design decision was made. It's written for contributors, early users, and anyone evaluating whether this approach is sound.
 
-> **Naming:** The product is publicly branded as **Arth** (meaning "wealth/purpose" in Hindi). The Python package remains `finagent` for historical reasons. The domain is [captwist.in](https://captwist.in).
+> **Naming:** The product is publicly branded as **Arth** (meaning "wealth/purpose" in Hindi). The Python package remains `finagent` for historical reasons. The domain is [askarth.com](https://askarth.com).
 
 ---
 

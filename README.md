@@ -153,5 +153,5 @@ MIT — see [LICENSE](./LICENSE).
 ---
 
 <p align="center">
-  <strong>Try it now:</strong> <a href="https://askarth.com/">captwist.in</a> · <strong>Run locally:</strong> <code>./start.sh</code>
+  <strong>Try it now:</strong> <a href="https://askarth.com/">askarth.com</a> · <strong>Run locally:</strong> <code>./start.sh</code>
 </p>

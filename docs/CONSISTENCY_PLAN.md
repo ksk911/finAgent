@@ -1,6 +1,6 @@
 # Website Consistency Plan
 
-> Goal: Make all pages at captwist.in feel like one cohesive product.
+> Goal: Make all pages at askarth.com feel like one cohesive product.
 > Source of truth for design: `src/ui/new-landing.html` (dark hero, emerald accents, Tailwind, Inter font)
 
 ## Current State
@@ -161,11 +161,11 @@ The app page is already fairly responsive, but needs a focused audit:
 **Files**: `website/` directory
 
 The `website/` folder is the old GitHub Pages site with "FinAgent" branding. Options:
-1. **Redirect**: If GitHub Pages is still active, add a redirect to captwist.in
+1. **Redirect**: If GitHub Pages is still active, add a redirect to askarth.com
 2. **Archive**: Rename to `website-archive/` and stop maintaining
 3. **Update**: Bring it in line with Arth branding (lower priority)
 
-**Recommendation**: Option 1 — add a simple redirect in `website/index.html` to `https://captwist.in` and stop maintaining the rest.
+**Recommendation**: Option 1 — add a simple redirect in `website/index.html` to `https://askarth.com` and stop maintaining the rest.
 
 **Acceptance criteria:**
 - [ ] No user lands on the old "FinAgent" branded pages

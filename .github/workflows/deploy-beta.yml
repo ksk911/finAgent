@@ -8,7 +8,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy to beta.captwist.in
+      - name: Deploy to beta.askarth.com
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.BETA_HOST }}
