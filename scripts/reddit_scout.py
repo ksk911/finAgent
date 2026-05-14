@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reddit Scout — find recent threads to engage with for FinBestie warming.
+"""Reddit Scout — find recent threads to engage with for Arth warming.
 
 Usage:
     python3 reddit_scout.py                  # scan all configured subs
@@ -33,7 +33,7 @@ SUBS = {
     ],
 }
 
-HEADERS = {"User-Agent": "FinBestie-Scout/1.0 (personal research tool)"}
+HEADERS = {"User-Agent": "Arth-Scout/1.0 (personal research tool)"}
 OUTPUT_DIR = Path(__file__).parent.parent / "marketing" / "posts" / "scout-reports"
 
 

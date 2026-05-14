@@ -8,7 +8,7 @@
 
 ## Problem
 
-FinBestie's intelligence drops to zero after onboarding. The onboarding agent collects data conversationally, but post-onboarding the system becomes a dumb router: user asks → classify intent → call domain agent or generic LLM → return text. The LLM can talk but cannot **act**.
+Arth's intelligence drops to zero after onboarding. The onboarding agent collects data conversationally, but post-onboarding the system becomes a dumb router: user asks → classify intent → call domain agent or generic LLM → return text. The LLM can talk but cannot **act**.
 
 Users expect: "I don't have term insurance" → agent explains why it matters → user asks for options → agent finds them → shows comparison in UI → guides purchase.
 

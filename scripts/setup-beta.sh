@@ -32,9 +32,9 @@ echo "=== 4. Create beta data directory ==="
 mkdir -p /home/azureuser/finAgent-beta/data
 
 echo "=== 5. Create beta systemd service ==="
-sudo tee /etc/systemd/system/finbestie-beta.service > /dev/null <<'EOF'
+sudo tee /etc/systemd/system/arth-beta.service > /dev/null <<'EOF'
 [Unit]
-Description=FinBestie Beta (dev branch)
+Description=Arth Beta (dev branch)
 After=network.target
 
 [Service]
@@ -50,8 +50,8 @@ WantedBy=multi-user.target
 EOF
 
 sudo systemctl daemon-reload
-sudo systemctl enable finbestie-beta
-sudo systemctl start finbestie-beta
+sudo systemctl enable arth-beta
+sudo systemctl start arth-beta
 
 echo "=== 6. Create nginx config for beta ==="
 sudo tee /etc/nginx/sites-available/beta.askarth.com > /dev/null <<'EOF'

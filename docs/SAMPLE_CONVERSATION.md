@@ -1,6 +1,6 @@
-# FinBestie — Sample Advisor Conversation
+# Arth — Sample Advisor Conversation
 
-> This is a demo of how FinBestie onboards a new user through conversation instead of forms. The AI asks about 6 pillars of financial life, extracts structured data, and builds a complete financial dashboard + health score.
+> This is a demo of how Arth onboards a new user through conversation instead of forms. The AI asks about 6 pillars of financial life, extracts structured data, and builds a complete financial dashboard + health score.
 
 ---
 
@@ -12,17 +12,17 @@
 
 ### 💰 Pillar 1: Income
 
-**🤖 FinBestie:** Hey Rahul! I'm FinBestie, your personal financial advisor. I'll help you see your complete financial picture and make your money work smarter.
+**🤖 Arth:** Hey Rahul! I'm Arth, your personal financial advisor. I'll help you see your complete financial picture and make your money work smarter.
 
 Let's start simple — what do you do, and what's your monthly in-hand salary?
 
 **👤 Rahul:** I'm a software dev at Flipkart. In-hand is about 1.1 lakh per month.
 
-**🤖 FinBestie:** ₹1.1L/month at Flipkart — solid. Any variable pay on top? Bonuses, RSUs, freelance income?
+**🤖 Arth:** ₹1.1L/month at Flipkart — solid. Any variable pay on top? Bonuses, RSUs, freelance income?
 
 **👤 Rahul:** Yeah around 2L bonus yearly. I have some Flipkart RSUs but not sure of the value.
 
-**🤖 FinBestie:** Got it — ₹1.1L monthly + ₹2L annual bonus. We can add RSU value later when you know it.
+**🤖 Arth:** Got it — ₹1.1L monthly + ₹2L annual bonus. We can add RSU value later when you know it.
 
 > 📊 *Dashboard updated: Income → ₹1,10,000/month, ₹2,00,000 annual bonus*
 
@@ -30,11 +30,11 @@ Let's start simple — what do you do, and what's your monthly in-hand salary?
 
 ### 🛒 Pillar 2: Expenses
 
-**🤖 FinBestie:** Now let's understand your spending. Roughly how much goes out each month — rent, food, subscriptions, everything?
+**🤖 Arth:** Now let's understand your spending. Roughly how much goes out each month — rent, food, subscriptions, everything?
 
 **👤 Rahul:** Rent is 25k. Rest is maybe 35-40k for food, transport, subscriptions, random stuff. So around 60-65k total I think.
 
-**🤖 FinBestie:** So you're saving ₹45-50K per month — that's a **43% savings rate**. Most people manage 15-20%, so you're way ahead.
+**🤖 Arth:** So you're saving ₹45-50K per month — that's a **43% savings rate**. Most people manage 15-20%, so you're way ahead.
 
 > 📊 *Dashboard updated: Expenses → ₹62,500/month | Rent → ₹25,000 | Savings rate → 43%*
 
@@ -42,17 +42,17 @@ Let's start simple — what do you do, and what's your monthly in-hand salary?
 
 ### 📈 Pillar 3: Assets
 
-**🤖 FinBestie:** Great. Now let's see where your money lives. Any investments — mutual funds, FDs, stocks, PPF, crypto, anything?
+**🤖 Arth:** Great. Now let's see where your money lives. Any investments — mutual funds, FDs, stocks, PPF, crypto, anything?
 
 **👤 Rahul:** I have some mutual funds in Groww, around 3-4 lakh total. And a PPF account my dad opened, maybe 1.5 lakh. That's about it.
 
-**🤖 FinBestie:** Nice start. For the mutual funds — want to upload your CAS statement so I can pull exact holdings, returns, and expense ratios? Takes 2 minutes.
+**🤖 Arth:** Nice start. For the mutual funds — want to upload your CAS statement so I can pull exact holdings, returns, and expense ratios? Takes 2 minutes.
 
 Or I can work with approximate numbers for now.
 
 **👤 Rahul:** Let me just give approx for now. I have Parag Parikh Flexi Cap and Mirae Asset Large Cap, roughly 2L each.
 
-**🤖 FinBestie:** Both solid picks — low expense ratios, consistent track record. I'll track these for you.
+**🤖 Arth:** Both solid picks — low expense ratios, consistent track record. I'll track these for you.
 
 > 📊 *Dashboard updated: Assets → MF ₹4,00,000 + PPF ₹1,50,000 = ₹5,50,000 total*
 
@@ -60,11 +60,11 @@ Or I can work with approximate numbers for now.
 
 ### 🏦 Pillar 4: Liabilities
 
-**🤖 FinBestie:** Any loans or debt? Home loan, car loan, education loan, credit card balance?
+**🤖 Arth:** Any loans or debt? Home loan, car loan, education loan, credit card balance?
 
 **👤 Rahul:** No loans. I have a credit card but I pay full balance every month.
 
-**🤖 FinBestie:** Zero debt at 28 — that's a huge advantage. Full credit card payoff means no interest drag. ✅
+**🤖 Arth:** Zero debt at 28 — that's a huge advantage. Full credit card payoff means no interest drag. ✅
 
 > 📊 *Dashboard updated: Liabilities → ₹0 | Net worth → ₹5,50,000*
 
@@ -72,13 +72,13 @@ Or I can work with approximate numbers for now.
 
 ### 🛡️ Pillar 5: Insurance
 
-**🤖 FinBestie:** Now the boring-but-critical part — insurance. Do you have:
+**🤖 Arth:** Now the boring-but-critical part — insurance. Do you have:
 1. **Term life insurance** (pure protection, not ULIP/endowment)?
 2. **Health insurance** beyond what Flipkart provides?
 
 **👤 Rahul:** Flipkart gives 5L health cover. No term insurance — I'm single so didn't think I need it.
 
-**🤖 FinBestie:** Common thinking, but here's why it matters even now:
+**🤖 Arth:** Common thinking, but here's why it matters even now:
 
 **Term insurance** is cheapest when you're 28 and healthy. A ₹1Cr cover costs ~₹8-10K/year today. At 35, same cover costs ₹14-16K. At 40 with any health issue, you might not even qualify. If your parents depend on you financially, you need it now.
 
@@ -92,11 +92,11 @@ Or I can work with approximate numbers for now.
 
 ### 🎯 Pillar 6: Goals
 
-**🤖 FinBestie:** Last piece — what are you saving towards? Any big financial goals?
+**🤖 Arth:** Last piece — what are you saving towards? Any big financial goals?
 
 **👤 Rahul:** I want to buy a flat in Bangalore in 4-5 years. And I'd love to retire early, like by 45.
 
-**🤖 FinBestie:** Love it. Let me map these out:
+**🤖 Arth:** Love it. Let me map these out:
 
 **🏠 Flat in Bangalore (5 years)**
 - Budget: ₹80L-1Cr (2BHK, decent area in 2031)
@@ -117,7 +117,7 @@ Or I can work with approximate numbers for now.
 
 ## 📊 Financial Health Score
 
-**🤖 FinBestie:** Alright Rahul, here's your complete financial picture:
+**🤖 Arth:** Alright Rahul, here's your complete financial picture:
 
 ### Score: 58/100
 
@@ -159,6 +159,6 @@ Or I can work with approximate numbers for now.
 
 1. Does this conversation feel natural? Would you actually answer these questions?
 2. Is the health score useful? Would you check it regularly?
-3. What would make you come back to FinBestie after the first session?
+3. What would make you come back to Arth after the first session?
 4. Is anything missing from the financial picture?
 5. Would you trust an AI with this level of financial guidance?

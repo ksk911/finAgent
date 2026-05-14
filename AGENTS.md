@@ -109,29 +109,29 @@ git -c commit.gpgsign=false commit -m "feat: description"
 git push origin dev
 
 # 5. Seed test data on beta (one-time, persists across deploys)
-curl -b "session=finbestie-dev" -X POST https://beta.askarth.com/dev/seed
+curl -b "session=arth-dev" -X POST https://beta.askarth.com/dev/seed
 
 # 6. Verify
-curl -b "session=finbestie-dev" https://beta.askarth.com/auth/me          # → Dev User
-curl -b "session=finbestie-dev" https://beta.askarth.com/holdings          # → 6 sample holdings
-curl -b "session=finbestie-dev" https://beta.askarth.com/insights          # → portfolio insights
-curl -b "session=finbestie-dev" https://beta.askarth.com/goals             # → user goals
+curl -b "session=arth-dev" https://beta.askarth.com/auth/me          # → Dev User
+curl -b "session=arth-dev" https://beta.askarth.com/holdings          # → 6 sample holdings
+curl -b "session=arth-dev" https://beta.askarth.com/insights          # → portfolio insights
+curl -b "session=arth-dev" https://beta.askarth.com/goals             # → user goals
 
 # 7. Reset dev data if needed
-curl -b "session=finbestie-dev" -X POST https://beta.askarth.com/dev/reset
+curl -b "session=arth-dev" -X POST https://beta.askarth.com/dev/reset
 ```
 
 ### DEV_MODE Details
 
 Set via `DEV_MODE=1` environment variable in the beta systemd service.
 
-- **Auth uses a magic cookie:** `session=finbestie-dev` → authenticates as Dev User
+- **Auth uses a magic cookie:** `session=arth-dev` → authenticates as Dev User
 - Without the cookie, normal Google OAuth flow applies (real users can sign in on beta)
-- `require_auth` and `_get_user_id` check cookie: `finbestie-dev` → dev user, real token → real user, none → 401
+- `require_auth` and `_get_user_id` check cookie: `arth-dev` → dev user, real token → real user, none → 401
 - `POST /dev/seed` — copies demo portfolio (6 MF holdings) to dev user
 - `POST /dev/reset` — clears dev user data (holdings + goals)
 - Both `/dev/*` endpoints return 404 when `DEV_MODE` is off (safe for prod)
-- **All agent curl commands must include:** `-b "session=finbestie-dev"`
+- **All agent curl commands must include:** `-b "session=arth-dev"`
 
 ### CI/CD
 
