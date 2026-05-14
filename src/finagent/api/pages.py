@@ -149,11 +149,22 @@ async def blog_article(code: str, slug: str = ""):
         from datetime import datetime
         dt = datetime.strptime(article["published"], "%Y-%m-%d")
         pub_date = f'<span class="text-gray-400 ml-2">· {dt.strftime("%-d %b %Y")}</span>'
+    # OG meta: extract first ~160 chars of text for description
+    import re
+    og_desc = re.sub(r'<[^>]+>', '', article["body"])[:160].strip() + "..."
+    og_image = article["image"]
+    # Make image absolute URL for OG tags
+    if og_image.startswith("/"):
+        og_image = f"https://captwist.in{og_image}"
+    og_url = f"https://captwist.in/blogs/{code}/{canonical_slug}"
     tpl = (_PAGES_DIR / "blog-template.html").read_text()
     return (tpl
         .replace("{{TITLE}}", article["title"])
         .replace("{{IMAGE}}", article["image"])
         .replace("{{READ_TIME}}", article["read_time"])
         .replace("{{PUBLISHED_DATE}}", pub_date)
+        .replace("{{OG_DESCRIPTION}}", og_desc)
+        .replace("{{OG_IMAGE}}", og_image)
+        .replace("{{OG_URL}}", og_url)
         .replace("{{BODY}}", article["body"])
     )
