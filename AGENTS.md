@@ -2,7 +2,7 @@
 
 > This file is for AI agents working on this repo. Read this first.
 >
-> **Naming:** Public brand is **Arth**. Python package is `finagent`. Domain: captwist.in.
+> **Naming:** Public brand is **Arth**. Python package is `finagent`. Domain: askarth.com.
 
 ## Repo Layout
 
@@ -87,12 +87,12 @@ pytest tests/models/      # Specific directory
 
 | Environment | URL | Branch | Auth |
 |-------------|-----|--------|------|
-| **Prod** | https://captwist.in | `main` | Google OAuth required |
-| **Beta** | https://beta.captwist.in | `dev` | `DEV_MODE=1` — magic cookie for test user, Google OAuth for real users |
+| **Prod** | https://askarth.com | `main` | Google OAuth required |
+| **Beta** | https://beta.askarth.com | `dev` | `DEV_MODE=1` — magic cookie for test user, Google OAuth for real users |
 
 ### Build → Test → Deploy Workflow
 
-> **⚠️ A feature is NOT complete until it is tested and verified on beta.captwist.in.**
+> **⚠️ A feature is NOT complete until it is tested and verified on beta.askarth.com.**
 > Testing on beta is the agent's responsibility. Do not report a feature as done without confirming it works on beta.
 
 ```bash
@@ -109,16 +109,16 @@ git -c commit.gpgsign=false commit -m "feat: description"
 git push origin dev
 
 # 5. Seed test data on beta (one-time, persists across deploys)
-curl -b "session=finbestie-dev" -X POST https://beta.captwist.in/dev/seed
+curl -b "session=finbestie-dev" -X POST https://beta.askarth.com/dev/seed
 
 # 6. Verify
-curl -b "session=finbestie-dev" https://beta.captwist.in/auth/me          # → Dev User
-curl -b "session=finbestie-dev" https://beta.captwist.in/holdings          # → 6 sample holdings
-curl -b "session=finbestie-dev" https://beta.captwist.in/insights          # → portfolio insights
-curl -b "session=finbestie-dev" https://beta.captwist.in/goals             # → user goals
+curl -b "session=finbestie-dev" https://beta.askarth.com/auth/me          # → Dev User
+curl -b "session=finbestie-dev" https://beta.askarth.com/holdings          # → 6 sample holdings
+curl -b "session=finbestie-dev" https://beta.askarth.com/insights          # → portfolio insights
+curl -b "session=finbestie-dev" https://beta.askarth.com/goals             # → user goals
 
 # 7. Reset dev data if needed
-curl -b "session=finbestie-dev" -X POST https://beta.captwist.in/dev/reset
+curl -b "session=finbestie-dev" -X POST https://beta.askarth.com/dev/reset
 ```
 
 ### DEV_MODE Details

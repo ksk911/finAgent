@@ -53,8 +53,7 @@ pytest -m ""
 
 | Environment | URL | Branch | Auth |
 |-------------|-----|--------|------|
-| **Prod** | https://captwist.in | `main` | Google OAuth |
-| **Beta** | https://beta.captwist.in | `dev` | Magic cookie or Google OAuth |
+| **Prod** | https://askarth.com | `main` | Google OAuth |
 
 ## Workflow
 
@@ -65,26 +64,10 @@ pytest -m ""
 5. **Commit** — use conventional commits: `feat:`, `fix:`, `refactor:`, `docs:`
 6. **Push** and open a PR against `dev`
 
-### Testing on Beta
-
-Push to `dev` triggers auto-deploy to beta.captwist.in (~60s). Verify with:
-
-```bash
-# Seed test data
-curl -b "session=finbestie-dev" -X POST https://beta.captwist.in/dev/seed
-
-# Check it works
-curl -b "session=finbestie-dev" https://beta.captwist.in/holdings
-curl -b "session=finbestie-dev" https://beta.captwist.in/overview
-
-# Reset when done
-curl -b "session=finbestie-dev" -X POST https://beta.captwist.in/dev/reset
-```
-
 ### Branch Rules
 
 - `main` — requires PRs + GPG-signed commits
-- `dev` — direct push OK, auto-deploys to beta
+- `dev` — direct push OK, auto-deploys to staging
 
 ## Configuration
 

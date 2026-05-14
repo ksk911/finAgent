@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run this on the Azure VM (20.98.218.146) as azureuser
-# Sets up beta.captwist.in alongside prod captwist.in
+# Sets up beta.askarth.com alongside prod askarth.com
 set -e
 
 echo "=== 1. Clone beta instance ==="
@@ -22,7 +22,6 @@ if [ ! -f /home/azureuser/finAgent-beta/src/.env ]; then
   cat > /home/azureuser/finAgent-beta/src/.env <<'ENVEOF'
 # Beta environment
 DEV_MODE=1
-DATABASE_URL=postgresql://postgres:PASSWORD@db.XXXX.supabase.co:5432/postgres
 ENVEOF
   echo "⚠️  Edit /home/azureuser/finAgent-beta/src/.env with your Supabase credentials"
 else
@@ -55,10 +54,10 @@ sudo systemctl enable finbestie-beta
 sudo systemctl start finbestie-beta
 
 echo "=== 6. Create nginx config for beta ==="
-sudo tee /etc/nginx/sites-available/beta.captwist.in > /dev/null <<'EOF'
+sudo tee /etc/nginx/sites-available/beta.askarth.com > /dev/null <<'EOF'
 server {
     listen 80;
-    server_name beta.captwist.in;
+    server_name beta.askarth.com;
 
     location / {
         proxy_pass http://127.0.0.1:8001;
@@ -70,12 +69,12 @@ server {
 }
 EOF
 
-sudo ln -sf /etc/nginx/sites-available/beta.captwist.in /etc/nginx/sites-enabled/
+sudo ln -sf /etc/nginx/sites-available/beta.askarth.com /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 
 echo "=== 7. SSL certificate ==="
-sudo certbot --nginx -d beta.captwist.in --non-interactive --agree-tos --redirect
+sudo certbot --nginx -d beta.askarth.com --non-interactive --agree-tos --redirect
 
 echo "=== Done! ==="
-echo "Beta running at https://beta.captwist.in (port 8001, dev branch)"
-echo "Prod unchanged at https://captwist.in (port 8000, main branch)"
+echo "Beta running at https://beta.askarth.com (port 8001, dev branch)"
+echo "Prod unchanged at https://askarth.com (port 8000, main branch)"

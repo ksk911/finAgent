@@ -12,7 +12,9 @@
 
 (function () {
   const script = document.currentScript;
-  const skipHeader = script?.getAttribute('data-header') === 'false';
+  const headerMode = script?.getAttribute('data-header') || 'default'; // 'default' | 'false' | 'scroll-reveal'
+  const skipHeader = headerMode === 'false';
+  const scrollReveal = headerMode === 'scroll-reveal';
   const skipFooter = script?.getAttribute('data-footer') === 'false';
   const hideCta = script?.getAttribute('data-hide-cta') === 'true';
   const activePage = script?.getAttribute('data-active') || '';
@@ -42,7 +44,16 @@
 
     const header = document.createElement('header');
     header.setAttribute('data-shared', 'true');
-    header.className = 'bg-white/95 backdrop-blur-sm border-b border-gray-100 px-4 sm:px-6 py-3 flex items-center justify-between sticky top-0 z-50';
+
+    // Apply hidden state immediately for scroll-reveal to prevent flash
+    if (scrollReveal) {
+      header.className = 'bg-white/95 backdrop-blur-sm border-b border-gray-100 px-4 sm:px-6 py-3 flex items-center justify-between fixed top-0 left-0 right-0 z-50';
+      header.style.transform = 'translateY(-100%)';
+      header.style.opacity = '0';
+      header.style.transition = 'transform 0.3s ease, opacity 0.3s ease';
+    } else {
+      header.className = 'bg-white/95 backdrop-blur-sm border-b border-gray-100 px-4 sm:px-6 py-3 flex items-center justify-between sticky top-0 z-50';
+    }
     header.innerHTML = `
       <a href="/" class="flex items-center gap-2 sm:gap-3 no-underline shrink-0">
         <img src="/static/img/logo.png" alt="Arth" class="h-8 sm:h-9 rounded-lg">
@@ -59,6 +70,27 @@
 
     document.body.prepend(header);
 
+    // Scroll-reveal: show header after scrolling past hero
+    if (scrollReveal) {
+      let revealed = false;
+      const revealThreshold = window.innerHeight * 0.6; // 60% of viewport
+
+      function checkScroll() {
+        const scrolled = window.scrollY > revealThreshold;
+        if (scrolled && !revealed) {
+          header.style.transform = 'translateY(0)';
+          header.style.opacity = '1';
+          revealed = true;
+        } else if (!scrolled && revealed) {
+          header.style.transform = 'translateY(-100%)';
+          header.style.opacity = '0';
+          revealed = false;
+        }
+      }
+
+      window.addEventListener('scroll', checkScroll, { passive: true });
+      checkScroll();
+    }
     // Check auth state and update CTA
     fetch('/auth/me').then(r => {
       if (r.ok) return r.json();

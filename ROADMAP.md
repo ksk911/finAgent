@@ -1,7 +1,7 @@
 # Roadmap
 
 > **Arth** — AI financial advisor for salaried professionals.
-> Live at [captwist.in](https://captwist.in) · Beta at [beta.captwist.in](https://beta.captwist.in)
+> Live at [askarth.com](https://askarth.com)
 > Last updated: May 11, 2026
 >
 > Python package: `finagent` · Public brand: **Arth**
@@ -51,7 +51,7 @@
 
 ### Infrastructure
 - [x] Google Sign-In + per-user data isolation
-- [x] CI/CD: GitHub Actions auto-deploy dev → beta.captwist.in
+- [x] CI/CD: GitHub Actions auto-deploy to staging
 - [x] DEV_MODE for autonomous testing (magic cookie auth)
 - [x] Demo portfolio for unauthenticated visitors
 - [x] Gemini API provider (cloud deployment)

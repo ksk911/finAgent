@@ -42,7 +42,7 @@
 
 ## Review v3 (2026-04-15) — Post-Login Dashboard
 
-Reviewed against beta.captwist.in with DEV_MODE + seeded data (6 holdings, portfolio XIRR 69.73%).
+Reviewed against staging with DEV_MODE + seeded data (6 holdings, portfolio XIRR 69.73%).
 
 ### Scores
 | Persona | Landing v2 | Post-Login v3 | Delta | Weight |
