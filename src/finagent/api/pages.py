@@ -119,16 +119,35 @@ async def blog_index():
 
 @router.get("/api/blogs")
 async def blog_api():
-    """Return blog articles as JSON for client-side rendering."""
+    """Return published blog articles as JSON for client-side rendering."""
     f = _DATA_DIR / "blogs.json"
-    return json.loads(f.read_text()) if f.exists() else {}
+    if not f.exists():
+        return {}
+    all_articles = json.loads(f.read_text())
+    # Only return published articles
+    return {
+        slug: article for slug, article in all_articles.items()
+        if article.get("status") == "published"
+    }
 
 
 @router.get("/blogs/{slug}", response_class=HTMLResponse)
 async def blog_article(slug: str):
     articles = json.loads((_DATA_DIR / "blogs.json").read_text()) if (_DATA_DIR / "blogs.json").exists() else {}
     article = articles.get(slug)
-    if not article:
+    if not article or article.get("status") != "published":
         return HTMLResponse("<h1>Article not found</h1>", status_code=404)
+    # Format published date
+    pub_date = ""
+    if article.get("published"):
+        from datetime import datetime
+        dt = datetime.strptime(article["published"], "%Y-%m-%d")
+        pub_date = f'<span class="text-gray-400 ml-2">· {dt.strftime("%-d %b %Y")}</span>'
     tpl = (_PAGES_DIR / "blog-template.html").read_text()
-    return tpl.replace("{{TITLE}}", article["title"]).replace("{{IMAGE}}", article["image"]).replace("{{READ_TIME}}", article["read_time"]).replace("{{BODY}}", article["body"])
+    return (tpl
+        .replace("{{TITLE}}", article["title"])
+        .replace("{{IMAGE}}", article["image"])
+        .replace("{{READ_TIME}}", article["read_time"])
+        .replace("{{PUBLISHED_DATE}}", pub_date)
+        .replace("{{BODY}}", article["body"])
+    )
