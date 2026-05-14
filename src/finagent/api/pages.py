@@ -131,12 +131,18 @@ async def blog_api():
     }
 
 
-@router.get("/blogs/{slug}", response_class=HTMLResponse)
-async def blog_article(slug: str):
+@router.get("/blogs/{code}/{slug}", response_class=HTMLResponse)
+@router.get("/blogs/{code}", response_class=HTMLResponse)
+async def blog_article(code: str, slug: str = ""):
     articles = json.loads((_DATA_DIR / "blogs.json").read_text()) if (_DATA_DIR / "blogs.json").exists() else {}
-    article = articles.get(slug)
+    article = articles.get(code)
     if not article or article.get("status") != "published":
         return HTMLResponse("<h1>Article not found</h1>", status_code=404)
+    # Redirect to canonical URL if slug is missing or wrong
+    canonical_slug = article.get("slug", "")
+    if slug != canonical_slug:
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse(f"/blogs/{code}/{canonical_slug}", status_code=301)
     # Format published date
     pub_date = ""
     if article.get("published"):

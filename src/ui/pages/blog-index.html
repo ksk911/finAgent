@@ -57,8 +57,9 @@ function formatDate(dateStr) {
   const featSlug = slugs[0];
   const feat = articles[featSlug];
   const featDate = formatDate(feat.published);
+  const featUrl = `/blogs/${featSlug}/${feat.slug}`;
   document.getElementById('featured-section').innerHTML = `
-    <a href="/blogs/${featSlug}" class="block card-hover rounded-2xl overflow-hidden border border-gray-100 bg-white">
+    <a href="${featUrl}" class="block card-hover rounded-2xl overflow-hidden border border-gray-100 bg-white">
       <div class="grid md:grid-cols-2 gap-0">
         <div class="overflow-hidden aspect-[16/10] md:aspect-auto">
           <img src="${feat.image}" alt="" class="w-full h-full object-cover card-img">
@@ -81,8 +82,9 @@ function formatDate(dateStr) {
   slugs.slice(1).forEach(slug => {
     const a = articles[slug];
     const date = formatDate(a.published);
+    const url = `/blogs/${slug}/${a.slug}`;
     grid.innerHTML += `
-      <a href="/blogs/${slug}" class="block card-hover rounded-2xl overflow-hidden border border-gray-100 bg-white">
+      <a href="${url}" class="block card-hover rounded-2xl overflow-hidden border border-gray-100 bg-white">
         <div class="overflow-hidden aspect-[16/10]">
           <img src="${a.image}" alt="" class="w-full h-full object-cover card-img">
         </div>
