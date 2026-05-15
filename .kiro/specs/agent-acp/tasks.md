@@ -67,15 +67,15 @@ The plan is organised into six milestones, each independently shippable:
   - Update every existing caller of the old `save_message(user_id, role, content, meta)` and `load_conversation(user_id, limit)` in `orchestrator/engine.py`, `api/chat.py`, and elsewhere to take a `conversation_id` instead — do this by introducing a temporary "active conversation" helper that resolves the current user's default conversation. The legacy regex path keeps working through this helper until cutover (Milestone D).
   - _Validates: Requirement 3.1, 3.2, 3.4_
 
-- [ ] 6.* Unit tests for conversation_ops and message_ops
+- [x] 6.* Unit tests for conversation_ops and message_ops
   - Use an in-memory SQLite database fixture. Cover: create/list/get/archive round-trip, ownership scoping (a user only sees their own conversations), `acp_session_id` set/get, message save/load order, default conversation auto-creation helper.
   - _Validates: Requirement 2.1, 2.2, 2.5, 2.6, 2.7, 3.1, 3.2, 3.4_
 
-- [ ] 7.* Integration test: legacy regex chat path on the new schema
+- [x] 7.* Integration test: legacy regex chat path on the new schema
   - Spin up the FastAPI app with a temp SQLite, run `alembic upgrade head` against it, seed one user with three legacy messages, run the migration, then exercise the existing `/chat/stream` regex path with `ARTH_ACP_MODE` unset. Assert messages persist on the user's default conversation and that previously-saved messages remain ordered.
   - _Validates: Requirement 3.5, 3.6, 8.4 (preserving onboarding-card behaviour)_
 
-- [ ] 8. Checkpoint — Storage refactor is shippable on its own
+- [x] 8. Checkpoint — Storage refactor is shippable on its own
   - Ensure all unit, property, and integration tests pass. Confirm `alembic upgrade head` and `alembic downgrade -1` both run cleanly against SQLite. Ask the user if questions arise.
 
 ### Milestone B — MCP server, HMAC envelope, agent-config installer
