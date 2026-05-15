@@ -152,15 +152,15 @@ The plan is organised into six milestones, each independently shippable:
   - Confirm `python -m finagent.mcp_server` advertises exactly the four tools on `tools/list`.
   - _Validates: Requirement 5.1, 5.2, 6.2, 6.3_
 
-- [ ] 19.* Unit tests for each MCP tool body
+- [x] 19.* Unit tests for each MCP tool body
   - For each of `goal_manage`, `profile_collect`, `mf_analyze`, `insurance_search`: in-process pytest that constructs a temp SQLite, signs a valid envelope, invokes the tool's underlying handler function directly (bypassing FastMCP transport but exercising the wrapping decorator), and asserts the persisted state in storage matches the design's response shape.
   - _Validates: Requirement 5.3, 5.4, 6.2, 6.3, 6.4, 16.1, 16.3, 16.5_
 
-- [ ] 20.* Integration test: MCP boot → `tools/list` → tool call → DB write
+- [x] 20.* Integration test: MCP boot → `tools/list` → tool call → DB write
   - Spin up `python -m finagent.mcp_server` as a subprocess in a pytest fixture (with `ARTH_DB_PATH` and `ARTH_MCP_SECRET` set to test values). Speak the JSON-RPC `initialize` and `tools/list` calls over stdio, then call `tools/call` for `goal_manage(action="create", ...)` with a valid envelope. Assert the goal lands in the temp DB.
   - _Validates: Requirement 5.1, 5.3, 5.4, 6.2, 6.3, 13.3_
 
-- [ ] 21. Implement `scripts/install_arth_agent.py`
+- [x] 21. Implement `scripts/install_arth_agent.py`
   - Idempotent installer: ensures `~/.kiro/agents/arth.json` exists with the design's contents (absolute Python path, `python -m finagent.mcp_server`, `ARTH_DB_PATH`, `ARTH_MCP_SECRET`, no built-in tools, model pinned to `claude-sonnet-4.6`, `allowedTools: ["@arth-tools"]`).
   - Also installs `~/.kiro/agents/arth-test.json` — same structure but pointing to a temp DB path resolved at install time, used by E2E tests. Re-running the installer with no changes MUST exit zero without writing.
   - Update `scripts/setup-beta.sh` and `scripts/update-beta.sh` to call the installer after deps install.

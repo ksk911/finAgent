@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Idempotent installer for Arth agent configuration.
+
+Ensures ~/.kiro/agents/arth.json and ~/.kiro/agents/arth-test.json exist
+with the correct configuration. Re-running with no changes exits zero
+without writing.
+
+Usage:
+    python scripts/install_arth_agent.py
+
+Validates: Requirement 13.1, 13.2, 13.3, 13.4
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import sys
+import tempfile
+from pathlib import Path
+
+
+def _resolve_python_path() -> str:
+    """Resolve the absolute path to the Python interpreter in the project venv.
+
+    Falls back to the currently running interpreter if the venv doesn't exist.
+    """
+    # Check for PYTHON_BIN override
+    env_python = os.environ.get("PYTHON_BIN")
+    if env_python:
+        return str(Path(env_python).resolve())
+
+    # Try the project venv
+    src_dir = Path(__file__).resolve().parent.parent / "src"
+    venv_python = src_dir / ".venv" / "bin" / "python"
+    if venv_python.exists():
+        return str(venv_python.resolve())
+
+    # Fall back to current interpreter
+    return sys.executable
+
+
+def _resolve_db_path() -> str:
+    """Resolve the absolute path to the production database."""
+    src_dir = Path(__file__).resolve().parent.parent / "src"
+    return str((src_dir / "data" / "finagent.db").resolve())
+
+
+def _resolve_test_db_path() -> str:
+    """Resolve a temp directory path for the test database.
+
+    Uses a stable temp path so re-runs produce the same config.
+    """
+    tmp_dir = Path(tempfile.gettempdir()) / "arth-test"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    return str(tmp_dir / "finagent-test.db")
+
+
+def _get_or_create_secret(agents_dir: Path) -> str:
+    """Get existing ARTH_MCP_SECRET or generate a new one.
+
+    Stores the secret in ~/.kiro/agents/.arth-mcp-secret so it persists
+    across installer re-runs but isn't checked into source control.
+    """
+    secret_file = agents_dir / ".arth-mcp-secret"
+    if secret_file.exists():
+        secret = secret_file.read_text().strip()
+        if len(secret) >= 32:
+            return secret
+
+    # Generate a new 32-byte hex secret
+    secret = secrets.token_hex(32)
+    secret_file.write_text(secret + "\n")
+    secret_file.chmod(0o600)
+    return secret
+
+
+def _build_agent_config(
+    python_path: str,
+    db_path: str,
+    mcp_secret: str,
+) -> dict:
+    """Build the agent configuration dict."""
+    return {
+        "name": "arth",
+        "description": "Arth — Indian financial advisor",
+        "model": "claude-sonnet-4.6",
+        "mcpServers": {
+            "arth-tools": {
+                "command": python_path,
+                "args": ["-m", "finagent.mcp_server"],
+                "env": {
+                    "ARTH_DB_PATH": db_path,
+                    "ARTH_MCP_SECRET": mcp_secret,
+                },
+            }
+        },
+        "tools": ["@arth-tools"],
+        "allowedTools": ["@arth-tools"],
+        "useLegacyMcpJson": False,
+    }
+
+
+def _configs_match(existing: dict, desired: dict) -> bool:
+    """Check if existing config matches desired config (ignoring key order)."""
+    return json.dumps(existing, sort_keys=True) == json.dumps(desired, sort_keys=True)
+
+
+def _write_config(path: Path, config: dict) -> bool:
+    """Write config to path. Returns True if file was written, False if unchanged."""
+    # Check if file already exists with correct content
+    if path.exists():
+        try:
+            existing = json.loads(path.read_text())
+            if _configs_match(existing, config):
+                return False
+        except (json.JSONDecodeError, OSError):
+            pass  # File is corrupt or unreadable — overwrite it
+
+    # Write the config
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(config, indent=2) + "\n")
+    return True
+
+
+def _validate_agents_dir(agents_dir: Path) -> None:
+    """Ensure we're writing to the expected location."""
+    kiro_dir = Path.home() / ".kiro"
+    expected = kiro_dir / "agents"
+    resolved = agents_dir.resolve()
+    if not str(resolved).startswith(str(expected.resolve())):
+        print(
+            f"ERROR: Refusing to write outside ~/.kiro/agents/. "
+            f"Resolved path: {resolved}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+
+def main() -> int:
+    """Install arth.json and arth-test.json agent configs."""
+    agents_dir = Path.home() / ".kiro" / "agents"
+    _validate_agents_dir(agents_dir)
+    agents_dir.mkdir(parents=True, exist_ok=True)
+
+    python_path = _resolve_python_path()
+    db_path = _resolve_db_path()
+    test_db_path = _resolve_test_db_path()
+    mcp_secret = _get_or_create_secret(agents_dir)
+
+    # Build production config
+    arth_config = _build_agent_config(python_path, db_path, mcp_secret)
+
+    # Build test config — same structure, different DB path
+    arth_test_config = _build_agent_config(python_path, test_db_path, mcp_secret)
+    arth_test_config["name"] = "arth-test"
+    arth_test_config["description"] = "Arth — test agent (temp DB)"
+
+    # Write configs
+    arth_path = agents_dir / "arth.json"
+    test_path = agents_dir / "arth-test.json"
+
+    wrote_arth = _write_config(arth_path, arth_config)
+    wrote_test = _write_config(test_path, arth_test_config)
+
+    if wrote_arth:
+        print(f"✓ Installed {arth_path}")
+    else:
+        print(f"  {arth_path} — already up to date")
+
+    if wrote_test:
+        print(f"✓ Installed {test_path}")
+    else:
+        print(f"  {test_path} — already up to date")
+
+    print(f"  Python: {python_path}")
+    print(f"  DB (prod): {db_path}")
+    print(f"  DB (test): {test_db_path}")
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
