@@ -25,6 +25,9 @@ from finagent.storage.goal_ops import save_goal, load_goals, delete_goal, clear_
 # Profile operations
 from finagent.storage.profile_ops import save_profile, load_profile, update_profile, clear_profile
 
+# Profile extraction persistence (structural helpers — no LLM)
+from finagent.storage.profile_extraction_ops import apply_extractions, apply_card_data
+
 # NAV cache
 from finagent.storage.nav_ops import get_cached_nav, save_cached_nav
 
@@ -68,6 +71,8 @@ __all__ = [
     "save_goal", "load_goals", "delete_goal", "clear_goals",
     # Profile
     "save_profile", "load_profile", "update_profile", "clear_profile",
+    # Profile extraction persistence
+    "apply_extractions", "apply_card_data",
     # NAV
     "get_cached_nav", "save_cached_nav",
     # Snapshots

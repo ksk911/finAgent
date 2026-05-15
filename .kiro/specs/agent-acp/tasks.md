@@ -131,7 +131,7 @@ The plan is organised into six milestones, each independently shippable:
   - Tool description: 3–4 sentences covering what/when/when-not/parameter semantics.
   - _Validates: Requirement 5.2, 5.3, 5.4, 5.7, 16.1 (CRUD consolidation)_
 
-- [ ] 15. Implement the `profile_collect` MCP tool
+- [x] 15. Implement the `profile_collect` MCP tool
   - File: `src/finagent/mcp_server/tools/profile_collect.py`. Successor to `actions/collect_profile_data.py` and the LLM extraction inside `agents/onboarding.py::extract_profile_data`. Parameters: typed structured fields (e.g. `profile_fields: dict`, `assets: list[dict]`, `loans: list[dict]`, `card_type: str`).
   - Tool body MUST NOT call any LLM (R16 #5). It accepts already-structured data the agent supplies and persists via `apply_extractions`-equivalent logic that lives in `finagent.storage` (move the structural helpers out of `agents/onboarding.py` and into `finagent.storage` as part of this task; the LLM-call function `extract_profile_data` itself stays in place — it is removed in Milestone D).
   - _Validates: Requirement 5.3, 5.5, 16.1, 16.5_
