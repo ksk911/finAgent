@@ -142,7 +142,7 @@ The plan is organised into six milestones, each independently shippable:
   - Reuse `analytics.nav_history.NAVHistoryEngine` and the existing fund-matching logic.
   - _Validates: Requirement 5.3, 5.4, 5.6, 16.3, 16.5_
 
-- [ ] 17. Implement the `insurance_search` MCP tool
+- [x] 17. Implement the `insurance_search` MCP tool
   - File: `src/finagent/mcp_server/tools/insurance_search.py`. Successor to `actions/search_term_insurance.py`, with parameters scoped for future expansion: `type: Literal["term","health"]` (only `term` is implemented in this milestone), `cover_amount: int`, `budget_monthly: int | None`, `age: int | None`. Other types return a structured "not yet supported" error.
   - Lifts the existing search logic verbatim. No LLM call.
   - _Validates: Requirement 5.3, 5.4, 16.5_
