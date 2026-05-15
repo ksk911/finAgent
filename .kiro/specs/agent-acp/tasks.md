@@ -115,7 +115,7 @@ The plan is organised into six milestones, each independently shippable:
   - Hypothesis: for arbitrary `secret` (`bytes`, length 16–64), `user_id` (positive int), `conversation_id` (positive int), `issued_at` (epoch int): `verify_envelope(secret, make_envelope(secret, user_id, conversation_id))` returns `user_id`. Then mutate exactly one byte of the envelope's `sig`, payload, or the secret and assert `verify_envelope` returns `None`.
   - **Validates: Requirement 14.1, 6.5**
 
-- [ ] 12. MCP per-call context and `user_id` enforcement
+- [x] 12. MCP per-call context and `user_id` enforcement
   - In `mcp_server/context.py`, add a `resolve_call_context(envelope_arg, claimed_user_id_arg) -> CallContext` helper that every tool calls first thing. It MUST: read `ARTH_MCP_SECRET`, verify the envelope, assert `verified_user_id == claimed_user_id`, and produce a `CallContext` carrying `user_id`, `conversation_id`, and a logger pre-bound to those fields. On any failure return a structured MCP error and abort the tool body.
   - Provide a `@mcp_tool` decorator (or shared helper) that wraps tool bodies, invokes `resolve_call_context`, catches unhandled exceptions, and returns a structured error response (no traceback to caller).
   - _Validates: Requirement 6.2, 6.3, 6.4, 10.2_
