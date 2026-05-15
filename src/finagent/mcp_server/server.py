@@ -18,5 +18,5 @@ mcp = FastMCP(
 # Tool modules will be imported here as they are implemented:
 from finagent.mcp_server.tools import goal_manage  # noqa: F401
 from finagent.mcp_server.tools import profile_collect  # noqa: F401
-# from finagent.mcp_server.tools import mf_analyze  # noqa: F401
+from finagent.mcp_server.tools import mf_analyze  # noqa: F401
 # from finagent.mcp_server.tools import insurance_search  # noqa: F401

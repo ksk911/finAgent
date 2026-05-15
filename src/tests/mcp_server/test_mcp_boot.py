@@ -1,4 +1,4 @@
-"""Smoke test: MCP server boots and responds to tools/list with an empty list."""
+"""Smoke test: MCP server boots and responds to tools/list."""
 
 import json
 import os
@@ -42,7 +42,7 @@ def _send_jsonrpc(proc, msg: dict) -> dict | None:
 
 
 def test_mcp_server_boots_and_lists_zero_tools(mcp_server_process):
-    """The MCP server starts, handles initialize, and returns empty tools/list."""
+    """The MCP server starts, handles initialize, and returns registered tools."""
     proc = mcp_server_process
 
     # 1. Send initialize
@@ -77,4 +77,7 @@ def test_mcp_server_boots_and_lists_zero_tools(mcp_server_process):
     assert resp is not None
     assert "result" in resp, f"Expected result in tools/list response, got: {resp}"
     tools = resp["result"].get("tools", [])
-    assert tools == [], f"Expected empty tools list, got: {tools}"
+    tool_names = sorted(t["name"] for t in tools)
+    assert "goal_manage" in tool_names, f"Expected goal_manage in tools, got: {tool_names}"
+    assert "profile_collect" in tool_names, f"Expected profile_collect in tools, got: {tool_names}"
+    assert "mf_analyze" in tool_names, f"Expected mf_analyze in tools, got: {tool_names}"

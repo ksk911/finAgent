@@ -136,7 +136,7 @@ The plan is organised into six milestones, each independently shippable:
   - Tool body MUST NOT call any LLM (R16 #5). It accepts already-structured data the agent supplies and persists via `apply_extractions`-equivalent logic that lives in `finagent.storage` (move the structural helpers out of `agents/onboarding.py` and into `finagent.storage` as part of this task; the LLM-call function `extract_profile_data` itself stays in place — it is removed in Milestone D).
   - _Validates: Requirement 5.3, 5.5, 16.1, 16.5_
 
-- [ ] 16. Implement the `mf_analyze` MCP tool
+- [x] 16. Implement the `mf_analyze` MCP tool
   - File: `src/finagent/mcp_server/tools/mf_analyze.py`. Single tool consolidating `actions/get_fund_details.py`, `actions/fund_performance.py`, `actions/fund_risk.py`, `actions/fund_stress_test.py`, `actions/fund_sip_simulate.py`, AND the `MFAgent.analyze` / `MFAgent.deep_dive` LLM-narrated paths. Parameters: `match: str` (scheme keyword), optional `aspects: list[Literal["performance","risk","stress","sip_sim","details"]]` (default: `["details"]`).
   - Tool body MUST NOT call any LLM (R16 #3, #5). Returns deterministic stats and a structured `agent_summary`. Narration for the user is produced by the ACP agent reading `agent_summary`, not inside this tool.
   - Reuse `analytics.nav_history.NAVHistoryEngine` and the existing fund-matching logic.
