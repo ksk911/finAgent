@@ -20,7 +20,7 @@ dependencies = [
 
 [project.optional-dependencies]
 postgres = ["psycopg2-binary>=2.9"]
-dev = ["pytest", "pytest-asyncio", "httpx"]
+dev = ["pytest", "pytest-asyncio", "httpx", "hypothesis>=6.100"]
 tracing = [
     "arize-phoenix-otel>=0.16.0",
     "openinference-semantic-conventions>=0.1.0",

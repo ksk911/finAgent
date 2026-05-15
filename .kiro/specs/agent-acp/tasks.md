@@ -21,6 +21,16 @@ The plan is organised into six milestones, each independently shippable:
 - **LLM-based E2E tests** — `pytest` with `@pytest.mark.e2e`. The marker is already excluded by default in `src/pyproject.toml` (`addopts = "-m 'not e2e'"`). Each E2E test launches `kiro-cli acp --agent arth-test` with a temp DB and drives a real Claude turn. Kept few and meaningful (≈3–5 in total).
 - **Optional marker.** Test sub-tasks postfixed with `*` MAY be skipped for a faster path to a working build. Implementation sub-tasks are never optional.
 
+### Verification instructions
+
+> **Do NOT run the full test suite (`pytest`) for verification.** The existing test suite includes LLM-dependent tests and tests for unrelated modules that may fail or hang without the proper environment. When verifying a task, run **only the specific test file(s) created or modified by that task**, e.g.:
+>
+> ```bash
+> cd src && python -m pytest tests/storage/test_migration_property.py -v
+> ```
+>
+> This keeps verification fast and avoids false negatives from unrelated test failures.
+
 ## Tasks
 
 ### Milestone A — Storage refactor and conversations schema
