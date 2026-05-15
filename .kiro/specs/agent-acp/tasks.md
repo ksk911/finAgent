@@ -51,17 +51,17 @@ The plan is organised into six milestones, each independently shippable:
   - Provide a working `downgrade()` that reverses the schema changes (best-effort restore — accepts that backfill is lossy on the way down).
   - _Validates: Requirement 3.5, 3.6, 14.4_
 
-- [ ] 3.* Property test for the migration script
+- [x] 3.* Property test for the migration script
   - **Property 4: Migration preserves message count and order per user**
   - Use `hypothesis` to generate databases with N pre-existing users (1 ≤ N ≤ 10) where each user has 0–20 messages in the legacy table. Apply the migration. Assert: exactly N default Conversations exist for users with messages; for each user the per-user message count is preserved; `created_at` ordering of messages is preserved when listed by `conversation_id`.
   - **Validates: Requirement 14.4, 3.5, 3.6**
 
-- [ ] 4. Storage layer: `conversation_ops` module
+- [x] 4. Storage layer: `conversation_ops` module
   - In `src/finagent/storage/conversation_ops.py`, replace the legacy file's contents with the new conversation API: `create_conversation(user_id, title=None) -> Conversation`, `list_conversations(user_id, include_archived=False) -> list[Conversation]`, `get_conversation(conversation_id) -> Conversation | None`, `set_acp_session_id(conversation_id, acp_session_id) -> None`, `archive_conversation(conversation_id) -> None`, `touch_conversation(conversation_id) -> None` (sets `last_message_at`).
   - All functions go through `get_session()` and SQLAlchemy ORM. No raw SQL.
   - _Validates: Requirement 2.1, 2.2, 2.7, 3.4_
 
-- [ ] 5. Storage layer: `message_ops` module
+- [x] 5. Storage layer: `message_ops` module
   - Add `src/finagent/storage/message_ops.py` exposing: `save_message(conversation_id, role, content, meta=None) -> int`, `load_messages(conversation_id, limit=50) -> list[dict]` (returns chronological order), `last_messages_for_user(user_id, conversation_id, limit=N) -> list[dict]` for session-loss-recovery summarisation.
   - Re-export both modules' public symbols from `src/finagent/storage/__init__.py`.
   - Update every existing caller of the old `save_message(user_id, role, content, meta)` and `load_conversation(user_id, limit)` in `orchestrator/engine.py`, `api/chat.py`, and elsewhere to take a `conversation_id` instead — do this by introducing a temporary "active conversation" helper that resolves the current user's default conversation. The legacy regex path keeps working through this helper until cutover (Milestone D).

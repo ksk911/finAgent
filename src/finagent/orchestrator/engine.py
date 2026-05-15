@@ -11,7 +11,7 @@ from finagent.orchestrator.router import classify_intent
 from finagent.tracing.decorators import traced_orchestrator, traced_orchestrator_stream
 from finagent.storage import (
     load_mf_assets, reconcile_and_save, load_profile, save_profile,
-    load_conversation, save_message, get_latest_snapshot, save_snapshot,
+    load_conversation, save_message_legacy, get_latest_snapshot, save_snapshot,
     load_assets, load_goals, save_goal,
 )
 from finagent.connectors.amfi import enrich_holdings
@@ -404,13 +404,13 @@ async def _advisor_respond(query: str, user_id: int | None, profile=None, extrac
     )
 
     if user_id and user_id > 0:
-        save_message(user_id, "user", query, {"type": "advisor"})
+        save_message_legacy(user_id, "user", query, {"type": "advisor"})
 
     llm = get_provider("default")
     response = await llm.complete(prompt)
 
     if user_id and user_id > 0:
-        save_message(user_id, "assistant", response, {"type": "advisor"})
+        save_message_legacy(user_id, "assistant", response, {"type": "advisor"})
 
     return response
 
@@ -432,7 +432,7 @@ async def _advisor_respond_stream(query: str, user_id: int | None, profile=None,
     ) or "No prior conversation"
 
     if user_id and user_id > 0:
-        save_message(user_id, "user", query, {"type": "advisor"})
+        save_message_legacy(user_id, "user", query, {"type": "advisor"})
 
     snapshot = get_latest_snapshot(user_id) if user_id and user_id > 0 else None
     snapshot_section = f"LAST FINANCIAL SNAPSHOT:\n{snapshot['snapshot']}\n" if snapshot else ""
@@ -552,7 +552,7 @@ async def _advisor_respond_stream(query: str, user_id: int | None, profile=None,
         meta = {"type": "advisor"}
         if ui_components:
             meta["actions"] = ui_components
-        save_message(user_id, "assistant", all_clean_text.strip(), meta)
+        save_message_legacy(user_id, "assistant", all_clean_text.strip(), meta)
         log.debug(f"[advisor] saved response: {len(all_clean_text)} chars, {len(ui_components)} actions")
 
 

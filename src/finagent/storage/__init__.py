@@ -34,8 +34,23 @@ save_nav_cache = save_cached_nav
 # Snapshot operations
 from finagent.storage.snapshot_ops import save_snapshot, get_latest_snapshot, clear_snapshots
 
-# Conversation operations
-from finagent.storage.conversation_ops import save_message, load_conversation, clear_conversation
+# Conversation operations (new multi-conversation API)
+from finagent.storage.conversation_ops import (
+    create_conversation, list_conversations, get_conversation,
+    set_acp_session_id, archive_conversation, touch_conversation,
+)
+
+# Message operations (new conversation-keyed API)
+from finagent.storage.message_ops import (
+    save_message, load_messages, last_messages_for_user,
+    get_active_conversation, clear_messages,
+)
+
+# Legacy aliases — these delegate to the new message_ops functions via the
+# active-conversation helper so existing callers keep working until Milestone D.
+from finagent.storage._legacy_compat import (
+    save_message_legacy, load_conversation, clear_conversation,
+)
 
 __all__ = [
     # Database
@@ -56,7 +71,13 @@ __all__ = [
     # NAV
     "get_cached_nav", "save_cached_nav",
     # Snapshots
-    "save_snapshot", "get_latest_snapshot",
+    "save_snapshot", "get_latest_snapshot", "clear_snapshots",
     # Conversations
-    "save_message", "load_conversation", "clear_conversation",
+    "create_conversation", "list_conversations", "get_conversation",
+    "set_acp_session_id", "archive_conversation", "touch_conversation",
+    # Messages (new API — conversation-keyed)
+    "save_message", "load_messages", "last_messages_for_user",
+    "get_active_conversation", "clear_messages",
+    # Legacy compat (deprecated — removed in Milestone D)
+    "save_message_legacy", "load_conversation", "clear_conversation",
 ]
