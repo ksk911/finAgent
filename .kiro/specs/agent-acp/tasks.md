@@ -147,7 +147,7 @@ The plan is organised into six milestones, each independently shippable:
   - Lifts the existing search logic verbatim. No LLM call.
   - _Validates: Requirement 5.3, 5.4, 16.5_
 
-- [ ] 18. Wire all four tools into `server.py` and register an HMAC envelope arg on every call
+- [x] 18. Wire all four tools into `server.py` and register an HMAC envelope arg on every call
   - In `mcp_server/server.py` register each tool with FastMCP, ensuring every tool's signature includes `envelope: dict` and `user_id: int` arguments at the boundary (the agent supplies them; the MCP server verifies them via the wrapping decorator).
   - Confirm `python -m finagent.mcp_server` advertises exactly the four tools on `tools/list`.
   - _Validates: Requirement 5.1, 5.2, 6.2, 6.3_
