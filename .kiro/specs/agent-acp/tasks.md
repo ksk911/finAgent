@@ -120,11 +120,11 @@ The plan is organised into six milestones, each independently shippable:
   - Provide a `@mcp_tool` decorator (or shared helper) that wraps tool bodies, invokes `resolve_call_context`, catches unhandled exceptions, and returns a structured error response (no traceback to caller).
   - _Validates: Requirement 6.2, 6.3, 6.4, 10.2_
 
-- [ ] 13.* Unit tests for `resolve_call_context` and the tool-wrapping decorator
+- [x] 13.* Unit tests for `resolve_call_context` and the tool-wrapping decorator
   - Cover: valid envelope returns context; missing envelope rejected; wrong secret rejected; mismatched `user_id` rejected; unhandled exception inside the tool body produces a structured error and the process keeps running.
   - _Validates: Requirement 6.3, 6.4, 10.2_
 
-- [ ] 14. Implement the `goal_manage` MCP tool
+- [x] 14. Implement the `goal_manage` MCP tool
   - File: `src/finagent/mcp_server/tools/goal_manage.py`. Single tool consolidating `actions/create_goal.py`, `actions/update_goal.py`, and `actions/link_asset_to_goal.py`. Parameters: `action: Literal["create","update","link","delete"]`, `goal_id` (when applicable), `goal_name`, `target_amount`, `target_date`, `current_cost`, `years_until`, `retirement_age`, `link_asset_type`, `link_asset_id`.
   - Body must lift the existing `actions/*.py` `execute()` logic verbatim — call into the same storage and goal-calculator helpers. Do NOT rewrite domain logic.
   - Return shape: `{"agent_summary": str, "ui_data": dict | None, "ui_component": str | None}` per Requirement 5.4.
