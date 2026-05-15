@@ -31,6 +31,24 @@ The plan is organised into six milestones, each independently shippable:
 >
 > This keeps verification fast and avoids false negatives from unrelated test failures.
 
+### Virtual environment
+
+> All commands assume the project's virtual environment is activated. The venv lives at `src/.venv`:
+>
+> ```bash
+> cd src
+> source .venv/bin/activate        # macOS / Linux
+> ```
+>
+> If the venv doesn't exist yet, create and install deps first:
+>
+> ```bash
+> cd src
+> python -m venv .venv
+> source .venv/bin/activate
+> pip install -e ".[dev]"
+> ```
+
 ## Tasks
 
 ### Milestone A — Storage refactor and conversations schema
@@ -86,13 +104,13 @@ The plan is organised into six milestones, each independently shippable:
   - `python -m finagent.mcp_server` MUST start without error and answer the standard MCP `tools/list` request with an empty list (real tools register in later tasks).
   - _Validates: Requirement 5.1, 13.3_
 
-- [ ] 10. Implement HMAC envelope signer and verifier
+- [x] 10. Implement HMAC envelope signer and verifier
   - In `src/finagent/agent/hmac_envelope.py` (new) implement `sign(secret: bytes, payload: bytes) -> str` (returns `base64(hmac_sha256(secret, payload))`) and `verify(secret: bytes, payload: bytes, signature: str) -> bool` (constant-time compare).
   - Define the canonical envelope shape used on the wire: a JSON object `{"user_id": int, "conversation_id": int, "issued_at": int, "sig": str}` where `sig` covers the canonical JSON serialisation of the rest. Provide `make_envelope(secret, user_id, conversation_id) -> dict` and `verify_envelope(secret, envelope) -> int | None` (returns asserted `user_id` on success, `None` on failure).
   - Read `ARTH_MCP_SECRET` from environment at MCP-server boot; raise on missing/short secret. Never log the secret or the raw envelope.
   - _Validates: Requirement 6.2, 6.3, 6.5, 6.6, 15.3_
 
-- [ ] 11.* Property test: HMAC envelope sign/verify round-trip
+- [x] 11.* Property test: HMAC envelope sign/verify round-trip
   - **Property 1: HMAC sign-verify round-trip**
   - Hypothesis: for arbitrary `secret` (`bytes`, length 16–64), `user_id` (positive int), `conversation_id` (positive int), `issued_at` (epoch int): `verify_envelope(secret, make_envelope(secret, user_id, conversation_id))` returns `user_id`. Then mutate exactly one byte of the envelope's `sig`, payload, or the secret and assert `verify_envelope` returns `None`.
   - **Validates: Requirement 14.1, 6.5**
