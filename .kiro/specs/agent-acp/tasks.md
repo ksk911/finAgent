@@ -25,7 +25,7 @@ The plan is organised into six milestones, each independently shippable:
 
 ### Milestone A — Storage refactor and conversations schema
 
-- [ ] 1. Define SQLAlchemy ORM for the new conversation model
+- [x] 1. Define SQLAlchemy ORM for the new conversation model
   - Rename the existing `Conversation` ORM class in `src/finagent/storage/models.py` to `Message` and remap it to a new `messages` table; keep the `metadata` column mapped to attribute `meta`.
   - Add a new `Conversation` ORM class (`conversations` table) with columns `id`, `user_id` (FK `users.id`), `acp_session_id` (nullable), `title` (nullable), `created_at`, `last_message_at` (nullable), `archived_at` (nullable).
   - Add `conversation_id` (FK `conversations.id`, nullable for the migration window only — non-null after backfill) to `Message`.
@@ -33,7 +33,7 @@ The plan is organised into six milestones, each independently shippable:
   - Update `User.conversations` relationship to point at the new `Conversation` ORM and add `User.messages` for the renamed table.
   - _Validates: Requirement 3.1, 3.2, 3.4_
 
-- [ ] 2. Write Alembic migration `002_conversations.py`
+- [x] 2. Write Alembic migration `002_conversations.py`
   - Create the `conversations` table and its index.
   - Rename the existing `conversations` table to `messages` (or create `messages` and migrate rows — pick whichever is cleaner under all SQLAlchemy dialects supported by the project). Add `conversation_id INTEGER REFERENCES conversations(id)` to it.
   - Backfill: for every distinct `user_id` that already has rows in the messages table, insert one default `Conversation(user_id=user_id, title='Default')` and set `conversation_id` on every existing row of that user to the new conversation's id. Set `last_message_at` on the conversation to `MAX(created_at)` of that user's messages.
