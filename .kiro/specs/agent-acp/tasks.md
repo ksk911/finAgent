@@ -80,7 +80,7 @@ The plan is organised into six milestones, each independently shippable:
 
 ### Milestone B — MCP server, HMAC envelope, agent-config installer
 
-- [ ] 9. Add `fastmcp` dependency and scaffold `finagent.mcp_server`
+- [x] 9. Add `fastmcp` dependency and scaffold `finagent.mcp_server`
   - Add `fastmcp` to `src/pyproject.toml` dependencies (pinned).
   - Create `src/finagent/mcp_server/__init__.py`, `__main__.py` (boots a stdio FastMCP server and runs forever), `server.py` (the `FastMCP` instance and tool registration), and `context.py` (per-call context with `user_id` resolution and the HMAC verifier wired in).
   - `python -m finagent.mcp_server` MUST start without error and answer the standard MCP `tools/list` request with an empty list (real tools register in later tasks).

@@ -16,6 +16,7 @@ dependencies = [
     "alembic>=1.13",
     "toml>=0.10",
     "reportlab>=4.0",
+    "mcp==1.27.1",
 ]
 
 [project.optional-dependencies]
