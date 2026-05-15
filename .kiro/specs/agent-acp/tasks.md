@@ -166,11 +166,11 @@ The plan is organised into six milestones, each independently shippable:
   - Update `scripts/setup-beta.sh` and `scripts/update-beta.sh` to call the installer after deps install.
   - _Validates: Requirement 13.1, 13.2, 13.3, 13.4_
 
-- [ ] 22.* Unit tests for `install_arth_agent.py`
+- [x] 22.* Unit tests for `install_arth_agent.py`
   - Cover: writes a fresh `arth.json` when none exists; leaves an already-correct file untouched; rewrites a stale file (different path/secret) on re-run; refuses to write outside `~/.kiro/agents/`.
   - _Validates: Requirement 13.1, 13.2_
 
-- [ ] 23.* LLM E2E test: `kiro-cli acp --agent arth-test` calls each MCP tool
+- [x] 23.* LLM E2E test: `kiro-cli acp --agent arth-test` calls each MCP tool
   - Marked `@pytest.mark.e2e` (skipped by default; runnable via `pytest -m e2e`). One test that drives a single ACP turn through `kiro-cli acp --agent arth-test` against a temp DB (installed by `install_arth_agent.py` with `ARTH_DB_PATH` pointing at the tmp file). The prompt instructs the agent to create a goal via `goal_manage`. Asserts the goal lands in the temp DB and the turn ends with `stopReason: "end_turn"`.
   - _Validates: Requirement 1.1, 1.2, 1.4, 5.1, 5.4, 6.2, 6.3, 13.1, 13.3_
 
