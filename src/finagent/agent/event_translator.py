@@ -1,0 +1,216 @@
+"""EventTranslator — converts ACP session/update events to legacy SSE vocabulary.
+
+Maps typed ACP events (tool_call, tool_call_update, agent_message_chunk,
+end_turn) into the browser SSE contract: [ACTION_STATUS], [ACTION:component],
+plain text chunks, and [DONE].
+
+Validates: Requirement 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 5.5
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any, AsyncIterator
+
+log = logging.getLogger("finagent.agent.event_translator")
+
+
+class EventTranslator:
+    """Translates a stream of ACP session/update events into legacy SSE strings.
+
+    Usage::
+
+        translator = EventTranslator()
+        async for sse_event in translator.translate(acp_events):
+            yield f"data: {sse_event}\\n\\n"
+
+    The translator maintains minimal state to track tool results that carry
+    ``ui_component`` and ``ui_data`` fields. These are emitted to the SSE stream
+    but stripped from the tool result before it is forwarded to the model context
+    (Requirement 5.5).
+    """
+
+    def __init__(self) -> None:
+        # Track tool results with ui_data so we can strip them from model context
+        # Key: toolCallId -> {"ui_component": str, "ui_data": dict}
+        self._tool_ui_payloads: dict[str, dict[str, Any]] = {}
+
+    async def translate(self, acp_events: AsyncIterator[dict]) -> AsyncIterator[str]:
+        """Translate ACP events into legacy SSE event strings.
+
+        Parameters
+        ----------
+        acp_events:
+            An async iterator yielding parsed JSON-RPC messages from kiro-cli.
+            Each message is a dict that may be a notification (``method`` key)
+            or a response (``result`` key).
+
+        Yields
+        ------
+        str
+            SSE event strings in the legacy vocabulary:
+            - Plain text (from agent_message_chunk)
+            - ``[ACTION_STATUS] ...`` (from tool_call / tool_call_update status)
+            - ``[ACTION:{component}] {json}`` (from tool results with ui_component)
+            - ``[DONE]`` (on end_turn)
+        """
+        async for event in acp_events:
+            async for sse in self._handle_event(event):
+                yield sse
+
+    async def _handle_event(self, event: dict) -> AsyncIterator[str]:
+        """Dispatch a single ACP event to the appropriate handler."""
+        # Check if this is the final response with stopReason
+        if "result" in event:
+            result = event["result"]
+            if result.get("stopReason") == "end_turn":
+                yield "[DONE]"
+            return
+
+        # Notifications have a method and params
+        method = event.get("method")
+        if method != "session/update":
+            return
+
+        params = event.get("params") or {}
+        update = params.get("update") or {}
+        session_update = update.get("sessionUpdate")
+
+        if session_update == "agent_message_chunk":
+            async for sse in self._handle_agent_message_chunk(update):
+                yield sse
+        elif session_update == "tool_call":
+            async for sse in self._handle_tool_call(update):
+                yield sse
+        elif session_update == "tool_call_chunk":
+            # tool_call_chunk is a partial streaming event before tool_call;
+            # we can emit a status if a title is available
+            async for sse in self._handle_tool_call_chunk(update):
+                yield sse
+        elif session_update == "tool_call_update":
+            async for sse in self._handle_tool_call_update(update):
+                yield sse
+
+    async def _handle_agent_message_chunk(self, update: dict) -> AsyncIterator[str]:
+        """R7.2: agent_message_chunk → emit text content as plain SSE event."""
+        content = update.get("content")
+        if content is None:
+            return
+
+        # Content can be a dict with type/text or a direct string
+        if isinstance(content, dict):
+            text = content.get("text", "")
+        elif isinstance(content, str):
+            text = content
+        else:
+            return
+
+        if text:
+            yield text
+
+    async def _handle_tool_call_chunk(self, update: dict) -> AsyncIterator[str]:
+        """Emit [ACTION_STATUS] for tool_call_chunk with a title (streaming start)."""
+        title = update.get("title")
+        if title:
+            yield f"[ACTION_STATUS] {title}..."
+
+    async def _handle_tool_call(self, update: dict) -> AsyncIterator[str]:
+        """R7.4: tool_call with status → emit [ACTION_STATUS]."""
+        title = update.get("title")
+        status = update.get("status")
+
+        # Emit status if available
+        if status:
+            yield f"[ACTION_STATUS] {status}"
+        elif title:
+            yield f"[ACTION_STATUS] {title}..."
+
+    async def _handle_tool_call_update(self, update: dict) -> AsyncIterator[str]:
+        """R7.3, R7.4: tool_call_update → emit [ACTION:component] or [ACTION_STATUS].
+
+        When a tool_call_update has status "completed" and rawOutput contains
+        ui_component + ui_data, emit the UI action event. Otherwise emit a
+        status message.
+        """
+        tool_call_id = update.get("toolCallId", "")
+        status = update.get("status")
+        raw_output = update.get("rawOutput")
+
+        # Parse rawOutput if it's a JSON string
+        output = self._parse_raw_output(raw_output)
+
+        if output and isinstance(output, dict):
+            ui_component = output.get("ui_component")
+            ui_data = output.get("ui_data")
+
+            if ui_component and ui_data:
+                # R7.3: Emit [ACTION:{component}] {json(ui_data)}
+                yield f"[ACTION:{ui_component}] {json.dumps(ui_data)}"
+
+                # Track for stripping from model context (R5.5)
+                self._tool_ui_payloads[tool_call_id] = {
+                    "ui_component": ui_component,
+                    "ui_data": ui_data,
+                }
+                return
+
+        # R7.4: Emit status message if present
+        if status:
+            if status == "completed":
+                yield "[ACTION_STATUS] ✅ Done"
+            elif status == "running":
+                title = update.get("title", "Working")
+                yield f"[ACTION_STATUS] {title}..."
+            else:
+                yield f"[ACTION_STATUS] {status}"
+
+    def _parse_raw_output(self, raw_output: Any) -> Any:
+        """Parse rawOutput from a tool_call_update event.
+
+        rawOutput may be a JSON string, a dict, or None.
+        """
+        if raw_output is None:
+            return None
+        if isinstance(raw_output, dict):
+            return raw_output
+        if isinstance(raw_output, str):
+            try:
+                return json.loads(raw_output)
+            except (json.JSONDecodeError, ValueError):
+                return None
+        return None
+
+    def strip_ui_data_from_tool_result(self, tool_call_id: str, result: dict) -> dict:
+        """Strip ui_data from a tool result before forwarding to model context.
+
+        Per Requirement 5.5, ui_data is emitted to the SSE stream but must NOT
+        be included in subsequent prompt context sent to the model.
+
+        Parameters
+        ----------
+        tool_call_id:
+            The tool call identifier.
+        result:
+            The full tool result dict.
+
+        Returns
+        -------
+        dict
+            A copy of the result with ui_data and ui_component removed,
+            containing only agent_summary and other model-safe fields.
+        """
+        if not isinstance(result, dict):
+            return result
+
+        # Return a copy without ui_data and ui_component
+        stripped = {k: v for k, v in result.items() if k not in ("ui_data", "ui_component")}
+        return stripped
+
+    def get_ui_payload(self, tool_call_id: str) -> dict[str, Any] | None:
+        """Retrieve the stored UI payload for a tool call, if any."""
+        return self._tool_ui_payloads.get(tool_call_id)
+
+    def clear(self) -> None:
+        """Reset translator state between turns if needed."""
+        self._tool_ui_payloads.clear()
