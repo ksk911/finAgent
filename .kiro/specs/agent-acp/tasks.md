@@ -254,7 +254,7 @@ The plan is organised into six milestones, each independently shippable:
 
 ### Milestone D — Cutover and removal of legacy LLM call sites
 
-- [ ] 39. Replace `/chat/stream` with the ACP path unconditionally
+- [x] 39. Replace `/chat/stream` with the ACP path unconditionally
   - In `api/chat.py`, remove the `ARTH_ACP_MODE` branch and make the ACP flow the only path. `chat()` (non-stream POST `/chat`) now also routes through ACP. The legacy `handle_query` and `handle_query_stream` functions in `orchestrator/engine.py` are removed in the next task.
   - _Validates: Requirement 8.1_
 
@@ -332,32 +332,41 @@ The plan is organised into six milestones, each independently shippable:
   - `@pytest.mark.e2e`. Use a deliberately-misconfigured agent config (wrong absolute Python path) so `kiro-cli` cannot start the MCP server. Drive one turn against `/chat/stream` and assert the user sees a meaningful `[ERROR]` SSE frame within ~30s, not a hang.
   - _Validates: Requirement 10.1, 10.3_
 
-- [ ] 57. Checkpoint — Observability and failure modes wired
+- [ ] 57. Add Arize Phoenix tracing to ACP runtime components
+  - Apply the existing `@trace_chain` decorator (from `finagent.tracing.decorators`) to the key ACP code paths: `ACPManager.prompt`, `ConversationRouter.get_or_create_session`, `PromptBuilder.build`, and `EventTranslator.translate`.
+  - Apply `@trace_llm` to the ACP subprocess turn (the `prompt()` method that drives `kiro-cli`) so each LLM turn appears as a span in Phoenix with input/output captured.
+  - Add `openinference_span_kind="tool"` spans inside the `@mcp_tool` wrapping decorator (task 12) so each MCP tool invocation is visible in the Phoenix trace tree as a child of the LLM turn.
+  - Ensure `conversation_id` and `user_id` are set as span attributes on all ACP spans for filtering in the Phoenix UI.
+  - Use `phoenix.otel.using_attributes(session_id=...)` context manager (already used in `orchestrator`) to group all spans for a conversation under one Phoenix session.
+  - No new dependencies — the existing optional `[tracing]` extra (`arize-phoenix-otel`, `openinference-semantic-conventions`, `opentelemetry-sdk`) covers everything. All tracing is gated behind `PHOENIX_ENABLED=1` and degrades gracefully when the package is not installed.
+  - _Validates: Requirement 15.1 (per-turn observability), 11.4 (metering visibility)_
+
+- [ ] 58. Checkpoint — Observability and failure modes wired
   - Ensure all unit and integration tests pass. Run the failure E2E test manually. Ask the user if questions arise.
 
 ### Milestone F — Single-host backups and `SessionBackupStore` interface
 
-- [ ] 58. Define `SessionBackupStore` interface and local-FS implementation
+- [ ] 59. Define `SessionBackupStore` interface and local-FS implementation
   - File: `src/finagent/agent/session_sync.py`. `class SessionBackupStore(ABC)` with methods `upload(session_id) -> None`, `download(session_id) -> bool`, `delete(session_id) -> None`, `list_session_ids() -> set[str]`.
   - Default implementation `LocalFSStore` is a no-op that asserts the local files already live in `~/.kiro/sessions/cli/<session_id>.{json,jsonl}` (the working set IS the durable store on a single host). `upload` and `download` are no-ops that succeed iff the files exist locally; `delete` deletes them.
   - The `ACPManager` accepts an optional `SessionBackupStore` and on `session/load` 404 attempts `download(session_id)` before falling back to `new_session` (R9 #4).
   - The S3 implementation is explicitly NOT shipped in this milestone (R12 #4); the interface is in place so it can be added without touching `ACPManager` or `ConversationRouter`.
   - _Validates: Requirement 9.4, 12.3, 12.4_
 
-- [ ] 59. Document `~/.kiro/sessions/cli/` as state, and pin `cwd`
+- [ ] 60. Document `~/.kiro/sessions/cli/` as state, and pin `cwd`
   - Update `scripts/setup-beta.sh`, `scripts/update-beta.sh`, and a new `docs/runbook-acp-state.md` to document `~/.kiro/sessions/cli/` as a state directory that operators must include in routine backups alongside `data/finagent.db`. The runbook explicitly tells operators not to wipe the directory as part of a deploy.
   - In `ACPManager.ensure_started`, spawn `kiro-cli acp` with `cwd=` set to a deterministic stable path (resolve via env var `ARTH_KIRO_CWD`, defaulting to the FastAPI install dir or the workspace root in dev). Tests confirm the same `cwd` is used across restarts.
   - _Validates: Requirement 12.1, 12.2_
 
-- [ ] 60.* Unit tests for `SessionBackupStore` and stable `cwd`
+- [ ] 61.* Unit tests for `SessionBackupStore` and stable `cwd`
   - Cover: `LocalFSStore` `upload`/`download`/`delete` semantics on existing and missing files; `ACPManager` calls `download` before falling back to `new_session` on `load_session` miss; restart launches subprocess with the same `cwd`.
   - _Validates: Requirement 9.4, 12.1, 12.2, 12.3_
 
-- [ ] 61.* Integration test: session-loss recovery via `LocalFSStore`
+- [ ] 62.* Integration test: session-loss recovery via `LocalFSStore`
   - Drive the harness from task 34: create a session, simulate a kiro-cli "session not found" on `load_session`, assert `LocalFSStore.download` is called, the file restoration is attempted (a no-op for `LocalFSStore`), and the eventual `new_session` is persisted plus the soft `[ACTION_STATUS]` notice is emitted.
   - _Validates: Requirement 9.1, 9.2, 9.3, 9.4, 12.3_
 
-- [ ] 62. Final checkpoint — Ensure all tests pass
+- [ ] 63. Final checkpoint — Ensure all tests pass
   - Run the full suite (`pytest`) and the E2E suite (`pytest -m e2e`) end to end. Confirm all property tests pass on at least the default `--hypothesis-seed`. Confirm `alembic upgrade head` and `alembic downgrade -1` round-trip cleanly. Ask the user if questions arise.
 
 ## Notes

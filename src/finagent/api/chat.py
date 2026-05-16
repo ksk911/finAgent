@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import re
 import traceback
 from typing import TYPE_CHECKING
@@ -16,14 +15,11 @@ _ANSI_RE = re.compile(r'\x1b\[[0-9;]*[a-zA-Z]|\[(?:[0-9;]+)m')
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from finagent.orchestrator.engine import handle_query
-from finagent.storage import load_conversation
+from finagent.storage.message_ops import load_messages, get_active_conversation
 from finagent.api.deps import get_user_id, require_auth, DEMO_USER_ID
 
 log = logging.getLogger("finagent")
 router = APIRouter(tags=["chat"])
-
-_ACP_MODE = os.environ.get("ARTH_ACP_MODE") == "1"
 
 
 @router.get("/chat/history")
@@ -32,30 +28,22 @@ async def chat_history(request: Request):
     user_id = get_user_id(request)
     if not user_id:
         return JSONResponse({"messages": []})
-    messages = load_conversation(user_id, limit=50)
+    conversation_id = get_active_conversation(user_id)
+    messages = load_messages(conversation_id, limit=50)
     return JSONResponse({"messages": messages})
 
 
 @router.post("/chat")
 async def chat(request: Request, query: str = Form(...)):
-    """Chat endpoint — classify intent and route to agent."""
+    """Chat endpoint — classify intent and route to agent via ACP."""
     user_id = get_user_id(request) or DEMO_USER_ID
     log.info(f"💬 User query: {query}")
 
-    if _ACP_MODE:
-        # ACP path — route through ACPManager
-        try:
-            response = await _acp_chat(user_id, query)
-            return JSONResponse({"status": "ok", "response": response})
-        except Exception as e:
-            log.error(f"ACP chat failed: {e}\n{traceback.format_exc()}")
-            return JSONResponse({"status": "error", "message": str(e)}, status_code=500)
-
     try:
-        response = await handle_query(query, user_id=user_id)
-        return JSONResponse({"status": "ok", "response": _ANSI_RE.sub('', response)})
+        response = await _acp_chat(user_id, query)
+        return JSONResponse({"status": "ok", "response": response})
     except Exception as e:
-        log.error(f"Chat failed: {e}\n{traceback.format_exc()}")
+        log.error(f"ACP chat failed: {e}\n{traceback.format_exc()}")
         return JSONResponse({"status": "error", "message": str(e)}, status_code=500)
 
 
@@ -64,36 +52,15 @@ async def chat_stream(request: Request, user_id: int = Depends(require_auth), qu
     """Streaming chat endpoint — returns SSE events as LLM generates tokens."""
     log.info(f"💬 [stream] User query: {query}")
 
-    if _ACP_MODE:
-        return StreamingResponse(
-            _acp_stream_generator(user_id, query),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-        )
-
-    # Legacy regex path
-    from finagent.orchestrator.engine import handle_query_stream
-
-    async def event_generator():
-        try:
-            async for chunk in handle_query_stream(query, user_id=user_id):
-                clean = _ANSI_RE.sub('', chunk)
-                # SSE spec: newlines inside data break the event boundary.
-                # Use multi-line data format: each line gets its own "data:" prefix,
-                # and the client (browser EventSource or manual parser) joins them with \n.
-                for line in clean.split('\n'):
-                    yield f"data: {line}\n"
-                yield "\n"  # empty line = end of event
-            yield "data: [DONE]\n\n"
-        except Exception as e:
-            log.error(f"Stream failed: {e}")
-            yield f"data: [ERROR] {e}\n\n"
-
-    return StreamingResponse(event_generator(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return StreamingResponse(
+        _acp_stream_generator(user_id, query),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 # ---------------------------------------------------------------------------
-# ACP-driven chat flow (behind ARTH_ACP_MODE=1)
+# ACP-driven chat flow
 # ---------------------------------------------------------------------------
 
 # Singleton ACPManager and ConversationRouter — lazily initialized
