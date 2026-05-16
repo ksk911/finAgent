@@ -242,6 +242,8 @@ class ACPManager:
             ACPSubprocessError: If the subprocess dies mid-turn.
             KeyError: If the session_id is not tracked.
         """
+        from finagent.tracing import get_tracer
+
         self._assert_alive()
 
         entry = self._sessions.get(session_id)
@@ -269,7 +271,23 @@ class ACPManager:
             "prompt": [{"type": "text", "text": wrapped_text}],
         })
 
+        # --- Tracing: wrap the event yield loop in an LLM span ---
+        tracer = get_tracer()
+        span = None
+        if tracer is not None:
+            span = tracer.start_as_current_span(
+                "acp.prompt",
+                openinference_span_kind="llm",
+            )
+            span.__enter__()
+            span.set_input(user_text)
+            span.set_attributes({
+                "session.id": session_id,
+                "acp.session_id": session_id,
+            })
+
         # Yield events until we get end_turn or None (subprocess died)
+        output_chunks: list[str] = []
         try:
             while True:
                 event = await asyncio.wait_for(
@@ -277,9 +295,24 @@ class ACPManager:
                 )
                 if event is None:
                     # Sentinel: subprocess died or turn ended abnormally
+                    if span is not None:
+                        span.set_status("ERROR")
+                        span.__exit__(None, None, None)
+                        span = None  # prevent double-exit in finally
                     raise ACPSubprocessError(
                         f"Subprocess died during prompt on session {session_id}"
                     )
+                # Accumulate text output for tracing
+                if span is not None and event.kind == "agent_message_chunk":
+                    content = event.data.get("content")
+                    if isinstance(content, dict):
+                        text = content.get("text", "")
+                    elif isinstance(content, str):
+                        text = content
+                    else:
+                        text = ""
+                    if text:
+                        output_chunks.append(text)
                 yield event
                 if event.kind == "end_turn":
                     break
@@ -287,6 +320,11 @@ class ACPManager:
             entry.in_flight = False
             entry.last_active_at = time.monotonic()
             self._prompt_request_sessions.pop(req_id, None)
+            # Finalize the tracing span
+            if span is not None:
+                if output_chunks:
+                    span.set_output("".join(output_chunks)[:2000])
+                span.__exit__(None, None, None)
 
     async def shutdown(self) -> None:
         """Gracefully shut down the subprocess and background tasks."""

@@ -128,6 +128,7 @@ async def _acp_turn(user_id: int, query: str):
     from finagent.agent.event_translator import EventTranslator
     from finagent.agent import prompt_builder
     from finagent.storage.message_ops import save_message, get_active_conversation
+    from finagent.tracing import get_tracer
 
     mgr = _get_acp_manager()
     router = _get_conversation_router()
@@ -135,68 +136,103 @@ async def _acp_turn(user_id: int, query: str):
     # Step 1: Resolve the user's active conversation
     conversation_id = get_active_conversation(user_id)
 
-    # Step 2: Persist user message (R3.1 — clean text, not wrapped form)
-    save_message(conversation_id, "user", query)
+    # --- Tracing: group all spans under one Phoenix session ---
+    _using_attributes_ctx = None
+    _root_span_ctx = None
+    tracer = get_tracer()
+    if tracer is not None:
+        try:
+            from phoenix.otel import using_attributes
+            _using_attributes_ctx = using_attributes(
+                session_id=str(conversation_id),
+                user_id=str(user_id),
+            )
+            _using_attributes_ctx.__enter__()
+        except ImportError:
+            _using_attributes_ctx = None
 
-    # Step 3: Build wrapped prompt (R4.1, R4.2)
-    wrapped_prompt = prompt_builder.build(user_id, conversation_id, query)
+        # Create a root span for the entire turn so child spans nest under it
+        _root_span_ctx = tracer.start_as_current_span(
+            "acp.turn",
+            openinference_span_kind="chain",
+        )
+        _root_span = _root_span_ctx.__enter__()
+        _root_span.set_attributes({
+            "user.id": str(user_id),
+            "conversation.id": conversation_id,
+        })
+        _root_span.set_input(query)
 
-    # Step 4: Get-or-create ACP session via ConversationRouter (R2.3, R2.4)
-    # ensure_started is called internally by the router now
-    session_result = await router.get_or_create_session(conversation_id, user_id)
+    try:
+        # Step 2: Persist user message (R3.1 — clean text, not wrapped form)
+        save_message(conversation_id, "user", query)
 
-    # If session-loss recovery occurred, emit a notice (R9.2)
-    if session_result.recovery_occurred:
-        yield "[ACTION_STATUS] Started a fresh session for this conversation."
+        # Step 3: Build wrapped prompt (R4.1, R4.2)
+        wrapped_prompt = prompt_builder.build(user_id, conversation_id, query)
 
-    # If there's earlier_turns context from recovery, prepend it to the prompt
-    if session_result.earlier_turns_context:
-        wrapped_prompt = session_result.earlier_turns_context + "\n\n" + wrapped_prompt
+        # Step 4: Get-or-create ACP session via ConversationRouter (R2.3, R2.4)
+        # ensure_started is called internally by the router now
+        session_result = await router.get_or_create_session(conversation_id, user_id)
 
-    # Step 5 & 6: Stream ACP events and translate to SSE (R7.1)
-    translator = EventTranslator()
-    assistant_text_chunks: list[str] = []
-    tool_calls: list[dict] = []
+        # If session-loss recovery occurred, emit a notice (R9.2)
+        if session_result.recovery_occurred:
+            yield "[ACTION_STATUS] Started a fresh session for this conversation."
 
-    async for event in mgr.prompt(session_result.session_id, wrapped_prompt):
-        # Translate the event to SSE strings
-        async for sse_event in _translate_acp_event(translator, event):
-            # Track assistant text for persistence
-            if event.kind == "agent_message_chunk":
-                content = event.data.get("content")
-                if isinstance(content, dict):
-                    text = content.get("text", "")
-                elif isinstance(content, str):
-                    text = content
-                else:
-                    text = ""
-                if text:
-                    assistant_text_chunks.append(text)
+        # If there's earlier_turns context from recovery, prepend it to the prompt
+        if session_result.earlier_turns_context:
+            wrapped_prompt = session_result.earlier_turns_context + "\n\n" + wrapped_prompt
 
-            # Track tool calls for persistence
-            if event.kind == "tool_call":
-                tool_calls.append({
-                    "tool_call_id": event.data.get("toolCallId"),
-                    "title": event.data.get("title"),
-                    "kind": event.data.get("kind"),
-                })
+        # Step 5 & 6: Stream ACP events and translate to SSE (R7.1)
+        translator = EventTranslator()
+        assistant_text_chunks: list[str] = []
+        tool_calls: list[dict] = []
 
-            yield sse_event
+        async for event in mgr.prompt(session_result.session_id, wrapped_prompt):
+            # Translate the event to SSE strings
+            async for sse_event in _translate_acp_event(translator, event):
+                # Track assistant text for persistence
+                if event.kind == "agent_message_chunk":
+                    content = event.data.get("content")
+                    if isinstance(content, dict):
+                        text = content.get("text", "")
+                    elif isinstance(content, str):
+                        text = content
+                    else:
+                        text = ""
+                    if text:
+                        assistant_text_chunks.append(text)
 
-        # Step 7: On end_turn, persist assistant message and tool calls (R3.2)
-        if event.kind == "end_turn":
-            assistant_text = "".join(assistant_text_chunks)
-            if assistant_text:
-                save_message(conversation_id, "assistant", assistant_text)
+                # Track tool calls for persistence
+                if event.kind == "tool_call":
+                    tool_calls.append({
+                        "tool_call_id": event.data.get("toolCallId"),
+                        "title": event.data.get("title"),
+                        "kind": event.data.get("kind"),
+                    })
 
-            # Persist tool call records as metadata on a separate message
-            if tool_calls:
-                save_message(
-                    conversation_id,
-                    "tool",
-                    f"Called {len(tool_calls)} tool(s)",
-                    meta={"tool_calls": tool_calls},
-                )
+                yield sse_event
+
+            # Step 7: On end_turn, persist assistant message and tool calls (R3.2)
+            if event.kind == "end_turn":
+                assistant_text = "".join(assistant_text_chunks)
+                if assistant_text:
+                    save_message(conversation_id, "assistant", assistant_text)
+
+                # Persist tool call records as metadata on a separate message
+                if tool_calls:
+                    save_message(
+                        conversation_id,
+                        "tool",
+                        f"Called {len(tool_calls)} tool(s)",
+                        meta={"tool_calls": tool_calls},
+                    )
+    finally:
+        # Exit the root trace span
+        if _root_span_ctx is not None:
+            _root_span_ctx.__exit__(None, None, None)
+        # Exit the using_attributes context manager
+        if _using_attributes_ctx is not None:
+            _using_attributes_ctx.__exit__(None, None, None)
 
 
 async def _translate_acp_event(translator: EventTranslator, event: ACPEvent):

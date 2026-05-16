@@ -95,13 +95,41 @@ def build(user_id: int, conversation_id: int, user_text: str) -> str:
     Returns:
         The fully wrapped prompt string.
     """
-    context_data = _profile_to_dict(user_id)
-    # Include user_id in the context so the agent can pass it to tools
-    context_data["user_id"] = user_id
-    profile_json = json.dumps(context_data, ensure_ascii=False, default=str)
+    from finagent.tracing import get_tracer
 
-    parts = ["<context>", f"<profile>{profile_json}</profile>", "</context>", "", f"User: {user_text}"]
-    return "\n".join(parts)
+    tracer = get_tracer()
+    span = None
+    if tracer is not None:
+        span = tracer.start_as_current_span(
+            "chain.prompt_builder.build",
+            openinference_span_kind="chain",
+        )
+        span.__enter__()
+        span.set_attributes({
+            "user.id": str(user_id),
+            "conversation.id": conversation_id,
+        })
+
+    try:
+        context_data = _profile_to_dict(user_id)
+        # Include user_id in the context so the agent can pass it to tools
+        context_data["user_id"] = user_id
+        profile_json = json.dumps(context_data, ensure_ascii=False, default=str)
+
+        parts = ["<context>", f"<profile>{profile_json}</profile>", "</context>", "", f"User: {user_text}"]
+        result = "\n".join(parts)
+
+        if span is not None:
+            span.set_output(f"prompt_length={len(result)}")
+
+        return result
+    except Exception:
+        if span is not None:
+            span.set_status("ERROR")
+        raise
+    finally:
+        if span is not None:
+            span.__exit__(None, None, None)
 
 
 # ── Parse (inverse of build) ────────────────────────────────────────────────

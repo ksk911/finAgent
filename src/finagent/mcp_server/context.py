@@ -249,9 +249,30 @@ def mcp_tool(fn: F) -> F:
             _base_log.warning("Auth rejected: %s", str(exc))
             return _make_error_response("auth_error", str(exc))
 
+        # --- Tracing: tool span ---
+        from finagent.tracing import get_tracer
+
+        tracer = get_tracer()
+        span = None
+        if tracer is not None:
+            span = tracer.start_as_current_span(
+                f"tool.{fn.__name__}",
+                openinference_span_kind="tool",
+            )
+            span.__enter__()
+            span.set_attributes({
+                "user.id": str(ctx.user_id),
+                "conversation.id": ctx.conversation_id,
+                "tool.name": fn.__name__,
+            })
+
         # --- Execute tool body ---
         try:
-            return fn(*args, ctx=ctx, **kwargs)
+            result = fn(*args, ctx=ctx, **kwargs)
+            if span is not None:
+                # Record success without leaking full result data
+                span.set_output(f"tool={fn.__name__} status=success")
+            return result
         except Exception as exc:
             # Log full traceback to stderr for operator debugging
             _base_log.error(
@@ -262,10 +283,15 @@ def mcp_tool(fn: F) -> F:
                 str(exc),
             )
             _base_log.debug("Traceback:\n%s", traceback.format_exc())
+            if span is not None:
+                span.set_status("ERROR")
             # Return structured error — no traceback to caller
             return _make_error_response(
                 "tool_error",
                 f"Internal error in {fn.__name__}. The operation could not be completed.",
             )
+        finally:
+            if span is not None:
+                span.__exit__(None, None, None)
 
     return wrapper  # type: ignore[return-value]

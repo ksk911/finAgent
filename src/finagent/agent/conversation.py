@@ -93,6 +93,38 @@ class ConversationRouter:
             ACPSubprocessError: If the ACP subprocess is dead.
             ACPNotStartedError: If ensure_started() has not been called.
         """
+        from finagent.tracing import get_tracer
+
+        tracer = get_tracer()
+        span = None
+        if tracer is not None:
+            span = tracer.start_as_current_span(
+                "chain.get_or_create_session",
+                openinference_span_kind="chain",
+            )
+            span.__enter__()
+            span.set_attributes({
+                "conversation.id": conversation_id,
+                "user.id": str(user_id),
+            })
+
+        try:
+            result = await self._get_or_create_session_impl(conversation_id, user_id)
+            if span is not None:
+                span.set_output(f"session_id={result.session_id}, recovery={result.recovery_occurred}")
+            return result
+        except Exception as exc:
+            if span is not None:
+                span.set_status("ERROR")
+            raise
+        finally:
+            if span is not None:
+                span.__exit__(None, None, None)
+
+    async def _get_or_create_session_impl(
+        self, conversation_id: int, user_id: int
+    ) -> SessionResult:
+        """Internal implementation of get_or_create_session (separated for tracing)."""
         # Step 1: Load conversation from storage
         conversation = get_conversation(conversation_id)
         if conversation is None:

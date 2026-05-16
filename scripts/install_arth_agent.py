@@ -74,6 +74,13 @@ def _build_agent_config(
                 "args": ["-m", "finagent.mcp_server"],
                 "env": {
                     "ARTH_DB_PATH": db_path,
+                    "PHOENIX_ENABLED": os.environ.get("PHOENIX_ENABLED", "0"),
+                    "PHOENIX_ENDPOINT": os.environ.get(
+                        "PHOENIX_ENDPOINT", "http://localhost:6006/v1/traces"
+                    ),
+                    "PHOENIX_PROJECT_NAME": os.environ.get(
+                        "PHOENIX_PROJECT_NAME", "finagent"
+                    ),
                 },
             }
         },

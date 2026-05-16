@@ -55,9 +55,32 @@ class EventTranslator:
             - ``[ACTION:{component}] {json}`` (from tool results with ui_component)
             - ``[DONE]`` (on end_turn)
         """
-        async for event in acp_events:
-            async for sse in self._handle_event(event):
-                yield sse
+        from finagent.tracing import get_tracer
+
+        tracer = get_tracer()
+        span = None
+        if tracer is not None:
+            span = tracer.start_as_current_span(
+                "chain.event_translator.translate",
+                openinference_span_kind="chain",
+            )
+            span.__enter__()
+
+        event_count = 0
+        try:
+            async for event in acp_events:
+                event_count += 1
+                async for sse in self._handle_event(event):
+                    yield sse
+            if span is not None:
+                span.set_output(f"events_translated={event_count}")
+        except Exception:
+            if span is not None:
+                span.set_status("ERROR")
+            raise
+        finally:
+            if span is not None:
+                span.__exit__(None, None, None)
 
     async def _handle_event(self, event: dict) -> AsyncIterator[str]:
         """Dispatch a single ACP event to the appropriate handler."""

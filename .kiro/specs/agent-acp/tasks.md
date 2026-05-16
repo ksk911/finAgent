@@ -286,11 +286,11 @@ The plan is organised into six milestones, each independently shippable:
   - Add `src/tests/structure/test_no_legacy_llm_calls.py` (unit) that performs a static AST/grep check over `src/finagent` (excluding `src/finagent/llm/`, `src/finagent/mcp_server/`, and `src/tests/`) and asserts no module imports `finagent.llm.get_provider` or any `LLMProvider` subclass. The `llm` subpackage stays as dormant code per R11 #3, but no production caller may reference it.
   - _Validates: Requirement 11.1, 11.2, 11.3, 16.5_
 
-- [ ] 46.* Unit/integration regression suite for the cutover
+- [x] 46.* Unit/integration regression suite for the cutover
   - Re-run all Milestone A–C unit and integration tests against the cutover code (no `ARTH_ACP_MODE` flag, no `actions/`, no `extract_profile_data`, no `classify_intent`). Add one explicit test that confirms a goal-create chat turn still produces the same `[ACTION:goal_card]` SSE event the legacy path used to produce, so the UI parser keeps working unchanged (R7 #6).
   - _Validates: Requirement 7.6, 8.1, 8.2, 8.3, 8.4, 8.5, 11.1, 16.1, 16.2, 16.3, 16.4, 16.5_
 
-- [ ] 47.* LLM E2E test: full cutover chat scenario
+- [x] 47.* LLM E2E test: full cutover chat scenario
   - `@pytest.mark.e2e`. Boot the cutover FastAPI app (no flag) with `arth-test` and a temp DB. Authenticate via dev cookie. Drive a multi-turn conversation: turn 1 collects profile via `profile_collect`, turn 2 creates a goal via `goal_manage`, turn 3 asks an MF question that triggers `mf_analyze`. Assert the persisted state matches expectations and no production LLM call site outside ACP fired (verified by absence of `KiroCLIProvider` invocations in the logs).
   - _Validates: Requirement 1.1, 1.2, 1.4, 8.1, 11.1, 11.2, 16.1, 16.2, 16.3, 16.5_
 
@@ -332,7 +332,7 @@ The plan is organised into six milestones, each independently shippable:
   - `@pytest.mark.e2e`. Use a deliberately-misconfigured agent config (wrong absolute Python path) so `kiro-cli` cannot start the MCP server. Drive one turn against `/chat/stream` and assert the user sees a meaningful `[ERROR]` SSE frame within ~30s, not a hang.
   - _Validates: Requirement 10.1, 10.3_
 
-- [ ] 57. Add Arize Phoenix tracing to ACP runtime components
+- [x] 57. Add Arize Phoenix tracing to ACP runtime components
   - Apply the existing `@trace_chain` decorator (from `finagent.tracing.decorators`) to the key ACP code paths: `ACPManager.prompt`, `ConversationRouter.get_or_create_session`, `PromptBuilder.build`, and `EventTranslator.translate`.
   - Apply `@trace_llm` to the ACP subprocess turn (the `prompt()` method that drives `kiro-cli`) so each LLM turn appears as a span in Phoenix with input/output captured.
   - Add `openinference_span_kind="tool"` spans inside the `@mcp_tool` wrapping decorator (task 12) so each MCP tool invocation is visible in the Phoenix trace tree as a child of the LLM turn.

@@ -45,6 +45,14 @@ def main() -> None:
     init_db()
     log.info("Storage layer initialized.")
 
+    # Initialize Phoenix tracing if enabled (PHOENIX_ENABLED=1).
+    # This allows @mcp_tool spans to appear in the Phoenix trace tree.
+    from finagent.tracing import init_tracing
+
+    tracer = init_tracing()
+    if tracer:
+        log.info("Phoenix tracing initialized for MCP server.")
+
     # Import the server instance (triggers tool registration via imports in server.py)
     from finagent.mcp_server.server import mcp
 
