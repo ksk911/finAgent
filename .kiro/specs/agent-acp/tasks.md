@@ -174,17 +174,17 @@ The plan is organised into six milestones, each independently shippable:
   - Marked `@pytest.mark.e2e` (skipped by default; runnable via `pytest -m e2e`). One test that drives a single ACP turn through `kiro-cli acp --agent arth-test` against a temp DB (installed by `install_arth_agent.py` with `ARTH_DB_PATH` pointing at the tmp file). The prompt instructs the agent to create a goal via `goal_manage`. Asserts the goal lands in the temp DB and the turn ends with `stopReason: "end_turn"`.
   - _Validates: Requirement 1.1, 1.2, 1.4, 5.1, 5.4, 6.2, 6.3, 13.1, 13.3_
 
-- [ ] 24. Checkpoint — MCP server is shippable on its own
+- [x] 24. Checkpoint — MCP server is shippable on its own
   - Ensure all unit, property, and integration tests pass. Run the E2E test manually with `pytest -m e2e`. Ask the user if questions arise.
 
 ### Milestone C — ACP runtime, conversation routing, prompt builder, event translator
 
-- [ ] 25. Scaffold `finagent.agent` subpackage
+- [x] 25. Scaffold `finagent.agent` subpackage
   - Create `src/finagent/agent/{__init__.py, acp_manager.py, conversation.py, event_translator.py, prompt_builder.py}`. `hmac_envelope.py` already lives here from Milestone B.
   - Empty stubs only; later tasks fill them in.
   - _Validates: Requirement 1.1, 1.4, 4.1, 7.1_
 
-- [ ] 26. Implement `PromptBuilder.build`
+- [x] 26. Implement `PromptBuilder.build`
   - File: `agent/prompt_builder.py`. `build(user_id, conversation_id, user_text) -> str` returns `f"<context>\n<profile>{profile_json}</profile>\n</context>\n\nUser: {user_text}"`.
   - Reads profile, goals, holdings, snapshot via the storage layer at request time; does not cache across turns. The wrapper is rebuilt fresh every call.
   - Also expose `parse(wrapped: str) -> dict` returning `{"profile": ..., "user_text": ...}` so the round-trip property test below can run. Parse is lenient on whitespace and tolerates an absent snapshot.
