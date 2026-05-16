@@ -278,7 +278,7 @@ The plan is organised into six milestones, each independently shippable:
   - The `MFAgent` class itself MAY be deleted in this task if no caller remains — leave the file empty or remove it from `agents/__init__.py`.
   - _Validates: Requirement 16.3, 11.2, 16.5_
 
-- [ ] 44. Remove `generate_snapshot` from active dispatch
+- [x] 44. Remove `generate_snapshot` from active dispatch
   - Delete `src/finagent/actions/generate_snapshot.py` (already covered by task 40) and any remaining import in the orchestrator. Do NOT remove the snapshot DB table or `save_snapshot` storage helper — only the active code path. R16 #4 is explicit that reintroducing snapshot is a deferred decision.
   - _Validates: Requirement 16.4, 8.5_
 
