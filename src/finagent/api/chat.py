@@ -1,7 +1,15 @@
 """Chat routes — sync, streaming, history."""
+from __future__ import annotations
+
 import logging
+import os
 import re
 import traceback
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from finagent.agent.acp_manager import ACPEvent
+    from finagent.agent.event_translator import EventTranslator
 
 _ANSI_RE = re.compile(r'\x1b\[[0-9;]*[a-zA-Z]|\[(?:[0-9;]+)m')
 
@@ -14,6 +22,8 @@ from finagent.api.deps import get_user_id, require_auth, DEMO_USER_ID
 
 log = logging.getLogger("finagent")
 router = APIRouter(tags=["chat"])
+
+_ACP_MODE = os.environ.get("ARTH_ACP_MODE") == "1"
 
 
 @router.get("/chat/history")
@@ -31,6 +41,16 @@ async def chat(request: Request, query: str = Form(...)):
     """Chat endpoint — classify intent and route to agent."""
     user_id = get_user_id(request) or DEMO_USER_ID
     log.info(f"💬 User query: {query}")
+
+    if _ACP_MODE:
+        # ACP path — route through ACPManager
+        try:
+            response = await _acp_chat(user_id, query)
+            return JSONResponse({"status": "ok", "response": response})
+        except Exception as e:
+            log.error(f"ACP chat failed: {e}\n{traceback.format_exc()}")
+            return JSONResponse({"status": "error", "message": str(e)}, status_code=500)
+
     try:
         response = await handle_query(query, user_id=user_id)
         return JSONResponse({"status": "ok", "response": _ANSI_RE.sub('', response)})
@@ -42,8 +62,17 @@ async def chat(request: Request, query: str = Form(...)):
 @router.post("/chat/stream")
 async def chat_stream(request: Request, user_id: int = Depends(require_auth), query: str = Form(...)):
     """Streaming chat endpoint — returns SSE events as LLM generates tokens."""
-    from finagent.orchestrator.engine import handle_query_stream
     log.info(f"💬 [stream] User query: {query}")
+
+    if _ACP_MODE:
+        return StreamingResponse(
+            _acp_stream_generator(user_id, query),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    # Legacy regex path
+    from finagent.orchestrator.engine import handle_query_stream
 
     async def event_generator():
         try:
@@ -55,3 +84,219 @@ async def chat_stream(request: Request, user_id: int = Depends(require_auth), qu
             yield f"data: [ERROR] {e}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ---------------------------------------------------------------------------
+# ACP-driven chat flow (behind ARTH_ACP_MODE=1)
+# ---------------------------------------------------------------------------
+
+# Singleton ACPManager and ConversationRouter — lazily initialized
+_acp_manager = None
+_conversation_router = None
+
+
+def _get_acp_manager():
+    """Lazily create the singleton ACPManager."""
+    global _acp_manager
+    if _acp_manager is None:
+        from finagent.agent.acp_manager import ACPManager
+        _acp_manager = ACPManager()
+    return _acp_manager
+
+
+def _get_conversation_router():
+    """Lazily create the singleton ConversationRouter."""
+    global _conversation_router
+    if _conversation_router is None:
+        from finagent.agent.conversation import ConversationRouter
+        _conversation_router = ConversationRouter(_get_acp_manager())
+    return _conversation_router
+
+
+async def _acp_chat(user_id: int, query: str) -> str:
+    """Non-streaming ACP chat — collects all text chunks and returns as string."""
+    chunks: list[str] = []
+    async for sse_event in _acp_turn(user_id, query):
+        # Collect only plain text chunks (not [ACTION...] or [DONE])
+        if not sse_event.startswith("["):
+            chunks.append(sse_event)
+    return "".join(chunks)
+
+
+async def _acp_stream_generator(user_id: int, query: str):
+    """SSE generator for the ACP path — yields data: lines."""
+    try:
+        async for sse_event in _acp_turn(user_id, query):
+            yield f"data: {sse_event}\n\n"
+    except Exception as e:
+        log.error(f"ACP stream failed: {e}\n{traceback.format_exc()}")
+        yield f"data: [ERROR] {e}\n\n"
+
+
+async def _acp_turn(user_id: int, query: str):
+    """Execute a full ACP turn: persist → prompt → translate → persist.
+
+    Yields SSE event strings (text chunks, [ACTION_STATUS], [ACTION:...], [DONE]).
+
+    Steps:
+    1. Resolve or create the user's active conversation.
+    2. Persist the user message to the messages table (R3.1).
+    3. Build the wrapped prompt via PromptBuilder (R4.1).
+    4. Get-or-create ACP session via ConversationRouter (R2.3, R2.4).
+    5. Stream events via ACPManager.prompt().
+    6. Translate ACP events to SSE via EventTranslator (R7.1).
+    7. On end_turn, persist assistant message and tool calls (R3.2).
+    """
+    from finagent.agent.acp_manager import ACPEvent
+    from finagent.agent.event_translator import EventTranslator
+    from finagent.agent import prompt_builder
+    from finagent.storage.message_ops import save_message, get_active_conversation
+
+    mgr = _get_acp_manager()
+    router = _get_conversation_router()
+
+    # Step 1: Resolve the user's active conversation
+    conversation_id = get_active_conversation(user_id)
+
+    # Step 2: Persist user message (R3.1 — clean text, not wrapped form)
+    save_message(conversation_id, "user", query)
+
+    # Step 3: Build wrapped prompt (R4.1, R4.2)
+    wrapped_prompt = prompt_builder.build(user_id, conversation_id, query)
+
+    # Step 4: Ensure ACP subprocess is running and get/create session (R2.3, R2.4)
+    await mgr.ensure_started()
+    session_result = await router.get_or_create_session(conversation_id, user_id)
+
+    # If session-loss recovery occurred, emit a notice (R9.2)
+    if session_result.recovery_occurred:
+        yield "[ACTION_STATUS] Started a fresh session for this conversation."
+
+    # If there's earlier_turns context from recovery, prepend it to the prompt
+    if session_result.earlier_turns_context:
+        wrapped_prompt = session_result.earlier_turns_context + "\n\n" + wrapped_prompt
+
+    # Step 5 & 6: Stream ACP events and translate to SSE (R7.1)
+    translator = EventTranslator()
+    assistant_text_chunks: list[str] = []
+    tool_calls: list[dict] = []
+
+    async for event in mgr.prompt(session_result.session_id, wrapped_prompt):
+        # Translate the event to SSE strings
+        async for sse_event in _translate_acp_event(translator, event):
+            # Track assistant text for persistence
+            if event.kind == "agent_message_chunk":
+                content = event.data.get("content")
+                if isinstance(content, dict):
+                    text = content.get("text", "")
+                elif isinstance(content, str):
+                    text = content
+                else:
+                    text = ""
+                if text:
+                    assistant_text_chunks.append(text)
+
+            # Track tool calls for persistence
+            if event.kind == "tool_call":
+                tool_calls.append({
+                    "tool_call_id": event.data.get("toolCallId"),
+                    "title": event.data.get("title"),
+                    "kind": event.data.get("kind"),
+                })
+
+            yield sse_event
+
+        # Step 7: On end_turn, persist assistant message and tool calls (R3.2)
+        if event.kind == "end_turn":
+            assistant_text = "".join(assistant_text_chunks)
+            if assistant_text:
+                save_message(conversation_id, "assistant", assistant_text)
+
+            # Persist tool call records as metadata on a separate message
+            if tool_calls:
+                save_message(
+                    conversation_id,
+                    "tool",
+                    f"Called {len(tool_calls)} tool(s)",
+                    meta={"tool_calls": tool_calls},
+                )
+
+
+async def _translate_acp_event(translator: EventTranslator, event: ACPEvent):
+    """Translate a single ACPEvent into SSE strings using the EventTranslator.
+
+    The EventTranslator expects raw JSON-RPC messages, but we have typed
+    ACPEvent objects from ACPManager. We adapt the interface here.
+    """
+    from finagent.agent.acp_manager import ACPEvent
+
+    if event.kind == "end_turn":
+        yield "[DONE]"
+        return
+
+    if event.kind == "agent_message_chunk":
+        content = event.data.get("content")
+        if isinstance(content, dict):
+            text = content.get("text", "")
+        elif isinstance(content, str):
+            text = content
+        else:
+            text = ""
+        if text:
+            yield text
+        return
+
+    if event.kind == "tool_call_chunk":
+        title = event.data.get("title")
+        if title:
+            yield f"[ACTION_STATUS] {title}..."
+        return
+
+    if event.kind == "tool_call":
+        title = event.data.get("title")
+        status = event.data.get("status")
+        if status:
+            yield f"[ACTION_STATUS] {status}"
+        elif title:
+            yield f"[ACTION_STATUS] {title}..."
+        return
+
+    if event.kind == "tool_call_update":
+        import json as _json
+
+        tool_call_id = event.data.get("toolCallId", "")
+        status = event.data.get("status")
+        raw_output = event.data.get("rawOutput")
+
+        # Parse rawOutput
+        output = translator._parse_raw_output(raw_output)
+
+        if output and isinstance(output, dict):
+            ui_component = output.get("ui_component")
+            ui_data = output.get("ui_data")
+            if ui_component and ui_data:
+                yield f"[ACTION:{ui_component}] {_json.dumps(ui_data)}"
+                return
+
+        # Emit status
+        if status:
+            if status == "completed":
+                yield "[ACTION_STATUS] ✅ Done"
+            elif status == "running":
+                title = event.data.get("title", "Working")
+                yield f"[ACTION_STATUS] {title}..."
+            else:
+                yield f"[ACTION_STATUS] {status}"
+        return
+
+    if event.kind == "metadata":
+        # Log metering info (R15.1) but don't emit to SSE
+        metering = event.data.get("meteringUsage")
+        duration = event.data.get("turnDurationMs")
+        if metering or duration:
+            log.info(
+                "ACP turn metrics: metering=%s duration_ms=%s",
+                metering,
+                duration,
+            )
+        return

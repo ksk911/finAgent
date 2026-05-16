@@ -221,22 +221,22 @@ The plan is organised into six milestones, each independently shippable:
   - Failure handling: on EOF / non-zero subprocess exit, mark all in-flight sessions as needing reload, raise an exception to in-flight `prompt()` callers, and let the next `ensure_started()` respawn.
   - _Validates: Requirement 1.1, 1.2, 1.4, 9.1, 10.1_
 
-- [ ] 32. Implement `ConversationRouter`
+- [x] 32. Implement `ConversationRouter`
   - File: `agent/conversation.py`. `class ConversationRouter` taking an `ACPManager`. `get_or_create_session(conversation_id, user_id) -> str`: looks up `conversations.acp_session_id` via the storage layer; if `NULL`, calls `ACPManager.new_session()` and persists the result; otherwise calls `ACPManager.load_session(session_id)`.
   - Session-loss recovery: if `load_session` returns false (the kiro-cli session file was lost or its format changed), call `new_session`, persist the new id, optionally inject the last N messages from `messages` via `last_messages_for_user` into the next prompt as `<earlier_turns>...</earlier_turns>`, and yield a non-blocking `[ACTION_STATUS] Started a fresh session for this conversation.` SSE event before the user's turn.
   - Ownership check: every entry point asserts `conversation.user_id == authenticated_user_id` before contacting `ACPManager`.
   - _Validates: Requirement 2.3, 2.4, 2.5, 2.6, 9.1, 9.2, 9.3, 9.5_
 
-- [ ] 33.* Unit tests for `ConversationRouter`
+- [x] 33.* Unit tests for `ConversationRouter`
   - Mock `ACPManager`. Cover: first turn creates a new session and persists `acp_session_id`; subsequent turns reuse it; `load_session` returning false triggers `new_session` and persists the new id; ownership check rejects cross-user requests; the soft notice is emitted on session-loss recovery.
   - _Validates: Requirement 2.3, 2.4, 2.6, 9.1, 9.2, 9.3_
 
-- [ ] 34.* Integration test: FastAPI → ACPManager → mocked kiro-cli subprocess → SSE
+- [x] 34.* Integration test: FastAPI → ACPManager → mocked kiro-cli subprocess → SSE
   - Replace the real `kiro-cli` subprocess with a Python harness that speaks the JSON-RPC ACP protocol, returning a canned event stream (one `tool_call`, one `tool_call_update` with `ui_component`, two `agent_message_chunk`s, then `end_turn`).
   - Drive the new `/chat/stream` (gated by `ARTH_ACP_MODE=1` for now) with a real authenticated request and a freshly-created conversation. Assert: the SSE response contains the right `[ACTION:...]` event, two text chunks in order, then `[DONE]`; the user message and assistant message and tool call all land in the `messages` table.
   - _Validates: Requirement 1.1, 1.2, 1.4, 2.3, 2.4, 3.1, 3.2, 4.1, 4.3, 7.1, 7.5, 7.6_
 
-- [ ] 35. Add `/conversations` and dev-mode `/chat/stream` ACP path
+- [x] 35. Add `/conversations` and dev-mode `/chat/stream` ACP path
   - In `src/finagent/api/`, add a new `conversations.py` router exposing `GET /conversations` (list, excluding archived by default), `POST /conversations` (create), `POST /conversations/{id}/archive`. Every route resolves `user_id` via the same `require_auth`/`DEV_MODE` cookie path used by the rest of the API and rejects requests targeting another user's conversation with 403 (no contact with kiro-cli for unauthorised requests).
   - In `api/chat.py`, behind `if os.environ.get("ARTH_ACP_MODE") == "1":`, add the new ACP-driven flow: persist user message, build prompt via `PromptBuilder`, get-or-create session via `ConversationRouter`, stream events via `ACPManager`, translate via `EventTranslator`, persist assistant message and tool calls on `end_turn`. Without the flag, the legacy regex path keeps running.
   - _Validates: Requirement 2.1, 2.2, 2.6, 2.7, 3.1, 3.2, 4.1, 4.3, 7.1, 7.5, 7.6, 6.1_
