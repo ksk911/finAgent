@@ -1550,39 +1550,47 @@ $('chat-form').addEventListener('submit', async (e) => {
   try {
     const fd = new FormData(); fd.append('query', q);
     const res = await fetch('/chat/stream', { method: 'POST', body: fd });
-    const reader = res.body.getReader(); const decoder = new TextDecoder(); let full = '';
+    const reader = res.body.getReader(); const decoder = new TextDecoder(); let full = ''; let _sseBuf = [];
     while (true) {
       const {done, value} = await reader.read(); if (done) break;
       const text = decoder.decode(value);
-      for (const line of text.split('\n')) {
-        if (!line.trim()) continue;
-        if (!line.startsWith('data: ')) continue;
-        const d = line.slice(6); if (d === '[DONE]') break;
-        if (d === '[ONBOARDING_COMPLETE]') { if (window.innerWidth > 640) setTimeout(() => switchTab('goals'), 3000); continue; }
-        if (d.startsWith('[STATUS] ')) { chatEl.innerHTML = `<span class="thinking-dots font-bold text-emerald-600">⏳ ${esc(d.slice(9))}<span>.</span><span>.</span><span>.</span></span>`; continue; }
-        if (d.startsWith('[ACTION_STATUS] ')) { statusEl.innerHTML = `<span class="thinking-dots text-xs font-bold text-blue-400">${esc(d.slice(16))}<span>.</span><span>.</span><span>.</span></span>`; statusEl.classList.remove('hidden'); continue; }
-        if (d.startsWith('[ACTION:')) {
-          const m = d.match(/^\[ACTION:(\w+)\]\s*(.+)$/);
-          if (m) { statusEl.classList.add('hidden'); renderActionComponent(m[1], JSON.parse(m[2]), actionsEl); }
+      const lines = text.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        // SSE: blank line = end of event, join buffered data lines with \n
+        if (!line.trim()) {
+          if (_sseBuf.length === 0) continue;
+          const d = _sseBuf.join('\n'); _sseBuf = [];
+          if (d === '[DONE]') break;
+          if (d === '[ONBOARDING_COMPLETE]') { if (window.innerWidth > 640) setTimeout(() => switchTab('goals'), 3000); continue; }
+          if (d.startsWith('[STATUS] ')) { chatEl.innerHTML = `<span class="thinking-dots font-bold text-emerald-600">⏳ ${esc(d.slice(9))}<span>.</span><span>.</span><span>.</span></span>`; continue; }
+          if (d.startsWith('[ACTION_STATUS] ')) { statusEl.innerHTML = `<span class="thinking-dots text-xs font-bold text-blue-400">${esc(d.slice(16))}<span>.</span><span>.</span><span>.</span></span>`; statusEl.classList.remove('hidden'); continue; }
+          if (d.startsWith('[ACTION:')) {
+            const m = d.match(/^\[ACTION:(\w+)\]\s*(.+)$/s);
+            if (m) { statusEl.classList.add('hidden'); renderActionComponent(m[1], JSON.parse(m[2]), actionsEl); }
+            continue;
+          }
+          if (d.startsWith('[OPTIONS] ')) {
+            try {
+              const opts = JSON.parse(d.slice(10));
+              const chipWrap = document.createElement('div');
+              chipWrap.className = 'flex flex-wrap gap-2 mt-3';
+              opts.forEach(o => {
+                const btn = document.createElement('button');
+                btn.className = 'text-xs font-semibold px-3 py-1.5 rounded-full border border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-colors';
+                btn.textContent = o;
+                btn.onclick = () => { chipWrap.remove(); sendChat(o); };
+                chipWrap.appendChild(btn);
+              });
+              msgBody.appendChild(chipWrap);
+            } catch(e) {}
+            continue;
+          }
+          full += d; chatEl.innerHTML = md(full.replace(/\[OPTIONS:.*?\]/g, '')); $('chat-box').scrollTop = $('chat-box').scrollHeight;
           continue;
         }
-        if (d.startsWith('[OPTIONS] ')) {
-          try {
-            const opts = JSON.parse(d.slice(10));
-            const chipWrap = document.createElement('div');
-            chipWrap.className = 'flex flex-wrap gap-2 mt-3';
-            opts.forEach(o => {
-              const btn = document.createElement('button');
-              btn.className = 'text-xs font-semibold px-3 py-1.5 rounded-full border border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-colors';
-              btn.textContent = o;
-              btn.onclick = () => { chipWrap.remove(); sendChat(o); };
-              chipWrap.appendChild(btn);
-            });
-            msgBody.appendChild(chipWrap);
-          } catch(e) {}
-          continue;
-        }
-        full += d; chatEl.innerHTML = md(full.replace(/\[OPTIONS:.*?\]/g, '')); $('chat-box').scrollTop = $('chat-box').scrollHeight;
+        if (line.startsWith('data: ')) { _sseBuf.push(line.slice(6)); }
+        else if (line.startsWith('data:')) { _sseBuf.push(line.slice(5)); }
       }
     }
   } catch(err) { chatEl.innerHTML = '<span class="text-red-500 font-bold uppercase text-[9px]">⚠️ Error. Try again.</span>'; }

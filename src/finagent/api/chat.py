@@ -77,7 +77,13 @@ async def chat_stream(request: Request, user_id: int = Depends(require_auth), qu
     async def event_generator():
         try:
             async for chunk in handle_query_stream(query, user_id=user_id):
-                yield f"data: {_ANSI_RE.sub('', chunk)}\n\n"
+                clean = _ANSI_RE.sub('', chunk)
+                # SSE spec: newlines inside data break the event boundary.
+                # Use multi-line data format: each line gets its own "data:" prefix,
+                # and the client (browser EventSource or manual parser) joins them with \n.
+                for line in clean.split('\n'):
+                    yield f"data: {line}\n"
+                yield "\n"  # empty line = end of event
             yield "data: [DONE]\n\n"
         except Exception as e:
             log.error(f"Stream failed: {e}")
@@ -127,7 +133,11 @@ async def _acp_stream_generator(user_id: int, query: str):
     """SSE generator for the ACP path — yields data: lines."""
     try:
         async for sse_event in _acp_turn(user_id, query):
-            yield f"data: {sse_event}\n\n"
+            # SSE spec: newlines inside data break the event boundary.
+            # Use multi-line data format: each line gets its own "data:" prefix.
+            for line in sse_event.split('\n'):
+                yield f"data: {line}\n"
+            yield "\n"  # empty line = end of event
     except Exception as e:
         log.error(f"ACP stream failed: {e}\n{traceback.format_exc()}")
         yield f"data: [ERROR] {e}\n\n"
