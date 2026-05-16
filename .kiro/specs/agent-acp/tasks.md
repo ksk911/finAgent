@@ -282,7 +282,7 @@ The plan is organised into six milestones, each independently shippable:
   - Delete `src/finagent/actions/generate_snapshot.py` (already covered by task 40) and any remaining import in the orchestrator. Do NOT remove the snapshot DB table or `save_snapshot` storage helper — only the active code path. R16 #4 is explicit that reintroducing snapshot is a deferred decision.
   - _Validates: Requirement 16.4, 8.5_
 
-- [ ] 45. Tighten "no production LLM call sites outside ACP" with a guard test
+- [x] 45. Tighten "no production LLM call sites outside ACP" with a guard test
   - Add `src/tests/structure/test_no_legacy_llm_calls.py` (unit) that performs a static AST/grep check over `src/finagent` (excluding `src/finagent/llm/`, `src/finagent/mcp_server/`, and `src/tests/`) and asserts no module imports `finagent.llm.get_provider` or any `LLMProvider` subclass. The `llm` subpackage stays as dormant code per R11 #3, but no production caller may reference it.
   - _Validates: Requirement 11.1, 11.2, 11.3, 16.5_
 
