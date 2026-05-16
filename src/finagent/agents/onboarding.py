@@ -116,7 +116,17 @@ def apply_extractions(profile: UserProfile, extractions: dict) -> bool:
 
     Delegates to the storage layer's apply_extractions which handles all
     persistence logic. This wrapper maintains the legacy interface that
-    accepts a UserProfile object.
+    accepts a UserProfile object and mutates it in-place for callers that
+    hold a reference.
     """
     from finagent.storage.profile_extraction_ops import apply_extractions as _storage_apply
-    return _storage_apply(profile.user_id, extractions)
+    from finagent.storage import load_profile
+    changed = _storage_apply(profile.user_id, extractions)
+    if changed:
+        # Refresh the in-memory profile object so callers see the updates
+        refreshed = load_profile(profile.user_id)
+        if refreshed:
+            for attr in vars(refreshed):
+                if not attr.startswith("_"):
+                    setattr(profile, attr, getattr(refreshed, attr))
+    return changed
