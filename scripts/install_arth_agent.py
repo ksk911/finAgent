@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import os
-import secrets
 import sys
 import tempfile
 from pathlib import Path
@@ -60,29 +59,9 @@ def _resolve_test_db_path() -> str:
     return str(tmp_dir / "finagent-test.db")
 
 
-def _get_or_create_secret(agents_dir: Path) -> str:
-    """Get existing ARTH_MCP_SECRET or generate a new one.
-
-    Stores the secret in ~/.kiro/agents/.arth-mcp-secret so it persists
-    across installer re-runs but isn't checked into source control.
-    """
-    secret_file = agents_dir / ".arth-mcp-secret"
-    if secret_file.exists():
-        secret = secret_file.read_text().strip()
-        if len(secret) >= 32:
-            return secret
-
-    # Generate a new 32-byte hex secret
-    secret = secrets.token_hex(32)
-    secret_file.write_text(secret + "\n")
-    secret_file.chmod(0o600)
-    return secret
-
-
 def _build_agent_config(
     python_path: str,
     db_path: str,
-    mcp_secret: str,
 ) -> dict:
     """Build the agent configuration dict."""
     return {
@@ -95,7 +74,6 @@ def _build_agent_config(
                 "args": ["-m", "finagent.mcp_server"],
                 "env": {
                     "ARTH_DB_PATH": db_path,
-                    "ARTH_MCP_SECRET": mcp_secret,
                 },
             }
         },
@@ -150,13 +128,12 @@ def main() -> int:
     python_path = _resolve_python_path()
     db_path = _resolve_db_path()
     test_db_path = _resolve_test_db_path()
-    mcp_secret = _get_or_create_secret(agents_dir)
 
     # Build production config
-    arth_config = _build_agent_config(python_path, db_path, mcp_secret)
+    arth_config = _build_agent_config(python_path, db_path)
 
     # Build test config — same structure, different DB path
-    arth_test_config = _build_agent_config(python_path, test_db_path, mcp_secret)
+    arth_test_config = _build_agent_config(python_path, test_db_path)
     arth_test_config["name"] = "arth-test"
     arth_test_config["description"] = "Arth — test agent (temp DB)"
 
