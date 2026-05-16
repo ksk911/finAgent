@@ -164,8 +164,8 @@ async def _acp_turn(user_id: int, query: str):
     # Step 3: Build wrapped prompt (R4.1, R4.2)
     wrapped_prompt = prompt_builder.build(user_id, conversation_id, query)
 
-    # Step 4: Ensure ACP subprocess is running and get/create session (R2.3, R2.4)
-    await mgr.ensure_started()
+    # Step 4: Get-or-create ACP session via ConversationRouter (R2.3, R2.4)
+    # ensure_started is called internally by the router now
     session_result = await router.get_or_create_session(conversation_id, user_id)
 
     # If session-loss recovery occurred, emit a notice (R9.2)

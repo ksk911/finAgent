@@ -166,16 +166,38 @@ class ACPManager:
     # Public API
     # ------------------------------------------------------------------
 
-    async def ensure_started(self) -> None:
-        """Idempotent — spawn the subprocess if not running, run initialize.
+    async def ensure_started(self, resume_session_id: str | None = None) -> str:
+        """Spawn subprocess if needed, initialize, and create/load a session.
 
-        Safe to call multiple times; only spawns once until the subprocess
-        exits or shutdown() is called.
+        Follows MeshClaw's pattern: initialize → session/load (or session/new)
+        as one atomic sequence. kiro-cli expects session creation immediately
+        after initialize.
+
+        Args:
+            resume_session_id: If provided, attempt to load this session.
+                If the file doesn't exist or load fails, falls back to
+                session/new.
+
+        Returns:
+            The active session_id (either loaded or newly created).
         """
         async with self._start_lock:
             if self._started and self._proc and self._proc.returncode is None:
-                return
-            await self._spawn_and_initialize()
+                # Already running — if we have a session for this ID, return it
+                if resume_session_id and resume_session_id in self._sessions:
+                    return resume_session_id
+                # If we need a new session on an already-running process
+                if resume_session_id is None:
+                    return await self._create_session()
+                # Need to load a session on running process — try it
+                loaded = await self._try_load_session(resume_session_id)
+                if loaded:
+                    return resume_session_id
+                # Load failed — create new
+                return await self._create_session()
+
+            # Not started — spawn and initialize with session
+            return await self._spawn_and_initialize(resume_session_id)
 
     async def new_session(self) -> str:
         """Create a new ACP session. Returns the sessionId.
@@ -184,29 +206,7 @@ class ACPManager:
             ACPNotStartedError: If ensure_started() has not been called.
             ACPSubprocessError: If the subprocess is dead.
         """
-        self._assert_alive()
-
-        req_id = self._alloc_id()
-        await self._send_request(req_id, "session/new", {
-            "cwd": self._cwd,
-            "mcpServers": [],
-        })
-
-        response = await self._wait_response(req_id, timeout=60.0)
-        result = response.get("result", {})
-        session_id = result.get("sessionId")
-        if not session_id:
-            raise ACPSubprocessError(
-                f"session/new did not return a sessionId: {response}"
-            )
-
-        self._sessions[session_id] = _SessionEntry(session_id=session_id)
-        log.info("new_session: created %s", session_id)
-
-        # Evict idle sessions if we're over the limit (protect the just-created one)
-        await self._evict_idle_sessions(skip_session_id=session_id)
-
-        return session_id
+        return await self._create_session()
 
     async def load_session(self, session_id: str) -> bool:
         """Load an existing ACP session by id.
@@ -218,34 +218,7 @@ class ACPManager:
             ACPNotStartedError: If ensure_started() has not been called.
             ACPSubprocessError: If the subprocess is dead.
         """
-        self._assert_alive()
-
-        req_id = self._alloc_id()
-        await self._send_request(req_id, "session/load", {
-            "sessionId": session_id,
-        })
-
-        try:
-            response = await self._wait_response(req_id, timeout=30.0)
-        except ACPSubprocessError:
-            raise
-
-        if "error" in response:
-            log.warning(
-                "load_session: session %s not found or failed: %s",
-                session_id,
-                response["error"],
-            )
-            return False
-
-        # Register the session as active
-        self._sessions[session_id] = _SessionEntry(session_id=session_id)
-        log.info("load_session: loaded %s", session_id)
-
-        # Evict idle sessions if we're over the limit (protect the just-loaded one)
-        await self._evict_idle_sessions(skip_session_id=session_id)
-
-        return True
+        return await self._try_load_session(session_id)
 
     async def prompt(
         self, session_id: str, wrapped_text: str
@@ -318,6 +291,8 @@ class ACPManager:
             self._writer_task.cancel()
         if self._reader_task and not self._reader_task.done():
             self._reader_task.cancel()
+        if hasattr(self, '_stderr_task') and self._stderr_task and not self._stderr_task.done():
+            self._stderr_task.cancel()
 
         if self._proc and self._proc.returncode is None:
             try:
@@ -431,8 +406,14 @@ class ACPManager:
     # Internal — subprocess lifecycle
     # ------------------------------------------------------------------
 
-    async def _spawn_and_initialize(self) -> None:
-        """Spawn kiro-cli and run the initialize handshake."""
+    async def _spawn_and_initialize(self, resume_session_id: str | None = None) -> str:
+        """Spawn kiro-cli, run initialize, then create/load session.
+
+        Follows MeshClaw's pattern: initialize → session/load or session/new
+        as one atomic sequence right after process spawn.
+
+        Returns the active session_id.
+        """
         # Build environment: inherit current env + inject extras
         env = os.environ.copy()
         env.update(self._extra_env)
@@ -475,8 +456,11 @@ class ACPManager:
         self._writer_task = asyncio.create_task(
             self._writer_loop(), name="acp-writer"
         )
+        self._stderr_task = asyncio.create_task(
+            self._stderr_loop(), name="acp-stderr"
+        )
 
-        # Send initialize
+        # Step 1: Send initialize
         req_id = self._alloc_id()
         await self._send_request(req_id, "initialize", {
             "protocolVersion": 1,
@@ -494,9 +478,109 @@ class ACPManager:
                 f"initialize failed: {response['error']}"
             )
 
+        result = response.get("result", {})
+        can_load_session = result.get("agentCapabilities", {}).get("loadSession", False)
+        log.info("ACPManager initialized (protocol version %s, loadSession=%s)",
+                 result.get("protocolVersion", "?"), can_load_session)
+
         self._started = True
-        log.info("ACPManager initialized (protocol version %s)",
-                 response.get("result", {}).get("protocolVersion", "?"))
+
+        # Step 2: Try session/load if we have a resume ID
+        from pathlib import Path
+        session_id: str | None = None
+
+        if resume_session_id and can_load_session:
+            session_file = Path.home() / ".kiro" / "sessions" / "cli" / f"{resume_session_id}.json"
+            if session_file.exists():
+                try:
+                    load_req_id = self._alloc_id()
+                    await self._send_request(load_req_id, "session/load", {
+                        "sessionId": resume_session_id,
+                        "cwd": self._cwd,
+                        "mcpServers": [],
+                        "_meta": {"_kiro.dev/session_file": str(session_file)},
+                    })
+                    load_response = await self._wait_response(load_req_id, timeout=60.0)
+
+                    load_result = load_response.get("result", {})
+                    if "modes" in load_result or "sessionId" in load_result:
+                        session_id = resume_session_id
+                        self._sessions[session_id] = _SessionEntry(session_id=session_id)
+                        log.info("Session resumed: %s", session_id)
+                    elif "error" in load_response:
+                        log.warning(
+                            "session/load failed for %s: %s — falling back to session/new",
+                            resume_session_id,
+                            load_response.get("error"),
+                        )
+                except (ACPSubprocessError, asyncio.TimeoutError) as exc:
+                    log.warning(
+                        "session/load failed for %s (%s), falling back to session/new",
+                        resume_session_id,
+                        exc,
+                    )
+            else:
+                log.info("Session file missing for %s, skipping load", resume_session_id)
+
+        # Step 3: Create new session if load didn't succeed
+        if session_id is None:
+            session_id = await self._create_session()
+
+        # Step 4: Drain any MCP server init notifications (give 2s)
+        await self._drain_notifications(duration=2.0)
+
+        return session_id
+
+    async def _create_session(self) -> str:
+        """Create a new ACP session on the running subprocess. Returns sessionId."""
+        self._assert_alive()
+        req_id = self._alloc_id()
+        await self._send_request(req_id, "session/new", {
+            "cwd": self._cwd,
+            "mcpServers": [],
+        })
+        response = await self._wait_response(req_id, timeout=60.0)
+        result = response.get("result", {})
+        session_id = result.get("sessionId")
+        if not session_id:
+            raise ACPSubprocessError(
+                f"session/new did not return a sessionId: {response}"
+            )
+        self._sessions[session_id] = _SessionEntry(session_id=session_id)
+        log.info("_create_session: created %s", session_id)
+        return session_id
+
+    async def _try_load_session(self, session_id: str) -> bool:
+        """Try to load a session on a running subprocess. Returns True on success."""
+        from pathlib import Path
+        session_file = Path.home() / ".kiro" / "sessions" / "cli" / f"{session_id}.json"
+        if not session_file.exists():
+            return False
+        try:
+            req_id = self._alloc_id()
+            await self._send_request(req_id, "session/load", {
+                "sessionId": session_id,
+                "cwd": self._cwd,
+                "mcpServers": [],
+                "_meta": {"_kiro.dev/session_file": str(session_file)},
+            })
+            response = await self._wait_response(req_id, timeout=60.0)
+            result = response.get("result", {})
+            if "modes" in result or "sessionId" in result:
+                self._sessions[session_id] = _SessionEntry(session_id=session_id)
+                log.info("_try_load_session: loaded %s", session_id)
+                return True
+            return False
+        except (ACPSubprocessError, asyncio.TimeoutError):
+            return False
+
+    def has_session(self, session_id: str) -> bool:
+        """Check if a session is currently tracked in memory."""
+        return session_id in self._sessions
+
+    async def _drain_notifications(self, duration: float = 2.0) -> None:
+        """Wait briefly to let MCP server init notifications flow through the reader."""
+        await asyncio.sleep(duration)
 
     # ------------------------------------------------------------------
     # Internal — reader/writer loops
@@ -514,6 +598,22 @@ class ACPManager:
             pass
         except Exception as exc:
             log.error("Writer loop error: %s", exc)
+
+    async def _stderr_loop(self) -> None:
+        """Read stderr from kiro-cli and log it for debugging."""
+        assert self._proc and self._proc.stderr
+        try:
+            while True:
+                line = await self._proc.stderr.readline()
+                if not line:
+                    break
+                line_str = line.decode("utf-8", errors="replace").rstrip("\n")
+                if line_str.strip():
+                    log.warning("kiro-cli stderr: %s", line_str)
+        except asyncio.CancelledError:
+            return
+        except Exception as exc:
+            log.debug("Stderr loop error: %s", exc)
 
     async def _reader_loop(self) -> None:
         """Read newline-delimited JSON-RPC messages from stdout and demux."""

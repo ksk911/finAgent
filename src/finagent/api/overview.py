@@ -281,14 +281,14 @@ def _data_gaps(user_id: int) -> list:
 def _recent_activity(user_id: int) -> list:
     """Last 4 meaningful activities from conversation metadata."""
     from finagent.storage.database import get_session
-    from finagent.storage.models import Conversation
+    from finagent.storage.models import Message
     from sqlalchemy import select
 
     with get_session() as db:
         rows = db.execute(
-            select(Conversation)
-            .where(Conversation.user_id == user_id, Conversation.role == "assistant")
-            .order_by(Conversation.created_at.desc())
+            select(Message)
+            .where(Message.user_id == user_id, Message.role == "assistant")
+            .order_by(Message.created_at.desc())
             .limit(20)
         ).scalars().all()
 

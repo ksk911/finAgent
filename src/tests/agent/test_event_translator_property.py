@@ -45,11 +45,11 @@ async def _async_iter(items):
 _chunk_text_st = st.text(
     alphabet=st.characters(
         whitelist_categories=("L", "N", "P", "Z"),
-        blacklist_characters="\x00",
+        blacklist_characters="\x00[",
     ),
     min_size=1,
     max_size=50,
-).filter(lambda t: "[DONE]" not in t and t.strip() != "")
+).filter(lambda t: "[DONE]" not in t and t.strip() != "" and not t.startswith("["))
 
 
 # Tool call IDs

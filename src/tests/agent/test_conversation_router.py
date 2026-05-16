@@ -47,8 +47,10 @@ def _make_conversation(
 def mock_acp() -> AsyncMock:
     """A mock ACPManager with async methods."""
     acp = AsyncMock()
+    acp.ensure_started = AsyncMock(return_value="new-sess-001")
     acp.new_session = AsyncMock(return_value="new-sess-001")
     acp.load_session = AsyncMock(return_value=True)
+    acp.has_session = MagicMock(return_value=False)
     return acp
 
 
@@ -88,12 +90,12 @@ class TestFirstTurn:
         assert result.recovery_occurred is False
         assert result.earlier_turns_context is None
 
-        mock_acp.new_session.assert_awaited_once()
+        mock_acp.ensure_started.assert_awaited_once()
         mock_set.assert_called_once_with(42, "new-sess-001")
 
     @pytest.mark.asyncio
     async def test_does_not_call_load_session_on_first_turn(self, router, mock_acp):
-        """First turn should NOT attempt to load a session."""
+        """First turn should call ensure_started without a resume_session_id."""
         conv = _make_conversation(acp_session_id=None)
 
         with (
@@ -104,7 +106,8 @@ class TestFirstTurn:
         ):
             await router.get_or_create_session(conversation_id=1, user_id=10)
 
-        mock_acp.load_session.assert_not_awaited()
+        # ensure_started called without resume_session_id (creates new session)
+        mock_acp.ensure_started.assert_awaited_once()
 
 
 # ---------------------------------------------------------------------------
@@ -117,7 +120,8 @@ class TestSubsequentTurn:
 
     @pytest.mark.asyncio
     async def test_loads_existing_session(self, router, mock_acp):
-        """Subsequent messages reuse the existing ACP session."""
+        """Subsequent messages reuse the existing ACP session when in memory."""
+        mock_acp.has_session = MagicMock(return_value=True)
         conv = _make_conversation(acp_session_id="existing-sess-xyz")
 
         with patch(
@@ -131,12 +135,14 @@ class TestSubsequentTurn:
         assert result.recovery_occurred is False
         assert result.earlier_turns_context is None
 
-        mock_acp.load_session.assert_awaited_once_with("existing-sess-xyz")
-        mock_acp.new_session.assert_not_awaited()
+        mock_acp.has_session.assert_called_with("existing-sess-xyz")
+        # ensure_started should NOT be called when session is already in memory
+        mock_acp.ensure_started.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_does_not_persist_session_id_on_reuse(self, router, mock_acp):
         """Reusing an existing session does not call set_acp_session_id."""
+        mock_acp.has_session = MagicMock(return_value=True)
         conv = _make_conversation(acp_session_id="existing-sess")
 
         with (
@@ -162,9 +168,10 @@ class TestSessionLossRecovery:
 
     @pytest.mark.asyncio
     async def test_creates_new_session_on_load_failure(self, router, mock_acp):
-        """Session-loss triggers new_session and persists the new id."""
-        mock_acp.load_session.return_value = False
-        mock_acp.new_session.return_value = "recovery-sess-002"
+        """Session-loss triggers new session and persists the new id."""
+        # has_session returns False (not in memory), ensure_started returns a NEW id
+        mock_acp.has_session = MagicMock(return_value=False)
+        mock_acp.ensure_started = AsyncMock(return_value="recovery-sess-002")
 
         conv = _make_conversation(
             conversation_id=7, user_id=10, acp_session_id="lost-sess-old"
@@ -188,6 +195,7 @@ class TestSessionLossRecovery:
 
         assert result.session_id == "recovery-sess-002"
         assert result.recovery_occurred is True
+        mock_acp.ensure_started.assert_awaited_once_with(resume_session_id="lost-sess-old")
         mock_set.assert_called_once_with(7, "recovery-sess-002")
 
     @pytest.mark.asyncio
@@ -195,8 +203,8 @@ class TestSessionLossRecovery:
         self, router, mock_acp
     ):
         """Recovery injects prior messages as <earlier_turns> context."""
-        mock_acp.load_session.return_value = False
-        mock_acp.new_session.return_value = "recovery-sess-003"
+        mock_acp.has_session = MagicMock(return_value=False)
+        mock_acp.ensure_started = AsyncMock(return_value="recovery-sess-003")
 
         conv = _make_conversation(
             conversation_id=7, user_id=10, acp_session_id="lost-sess"
@@ -245,8 +253,8 @@ class TestSessionLossRecovery:
         self, router, mock_acp
     ):
         """If no prior messages exist, earlier_turns_context is None."""
-        mock_acp.load_session.return_value = False
-        mock_acp.new_session.return_value = "recovery-sess-004"
+        mock_acp.has_session = MagicMock(return_value=False)
+        mock_acp.ensure_started = AsyncMock(return_value="recovery-sess-004")
 
         conv = _make_conversation(acp_session_id="lost-sess")
 

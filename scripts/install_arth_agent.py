@@ -25,17 +25,20 @@ def _resolve_python_path() -> str:
     """Resolve the absolute path to the Python interpreter in the project venv.
 
     Falls back to the currently running interpreter if the venv doesn't exist.
+    Uses the venv path directly (not resolving symlinks) so that the venv's
+    site-packages are activated when kiro-cli spawns the MCP server.
     """
     # Check for PYTHON_BIN override
     env_python = os.environ.get("PYTHON_BIN")
     if env_python:
         return str(Path(env_python).resolve())
 
-    # Try the project venv
+    # Try the project venv — use absolute path WITHOUT resolving symlinks
+    # so the venv's site-packages are activated when the MCP server runs
     src_dir = Path(__file__).resolve().parent.parent / "src"
     venv_python = src_dir / ".venv" / "bin" / "python"
     if venv_python.exists():
-        return str(venv_python.resolve())
+        return str(venv_python.absolute())
 
     # Fall back to current interpreter
     return sys.executable

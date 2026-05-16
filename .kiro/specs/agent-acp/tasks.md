@@ -241,15 +241,15 @@ The plan is organised into six milestones, each independently shippable:
   - In `api/chat.py`, behind `if os.environ.get("ARTH_ACP_MODE") == "1":`, add the new ACP-driven flow: persist user message, build prompt via `PromptBuilder`, get-or-create session via `ConversationRouter`, stream events via `ACPManager`, translate via `EventTranslator`, persist assistant message and tool calls on `end_turn`. Without the flag, the legacy regex path keeps running.
   - _Validates: Requirement 2.1, 2.2, 2.6, 2.7, 3.1, 3.2, 4.1, 4.3, 7.1, 7.5, 7.6, 6.1_
 
-- [ ] 36.* Unit tests for `/conversations` routes
+- [x] 36.* Unit tests for `/conversations` routes
   - Cover: list/create/archive, ownership rejection with 403, archived conversations excluded by default.
   - _Validates: Requirement 2.1, 2.2, 2.6, 2.7, 6.1_
 
-- [ ] 37.* LLM E2E test: full chat turn through ACP behind `ARTH_ACP_MODE=1`
+- [x] 37.* LLM E2E test: full chat turn through ACP behind `ARTH_ACP_MODE=1`
   - `@pytest.mark.e2e`. Boot a temp FastAPI app with `ARTH_ACP_MODE=1`, a temp SQLite, and `arth-test` agent installed. Authenticate via the dev-mode cookie. POST a real prompt to `/chat/stream` that should make the agent call `mf_analyze` once. Assert the SSE response is well-formed and ends with `[DONE]`, the user and assistant messages persist, and the tool call record exists.
   - _Validates: Requirement 1.1, 1.2, 1.4, 2.3, 2.4, 3.1, 3.2, 4.1, 7.1, 7.5, 7.6, 13.1_
 
-- [ ] 38. Checkpoint — ACP runtime works behind the dev switch
+- [x] 38. Checkpoint — ACP runtime works behind the dev switch
   - Ensure all unit, property, and integration tests pass. Verify the legacy regex path still works without the flag. Ask the user if questions arise.
 
 ### Milestone D — Cutover and removal of legacy LLM call sites

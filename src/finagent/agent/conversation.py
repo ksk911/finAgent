@@ -113,7 +113,9 @@ class ConversationRouter:
 
         # Step 3: No session yet — first turn on this conversation (R2.3)
         if conversation.acp_session_id is None:
-            session_id = await self._create_and_persist_session(conversation_id)
+            # ensure_started with no resume_session_id creates a fresh session
+            session_id = await self._acp.ensure_started()
+            set_acp_session_id(conversation_id, session_id)
             log.info(
                 "First turn: created session %s for conversation %d (user %d)",
                 session_id,
@@ -122,26 +124,39 @@ class ConversationRouter:
             )
             return SessionResult(session_id=session_id)
 
-        # Step 4: Session exists — try to load it (R2.4)
+        # Step 4: Session exists — try to load it via ensure_started (R2.4)
+        # This follows MeshClaw's pattern: session/load happens during the
+        # initialize sequence, not as a separate call.
         existing_session_id = conversation.acp_session_id
-        loaded = await self._acp.load_session(existing_session_id)
 
-        if loaded:
-            log.debug(
-                "Loaded existing session %s for conversation %d",
+        # If already in memory (same process lifetime), reuse directly
+        if self._acp.has_session(existing_session_id):
+            return SessionResult(session_id=existing_session_id)
+
+        # Try to load via ensure_started (handles initialize → session/load atomically)
+        active_session_id = await self._acp.ensure_started(
+            resume_session_id=existing_session_id
+        )
+
+        if active_session_id == existing_session_id:
+            # Successfully loaded the old session
+            log.info(
+                "Resumed session %s for conversation %d",
                 existing_session_id,
                 conversation_id,
             )
             return SessionResult(session_id=existing_session_id)
 
         # Step 5: Session-loss recovery (R9.1, R9.2, R9.3, R9.5)
+        # ensure_started fell back to session/new — persist the new ID
         log.warning(
             "Session-loss recovery: session %s for conversation %d could not "
-            "be loaded. Creating a fresh session.",
+            "be loaded. Using fresh session %s.",
             existing_session_id,
             conversation_id,
+            active_session_id,
         )
-        new_session_id = await self._create_and_persist_session(conversation_id)
+        set_acp_session_id(conversation_id, active_session_id)
 
         # Build earlier_turns context from DB messages (R9.5 — never delete messages)
         earlier_turns_context = self._build_earlier_turns_context(
@@ -149,16 +164,10 @@ class ConversationRouter:
         )
 
         return SessionResult(
-            session_id=new_session_id,
+            session_id=active_session_id,
             recovery_occurred=True,
             earlier_turns_context=earlier_turns_context,
         )
-
-    async def _create_and_persist_session(self, conversation_id: int) -> str:
-        """Create a new ACP session and persist its id to the conversation."""
-        session_id = await self._acp.new_session()
-        set_acp_session_id(conversation_id, session_id)
-        return session_id
 
     def _build_earlier_turns_context(
         self, user_id: int, conversation_id: int
