@@ -268,7 +268,7 @@ The plan is organised into six milestones, each independently shippable:
   - Profile collection from chat is now performed exclusively by the agent calling `profile_collect` (R16 #1).
   - _Validates: Requirement 16.1, 11.2, 16.5_
 
-- [ ] 42. Remove `classify_intent` and its callers
+- [x] 42. Remove `classify_intent` and its callers
   - Delete `src/finagent/orchestrator/router.py::classify_intent` and the entire `router.py` file if nothing else lives there. Remove every call site.
   - Intent routing is now implicit in tool descriptions registered on the MCP server (R16 #2).
   - _Validates: Requirement 16.2, 11.2_
