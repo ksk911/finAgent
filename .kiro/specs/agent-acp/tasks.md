@@ -190,12 +190,12 @@ The plan is organised into six milestones, each independently shippable:
   - Also expose `parse(wrapped: str) -> dict` returning `{"profile": ..., "user_text": ...}` so the round-trip property test below can run. Parse is lenient on whitespace and tolerates an absent snapshot.
   - _Validates: Requirement 4.1, 4.2, 4.3, 14.3_
 
-- [ ] 27.* Property test: prompt builder round-trip
+- [x] 27.* Property test: prompt builder round-trip
   - **Property 3: Prompt builder is invertible on system-controlled inputs**
   - Hypothesis: for arbitrary `profile: dict[str, str]` (small alphabets, no `<` or `>` in values to keep parsing well-defined) and `user_text: str` (printable, no `<context>` substring), `parse(build(profile_in_db=profile, user_text=user_text))` returns a result whose embedded `profile` and `user_text` equal the inputs.
   - **Validates: Requirement 14.3, 4.1**
 
-- [ ] 28. Implement `EventTranslator`
+- [x] 28. Implement `EventTranslator`
   - File: `agent/event_translator.py`. Async generator `translate(acp_events) -> AsyncIterator[str]` mapping ACP `session/update` events to the legacy SSE vocabulary (`[ACTION_STATUS] ...`, `[ACTION:component] {json}`, plain text, `[DONE]`).
   - Mapping rules (from R7):
     - `agent_message_chunk` → emit the chunk's text content as a plain SSE text event.
@@ -205,16 +205,16 @@ The plan is organised into six milestones, each independently shippable:
   - Strip `ui_data` from any tool result before forwarding to the model context (R5 #5) — but emitting it to the SSE stream is fine.
   - _Validates: Requirement 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 5.5_
 
-- [ ] 29.* Property test: event translator preserves order and ends with `[DONE]`
+- [x] 29.* Property test: event translator preserves order and ends with `[DONE]`
   - **Property 2: Event translator ordering invariant**
   - Hypothesis: generate arbitrary valid sequences of ACP events ending in an `end_turn` result. Translate them. Assert: (a) the output ends with `[DONE]`, (b) every `agent_message_chunk` text appears in the SSE output in the original order, (c) no `[DONE]` appears before the final position.
   - **Validates: Requirement 14.2, 7.5, 7.6**
 
-- [ ] 30.* Unit tests for `EventTranslator` mapping rules
+- [x] 30.* Unit tests for `EventTranslator` mapping rules
   - Cover one explicit example per rule in R7 (`agent_message_chunk`, tool result with UI component, `tool_call_update` status, `end_turn`). One test confirms `ui_data` does not leak back into the text content fed to the model.
   - _Validates: Requirement 7.1, 7.2, 7.3, 7.4, 7.5, 5.5_
 
-- [ ] 31. Implement `ACPManager`
+- [x] 31. Implement `ACPManager`
   - File: `agent/acp_manager.py`. One `ACPManager` per FastAPI worker. Owns one long-running `kiro-cli acp --agent arth` subprocess (spawned with stable `cwd` per R12 #2 and `ARTH_MCP_SECRET` injected into env per R6 #6).
   - Methods: `ensure_started()` (idempotent — spawns subprocess if not running, runs the ACP `initialize` handshake), `new_session() -> str`, `load_session(session_id) -> bool`, `prompt(session_id, wrapped_text) -> AsyncIterator[ACPEvent]`, `shutdown()`.
   - In-memory `sessionId → SessionState` map. JSON-RPC framing on stdio. Concurrency model: a single writer task drains writes from an `asyncio.Queue`; each open session has its own per-event `asyncio.Queue` populated by a single reader task that demuxes by `sessionId`.
