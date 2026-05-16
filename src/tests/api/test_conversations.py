@@ -18,17 +18,11 @@ from fastapi.testclient import TestClient
 
 @pytest.fixture(autouse=True)
 def _setup_env(monkeypatch):
-    """Ensure DEV_MODE is on and ACP_MODE is off for most tests."""
+    """Ensure DEV_MODE is on for tests."""
     monkeypatch.setenv("DEV_MODE", "1")
     monkeypatch.delenv("ARTH_ACP_MODE", raising=False)
     # Patch the module-level cached _DEV_MODE in deps (evaluated at import time)
     monkeypatch.setattr("finagent.api.deps._DEV_MODE", True)
-
-
-@pytest.fixture()
-def _acp_mode(monkeypatch):
-    """Enable ACP mode for tests that need it."""
-    monkeypatch.setenv("ARTH_ACP_MODE", "1")
 
 
 @pytest.fixture()
@@ -209,7 +203,7 @@ class TestOwnershipScoping:
 
 
 # ---------------------------------------------------------------------------
-# Tests: ACP chat path (behind ARTH_ACP_MODE=1)
+# Tests: ACP chat path (the only chat path after Milestone D cutover)
 # ---------------------------------------------------------------------------
 
 class TestACPChatStream:
@@ -219,28 +213,24 @@ class TestACPChatStream:
     a real kiro-cli subprocess.
     """
 
-    def test_legacy_path_when_acp_mode_off(self, client, dev_cookies, seed_user):
-        """Without ARTH_ACP_MODE=1, the legacy regex path runs."""
-        # The legacy path calls handle_query_stream which may fail without
-        # a real LLM, but it should at least attempt to run (not the ACP path)
-        with patch("finagent.api.chat._ACP_MODE", False):
-            with patch("finagent.orchestrator.engine.handle_query_stream") as mock_stream:
-                async def fake_stream(*args, **kwargs):
-                    yield "Hello"
+    def test_acp_path_is_only_path(self, client, dev_cookies, seed_user):
+        """After Milestone D cutover, ACP is the only chat path (no legacy fallback)."""
+        # Mock the ACP turn to verify it's always used
+        async def mock_acp_turn(user_id, query):
+            yield "ACP response"
+            yield "[DONE]"
 
-                mock_stream.return_value = fake_stream()
-                resp = client.post(
-                    "/chat/stream",
-                    data={"query": "hello"},
-                    cookies=dev_cookies,
-                )
-                assert resp.status_code == 200
-                assert "Hello" in resp.text
+        with patch("finagent.api.chat._acp_turn", side_effect=mock_acp_turn):
+            resp = client.post(
+                "/chat/stream",
+                data={"query": "hello"},
+                cookies=dev_cookies,
+            )
+            assert resp.status_code == 200
+            assert "ACP response" in resp.text
 
-    def test_acp_path_streams_events(self, client, dev_cookies, seed_user, monkeypatch):
-        """With ARTH_ACP_MODE=1, the ACP path runs and streams SSE events."""
-        monkeypatch.setattr("finagent.api.chat._ACP_MODE", True)
-
+    def test_acp_path_streams_events(self, client, dev_cookies, seed_user):
+        """The ACP path runs and streams SSE events."""
         # Mock the ACP turn to yield some events
         async def mock_acp_turn(user_id, query):
             yield "[ACTION_STATUS] Analyzing..."
@@ -260,9 +250,7 @@ class TestACPChatStream:
             assert "data: [DONE]" in text
 
     def test_acp_chat_non_stream(self, client, dev_cookies, seed_user, monkeypatch):
-        """POST /chat with ACP mode collects text and returns JSON."""
-        monkeypatch.setattr("finagent.api.chat._ACP_MODE", True)
-
+        """POST /chat collects text and returns JSON via ACP path."""
         async def mock_acp_turn(user_id, query):
             yield "Hello "
             yield "world!"
@@ -293,9 +281,6 @@ class TestACPMessagePersistence:
         from finagent.agent.acp_manager import ACPEvent
         from finagent.agent.conversation import SessionResult
         import finagent.api.chat as chat_mod
-
-        # Enable ACP mode
-        monkeypatch.setattr(chat_mod, "_ACP_MODE", True)
 
         # Track whether save_message was called
         saved_messages = []

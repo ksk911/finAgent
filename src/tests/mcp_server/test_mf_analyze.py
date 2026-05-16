@@ -262,7 +262,6 @@ class TestMfAnalyzeDetails:
     def test_details_for_existing_fund(self):
         _seed_holdings()
         result = mf_analyze(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             match="Parag Parikh",
             aspects=["details"],
@@ -278,7 +277,6 @@ class TestMfAnalyzeDetails:
         """When aspects is None, defaults to ['details']."""
         _seed_holdings()
         result = mf_analyze(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             match="ICICI",
             aspects=None,
@@ -287,31 +285,32 @@ class TestMfAnalyzeDetails:
         assert result["ui_component"] == "fund_details_card"
         assert "ICICI" in result["ui_data"]["scheme_name"]
 
-    def test_no_holdings_returns_error(self):
+    def test_no_holdings_falls_back_to_general_mode(self):
+        """When user has no holdings, tool falls back to general mode (AMFI search)."""
         result = mf_analyze(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             match="Parag Parikh",
         )
-        assert result["error"] is True
-        assert result["error_type"] == "no_data"
-        assert "upload" in result["message"].lower()
+        # In general mode, the tool searches AMFI. Without real AMFI data in test,
+        # it may return not_found or succeed with cached data.
+        # Either way, it should NOT return "no_data" / "upload" error.
+        if "error" in result:
+            assert result["error_type"] in ("not_found", "no_nav_data")
 
-    def test_no_match_returns_error(self):
+    def test_no_match_falls_back_to_general_mode(self):
+        """When fund not in portfolio, tool falls back to general mode."""
         _seed_holdings()
         result = mf_analyze(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             match="HDFC Balanced Advantage",
         )
-        assert result["error"] is True
-        assert result["error_type"] == "not_found"
-        assert "Available" in result["message"]
+        # Falls back to general mode — may find it in AMFI or return not_found
+        if "error" in result:
+            assert result["error_type"] in ("not_found", "no_nav_data")
 
     def test_empty_match_returns_error(self):
         _seed_holdings()
         result = mf_analyze(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             match="",
         )
@@ -332,7 +331,6 @@ class TestMfAnalyzePerformance:
             mock_nav.consistency_score.return_value = 78
 
             result = mf_analyze(
-                envelope=_envelope(),
                 user_id=TEST_USER_ID,
                 match="Parag Parikh",
                 aspects=["performance"],
@@ -353,7 +351,6 @@ class TestMfAnalyzePerformance:
         reconcile_and_save(TEST_USER_ID, "mf", holdings)
 
         result = mf_analyze(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             match="Parag Parikh",
             aspects=["performance"],
@@ -378,7 +375,6 @@ class TestMfAnalyzeRisk:
             }
 
             result = mf_analyze(
-                envelope=_envelope(),
                 user_id=TEST_USER_ID,
                 match="Parag Parikh",
                 aspects=["risk"],
@@ -405,7 +401,6 @@ class TestMfAnalyzeStress:
             ]
 
             result = mf_analyze(
-                envelope=_envelope(),
                 user_id=TEST_USER_ID,
                 match="Parag Parikh",
                 aspects=["stress"],
@@ -435,15 +430,14 @@ class TestMfAnalyzeSipSim:
             }
 
             result = mf_analyze(
-                envelope=_envelope(),
                 user_id=TEST_USER_ID,
                 match="Parag Parikh",
-                aspects=["sip_sim"],
+                aspects=["sip_simulation"],
             )
 
         assert "error" not in result, f"Unexpected error: {result}"
         assert result["ui_component"] == "fund_sip_card"
-        sip = result["ui_data"].get("sip_sim")
+        sip = result["ui_data"].get("sip_simulation")
         assert sip is not None
         assert sip["total_invested"] == 600000
         assert sip["final_value"] == 850000
@@ -460,10 +454,9 @@ class TestMfAnalyzeSipSim:
             }
 
             result = mf_analyze(
-                envelope=_envelope(),
                 user_id=TEST_USER_ID,
                 match="Parag Parikh",
-                aspects=["sip_sim"],
+                aspects=["sip_simulation"],
                 monthly_amount=25000,
                 start_year=2022,
             )
@@ -486,7 +479,6 @@ class TestMfAnalyzeMultipleAspects:
             mock_nav.max_drawdown.return_value = None
 
             result = mf_analyze(
-                envelope=_envelope(),
                 user_id=TEST_USER_ID,
                 match="Parag Parikh",
                 aspects=["details", "performance", "risk"],
@@ -502,7 +494,6 @@ class TestMfAnalyzeMultipleAspects:
     def test_invalid_aspect_returns_error(self):
         _seed_holdings()
         result = mf_analyze(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             match="Parag Parikh",
             aspects=["details", "invalid_aspect"],
@@ -525,7 +516,6 @@ class TestResponseShape:
     def test_success_response_has_required_keys(self):
         _seed_holdings()
         result = mf_analyze(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             match="Parag Parikh",
             aspects=["details"],
@@ -540,7 +530,6 @@ class TestResponseShape:
 
     def test_error_response_has_required_keys(self):
         result = mf_analyze(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             match="nonexistent",
         )
@@ -553,7 +542,6 @@ class TestResponseShape:
         """agent_summary should be a readable text summary, not JSON."""
         _seed_holdings()
         result = mf_analyze(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             match="Parag Parikh",
             aspects=["details"],
@@ -572,35 +560,30 @@ class TestResponseShape:
 
 
 class TestMfAnalyzeAuth:
-    """Test authentication enforcement via HMAC envelope."""
+    """Test authentication enforcement via user_id validation."""
 
-    def test_missing_envelope_returns_auth_error(self):
+    def test_missing_user_id_returns_auth_error(self):
         _seed_holdings()
         result = mf_analyze(
-            envelope=None,
-            user_id=TEST_USER_ID,
+            user_id=None,
             match="Parag Parikh",
         )
         assert result["error"] is True
         assert result["error_type"] == "auth_error"
 
-    def test_wrong_user_id_returns_auth_error(self):
+    def test_invalid_user_id_returns_auth_error(self):
         _seed_holdings()
         result = mf_analyze(
-            envelope=_envelope(user_id=TEST_USER_ID),
-            user_id=999,  # mismatch
+            user_id=0,
             match="Parag Parikh",
         )
         assert result["error"] is True
         assert result["error_type"] == "auth_error"
 
-    def test_invalid_envelope_signature(self):
+    def test_negative_user_id_returns_auth_error(self):
         _seed_holdings()
-        env = _envelope()
-        env["sig"] = "tampered-signature"
         result = mf_analyze(
-            envelope=env,
-            user_id=TEST_USER_ID,
+            user_id=-1,
             match="Parag Parikh",
         )
         assert result["error"] is True
@@ -614,7 +597,6 @@ class TestMfAnalyzeAuth:
             side_effect=RuntimeError("unexpected crash"),
         ):
             result = mf_analyze(
-                envelope=_envelope(),
                 user_id=TEST_USER_ID,
                 match="Parag Parikh",
             )
@@ -656,10 +638,9 @@ class TestMfAnalyzeNoLLM:
             mock_nav.sip_simulation.return_value = None
 
             result = mf_analyze(
-                envelope=_envelope(),
                 user_id=TEST_USER_ID,
                 match="Parag Parikh",
-                aspects=["details", "performance", "risk", "stress", "sip_sim"],
+                aspects=["details", "performance", "risk", "stress", "sip_simulation"],
             )
 
         assert "error" not in result, f"Unexpected error: {result}"
@@ -721,7 +702,7 @@ class TestBuildAgentSummary:
 
     def test_includes_sip_sim_data(self):
         aspects_data = {
-            "sip_sim": {
+            "sip_simulation": {
                 "monthly_amount": 10000,
                 "months": 60,
                 "total_invested": 600000,

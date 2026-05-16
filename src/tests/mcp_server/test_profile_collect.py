@@ -33,7 +33,6 @@ class TestProfileCollectScalarFields:
 
     def test_save_basic_profile_fields(self):
         result = profile_collect(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             profile_fields={
                 "monthly_income": 285000,
@@ -55,7 +54,6 @@ class TestProfileCollectScalarFields:
 
     def test_save_expense_fields(self):
         result = profile_collect(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             profile_fields={
                 "total_monthly_expenses": 120000,
@@ -72,7 +70,6 @@ class TestProfileCollectScalarFields:
 
     def test_no_data_returns_error(self):
         result = profile_collect(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
         )
         assert result["error"] is True
@@ -81,7 +78,6 @@ class TestProfileCollectScalarFields:
 
     def test_empty_profile_fields_returns_error(self):
         result = profile_collect(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             profile_fields={},
         )
@@ -94,7 +90,6 @@ class TestProfileCollectLoans:
 
     def test_save_loans(self):
         result = profile_collect(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             loans=[
                 {"loan_type": "home", "principal": 5000000, "rate": 8.5, "emi": 45000, "remaining_months": 180},
@@ -116,7 +111,6 @@ class TestProfileCollectCardMode:
 
     def test_save_fd_card(self):
         result = profile_collect(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             card_type="fd",
             assets=[{"bank": "SBI", "amount": 500000, "rate": 7.1, "maturity": "2026-06"}],
@@ -133,7 +127,6 @@ class TestProfileCollectCardMode:
 
     def test_save_gold_card(self):
         result = profile_collect(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             card_type="gold",
             assets=[{"type": "sgb", "value": 300000}],
@@ -148,7 +141,6 @@ class TestProfileCollectCardMode:
 
     def test_invalid_card_type(self):
         result = profile_collect(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             card_type="crypto",
             assets=[{"coin": "BTC", "amount": 1}],
@@ -159,7 +151,6 @@ class TestProfileCollectCardMode:
     def test_card_type_alias_resolution(self):
         """Type aliases like 'pf' → 'epf_ppf' should resolve and save correctly."""
         result = profile_collect(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             card_type="pf",
             assets=[{"epf_balance": 800000}],
@@ -178,7 +169,6 @@ class TestProfileCollectAssets:
 
     def test_save_mf_sips_via_profile_fields(self):
         result = profile_collect(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             profile_fields={
                 "mf_sips": [
@@ -192,7 +182,6 @@ class TestProfileCollectAssets:
 
     def test_save_epf_ppf_via_profile_fields(self):
         result = profile_collect(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             profile_fields={
                 "epf_balance": 1200000,
@@ -213,30 +202,25 @@ class TestProfileCollectAssets:
 class TestProfileCollectAuth:
     """Test authentication enforcement."""
 
-    def test_missing_envelope(self):
+    def test_missing_user_id(self):
         result = profile_collect(
-            envelope=None,
-            user_id=TEST_USER_ID,
+            user_id=None,
             profile_fields={"age": 30},
         )
         assert result["error"] is True
         assert result["error_type"] == "auth_error"
 
-    def test_wrong_user_id(self):
+    def test_invalid_user_id(self):
         result = profile_collect(
-            envelope=_envelope(user_id=TEST_USER_ID),
-            user_id=999,  # mismatch
+            user_id=0,
             profile_fields={"age": 30},
         )
         assert result["error"] is True
         assert result["error_type"] == "auth_error"
 
-    def test_invalid_envelope_signature(self):
-        env = _envelope()
-        env["sig"] = "tampered-signature"
+    def test_negative_user_id(self):
         result = profile_collect(
-            envelope=env,
-            user_id=TEST_USER_ID,
+            user_id=-1,
             profile_fields={"age": 30},
         )
         assert result["error"] is True

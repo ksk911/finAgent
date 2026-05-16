@@ -240,24 +240,22 @@ class TestInsuranceSearchImpl:
 
 
 class TestInsuranceSearchToolAuth:
-    def test_missing_envelope_returns_auth_error(self):
+    def test_missing_user_id_returns_auth_error(self):
         from finagent.mcp_server.tools.insurance_search import insurance_search
 
         result = insurance_search(
-            envelope=None,
-            user_id=1,
+            user_id=None,
             type="term",
             cover_amount=10000000,
         )
         assert result["error"] is True
         assert result["error_type"] == "auth_error"
 
-    def test_invalid_envelope_returns_auth_error(self):
+    def test_invalid_user_id_returns_auth_error(self):
         from finagent.mcp_server.tools.insurance_search import insurance_search
 
         result = insurance_search(
-            envelope={"bad": "data"},
-            user_id=1,
+            user_id=0,
             type="term",
             cover_amount=10000000,
         )

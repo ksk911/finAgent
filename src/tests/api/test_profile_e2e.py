@@ -287,7 +287,7 @@ class TestGoalDedup:
 
     def test_create_goal_saves_to_db(self, client):
         """create_goal action saves goal and returns ui_data."""
-        from finagent.actions.create_goal import execute as create_goal
+        from tests._goal_compat import create_goal
         import asyncio
 
         result = asyncio.get_event_loop().run_until_complete(
@@ -299,7 +299,7 @@ class TestGoalDedup:
 
     def test_existing_goals_in_context(self, client):
         """After creating a goal, existing_goals appears in profile context."""
-        from finagent.actions.create_goal import execute as create_goal
+        from tests._goal_compat import create_goal
         from finagent.storage import load_profile, save_profile
         from finagent.models.profile import UserProfile
         from finagent.orchestrator.engine import _build_profile_context
@@ -324,8 +324,8 @@ class TestGoalDedup:
 
     def test_update_goal_changes_amount(self, client):
         """update_goal modifies existing goal without creating duplicate."""
-        from finagent.actions.create_goal import execute as create_goal
-        from finagent.actions.update_goal import execute as update_goal
+        from tests._goal_compat import create_goal
+        from tests._goal_compat import update_goal
         from finagent.storage import load_goals
         import asyncio
 
@@ -346,7 +346,7 @@ class TestGoalDedup:
 
     def test_update_goal_not_found(self, client):
         """update_goal returns error for non-existent goal_id."""
-        from finagent.actions.update_goal import execute as update_goal
+        from tests._goal_compat import update_goal
         import asyncio
 
         result = asyncio.get_event_loop().run_until_complete(
@@ -357,7 +357,7 @@ class TestGoalDedup:
 
     def test_multiple_goals_distinct_in_context(self, client):
         """Two different goals both appear in existing_goals."""
-        from finagent.actions.create_goal import execute as create_goal
+        from tests._goal_compat import create_goal
         from finagent.storage import load_profile, save_profile
         from finagent.models.profile import UserProfile
         from finagent.orchestrator.engine import _build_profile_context
@@ -387,7 +387,7 @@ class TestGoalTransparency:
 
     def test_create_goal_with_calculator_has_description(self, client):
         """When calculator runs, description appears in ui_data and message."""
-        from finagent.actions.create_goal import execute as create_goal
+        from tests._goal_compat import create_goal
         import asyncio
 
         # Set up profile with expenses and age via API (single storage)
@@ -403,7 +403,7 @@ class TestGoalTransparency:
 
     def test_create_goal_without_calculator_has_empty_description(self, client):
         """Custom goals without calculator have empty description."""
-        from finagent.actions.create_goal import execute as create_goal
+        from tests._goal_compat import create_goal
         import asyncio
 
         result = asyncio.get_event_loop().run_until_complete(
@@ -414,7 +414,7 @@ class TestGoalTransparency:
 
     def test_goal_detail_api_returns_description(self, client):
         """GET /goals/{id}/detail includes the description field."""
-        from finagent.actions.create_goal import execute as create_goal
+        from tests._goal_compat import create_goal
         from finagent.storage import load_goals
         import asyncio
 
@@ -433,7 +433,7 @@ class TestGoalTransparency:
 
     def test_goals_list_api_returns_description(self, client):
         """GET /goals includes description for each goal."""
-        from finagent.actions.create_goal import execute as create_goal
+        from tests._goal_compat import create_goal
         from finagent.storage import load_goals
         import asyncio
 

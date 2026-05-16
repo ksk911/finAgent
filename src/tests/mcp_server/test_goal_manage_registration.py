@@ -27,7 +27,7 @@ def test_tool_parameters_include_required_fields():
     tool = mcp._tool_manager._tools["goal_manage"]
     props = tool.parameters.get("properties", {})
     expected = {
-        "envelope", "user_id", "action", "goal_id", "goal_name",
+        "user_id", "action", "goal_id", "goal_name",
         "target_amount", "target_date", "current_cost", "years_until",
         "retirement_age", "link_asset_type", "link_asset_id",
     }
@@ -35,10 +35,9 @@ def test_tool_parameters_include_required_fields():
 
 
 def test_action_is_required():
-    """The 'action' parameter should be required."""
+    """The 'action' and 'user_id' parameters should be required."""
     from finagent.mcp_server.server import mcp
     tool = mcp._tool_manager._tools["goal_manage"]
     required = tool.parameters.get("required", [])
     assert "action" in required
-    assert "envelope" in required
     assert "user_id" in required

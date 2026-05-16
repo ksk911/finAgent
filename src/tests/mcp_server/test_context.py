@@ -147,60 +147,50 @@ class TestGetMcpSecret:
 
 
 class TestMcpToolDecorator:
-    """Tests for the @mcp_tool decorator."""
+    """Tests for the @mcp_tool decorator (env-based auth, no HMAC)."""
 
     def test_valid_call_passes_context_to_body(self) -> None:
         @mcp_tool
         def my_tool(*, ctx: CallContext, action: str) -> dict:
             return {"user_id": ctx.user_id, "action": action}
 
-        envelope = make_envelope(TEST_SECRET, user_id=5, conversation_id=2)
-        result = my_tool(envelope=envelope, user_id=5, action="create")
+        result = my_tool(user_id=5, action="create")
 
         assert result == {"user_id": 5, "action": "create"}
 
-    def test_missing_envelope_returns_auth_error(self) -> None:
+    def test_missing_user_id_returns_auth_error(self) -> None:
         @mcp_tool
         def my_tool(*, ctx: CallContext) -> dict:
             return {"ok": True}
 
-        result = my_tool(user_id=5)
+        result = my_tool(user_id=None)
         assert result["error"] is True
         assert result["error_type"] == "auth_error"
-        assert "Missing HMAC envelope" in result["message"]
 
-    def test_invalid_envelope_returns_auth_error(self) -> None:
+    def test_invalid_user_id_returns_auth_error(self) -> None:
         @mcp_tool
         def my_tool(*, ctx: CallContext) -> dict:
             return {"ok": True}
 
-        wrong_secret = b"wrong-secret-at-least-16-bytes!!"
-        envelope = make_envelope(wrong_secret, user_id=5, conversation_id=1)
-        result = my_tool(envelope=envelope, user_id=5)
-
+        result = my_tool(user_id=0)
         assert result["error"] is True
         assert result["error_type"] == "auth_error"
-        assert "signature verification failed" in result["message"]
 
-    def test_mismatched_user_id_returns_auth_error(self) -> None:
+    def test_negative_user_id_returns_auth_error(self) -> None:
         @mcp_tool
         def my_tool(*, ctx: CallContext) -> dict:
             return {"ok": True}
 
-        envelope = make_envelope(TEST_SECRET, user_id=5, conversation_id=1)
-        result = my_tool(envelope=envelope, user_id=99)
-
+        result = my_tool(user_id=-1)
         assert result["error"] is True
         assert result["error_type"] == "auth_error"
-        assert "mismatch" in result["message"]
 
     def test_unhandled_exception_returns_tool_error(self) -> None:
         @mcp_tool
         def exploding_tool(*, ctx: CallContext) -> dict:
             raise RuntimeError("something went very wrong")
 
-        envelope = make_envelope(TEST_SECRET, user_id=5, conversation_id=2)
-        result = exploding_tool(envelope=envelope, user_id=5)
+        result = exploding_tool(user_id=5)
 
         assert result["error"] is True
         assert result["error_type"] == "tool_error"
@@ -221,15 +211,12 @@ class TestMcpToolDecorator:
                 raise ValueError("intentional failure")
             return {"ok": True, "call": call_count["n"]}
 
-        envelope = make_envelope(TEST_SECRET, user_id=1, conversation_id=1)
-
         # First call fails
-        result1 = flaky_tool(envelope=envelope, user_id=1, fail=True)
+        result1 = flaky_tool(user_id=1, fail=True)
         assert result1["error"] is True
 
         # Second call succeeds — process didn't crash
-        envelope2 = make_envelope(TEST_SECRET, user_id=1, conversation_id=1)
-        result2 = flaky_tool(envelope=envelope2, user_id=1, fail=False)
+        result2 = flaky_tool(user_id=1, fail=False)
         assert result2 == {"ok": True, "call": 2}
 
     def test_decorator_preserves_function_name(self) -> None:
@@ -251,9 +238,8 @@ class TestMcpToolDecorator:
                 "user": ctx.user_id,
             }
 
-        envelope = make_envelope(TEST_SECRET, user_id=7, conversation_id=3)
         result = multi_param_tool(
-            envelope=envelope, user_id=7, action="create", amount=100000, name="Retire"
+            user_id=7, action="create", amount=100000, name="Retire"
         )
 
         assert result == {
@@ -263,18 +249,15 @@ class TestMcpToolDecorator:
             "user": 7,
         }
 
-    def test_runtime_error_from_missing_secret_returns_auth_error(self) -> None:
+    def test_envelope_kwarg_is_silently_ignored(self) -> None:
+        """If the LLM passes envelope, it's stripped without error."""
         @mcp_tool
         def my_tool(*, ctx: CallContext) -> dict:
             return {"ok": True}
 
         envelope = make_envelope(TEST_SECRET, user_id=1, conversation_id=1)
-        with patch.dict(os.environ, {}, clear=True):
-            os.environ.pop("ARTH_MCP_SECRET", None)
-            result = my_tool(envelope=envelope, user_id=1)
-
-        assert result["error"] is True
-        assert result["error_type"] == "auth_error"
+        result = my_tool(envelope=envelope, user_id=1)
+        assert result == {"ok": True}
 
 
 # ---------------------------------------------------------------------------

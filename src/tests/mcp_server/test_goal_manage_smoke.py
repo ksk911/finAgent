@@ -30,7 +30,6 @@ def _envelope(user_id=TEST_USER_ID, conversation_id=1):
 class TestGoalManageCreate:
     def test_create_custom_goal(self):
         result = goal_manage(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             action="create",
             goal_name="Travel to Japan",
@@ -45,7 +44,6 @@ class TestGoalManageCreate:
 
     def test_create_missing_name(self):
         result = goal_manage(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             action="create",
             goal_name="",
@@ -55,7 +53,6 @@ class TestGoalManageCreate:
 
     def test_create_no_amount_no_profile(self):
         result = goal_manage(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             action="create",
             goal_name="Retirement",
@@ -73,7 +70,6 @@ class TestGoalManageUpdate:
         goal_id = save_goal(goal)
 
         result = goal_manage(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             action="update",
             goal_id=goal_id,
@@ -85,7 +81,6 @@ class TestGoalManageUpdate:
 
     def test_update_missing_id(self):
         result = goal_manage(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             action="update",
             goal_name="House",
@@ -95,7 +90,6 @@ class TestGoalManageUpdate:
 
     def test_update_not_found(self):
         result = goal_manage(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             action="update",
             goal_id=9999,
@@ -111,7 +105,6 @@ class TestGoalManageDelete:
         goal_id = save_goal(goal)
 
         result = goal_manage(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             action="delete",
             goal_id=goal_id,
@@ -123,7 +116,6 @@ class TestGoalManageDelete:
 
     def test_delete_not_found(self):
         result = goal_manage(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             action="delete",
             goal_id=9999,
@@ -134,7 +126,6 @@ class TestGoalManageDelete:
 class TestGoalManageLink:
     def test_link_missing_goal_name(self):
         result = goal_manage(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             action="link",
             link_asset_type="fd",
@@ -148,7 +139,6 @@ class TestGoalManageLink:
         save_goal(goal)
 
         result = goal_manage(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             action="link",
             goal_name="emergency",
@@ -163,7 +153,6 @@ class TestGoalManageLink:
         save_goal(goal)
 
         result = goal_manage(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             action="link",
             goal_name="emergency",
@@ -174,20 +163,20 @@ class TestGoalManageLink:
 
 
 class TestGoalManageAuth:
-    def test_missing_envelope(self):
+    def test_missing_user_id(self):
+        """user_id=None should return auth_error."""
         result = goal_manage(
-            envelope=None,
-            user_id=TEST_USER_ID,
+            user_id=None,
             action="create",
             goal_name="Test",
         )
         assert result["error"] is True
         assert result["error_type"] == "auth_error"
 
-    def test_wrong_user_id(self):
+    def test_invalid_user_id(self):
+        """user_id=0 or negative should return auth_error."""
         result = goal_manage(
-            envelope=_envelope(user_id=TEST_USER_ID),
-            user_id=999,  # mismatch
+            user_id=0,
             action="create",
             goal_name="Test",
         )
@@ -196,7 +185,6 @@ class TestGoalManageAuth:
 
     def test_invalid_action(self):
         result = goal_manage(
-            envelope=_envelope(),
             user_id=TEST_USER_ID,
             action="explode",
         )
