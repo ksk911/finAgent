@@ -182,15 +182,7 @@ class TestLegacyChatPathOnNewSchema:
         mock_provider.complete = mock_complete
         mock_provider.complete_stream = mock_complete_stream
 
-        # Mock classify_intent to avoid LLM call
-        mock_classify = AsyncMock(return_value={"domain": "general", "mode": "chat"})
-
-        # Mock extract_profile_data to avoid LLM call
-        mock_extract = AsyncMock(return_value={})
-
-        with patch("finagent.orchestrator.engine.classify_intent", mock_classify), \
-             patch("finagent.orchestrator.engine.extract_profile_data", mock_extract), \
-             patch("finagent.llm.get_provider", return_value=mock_provider):
+        with patch("finagent.llm.get_provider", return_value=mock_provider):
 
             from finagent.main import app
             client = TestClient(app)
@@ -273,12 +265,7 @@ class TestLegacyChatPathOnNewSchema:
         mock_provider.complete = mock_complete
         mock_provider.complete_stream = mock_complete_stream
 
-        mock_classify = AsyncMock(return_value={"domain": "general", "mode": "chat"})
-        mock_extract = AsyncMock(return_value={})
-
-        with patch("finagent.orchestrator.engine.classify_intent", mock_classify), \
-             patch("finagent.orchestrator.engine.extract_profile_data", mock_extract), \
-             patch("finagent.llm.get_provider", return_value=mock_provider):
+        with patch("finagent.llm.get_provider", return_value=mock_provider):
 
             from finagent.main import app
             client = TestClient(app)

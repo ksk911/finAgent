@@ -4,8 +4,9 @@ Moved from agents/onboarding.py::apply_extractions. These helpers take
 already-structured data and persist it to the database via the asset and
 profile storage layers. They do NOT call any LLM.
 
-The LLM-based extraction function (extract_profile_data) remains in
-agents/onboarding.py until Milestone D removes it.
+The LLM-based extraction function (extract_profile_data) has been removed
+in Milestone D. Profile collection is now performed exclusively by the ACP
+agent calling the profile_collect MCP tool.
 
 Validates: Requirement 16.1, 16.5
 """

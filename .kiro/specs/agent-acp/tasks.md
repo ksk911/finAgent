@@ -258,12 +258,12 @@ The plan is organised into six milestones, each independently shippable:
   - In `api/chat.py`, remove the `ARTH_ACP_MODE` branch and make the ACP flow the only path. `chat()` (non-stream POST `/chat`) now also routes through ACP. The legacy `handle_query` and `handle_query_stream` functions in `orchestrator/engine.py` are removed in the next task.
   - _Validates: Requirement 8.1_
 
-- [ ] 40. Delete the legacy regex action dispatch and the actions package
+- [x] 40. Delete the legacy regex action dispatch and the actions package
   - Delete `src/finagent/actions/` in its entirety, including `__init__.py`'s `ACTION_REGISTRY` auto-discovery and `get_tools_prompt()`.
   - Delete `_ACTION_RE`, `_OPTIONS_RE`, `_advisor_respond_stream`, `_advisor_respond`, `_parse_action_params`, `handle_query`, `handle_query_stream`, and `_is_mf_query` from `src/finagent/orchestrator/engine.py`. Whatever helpers remain (`_build_profile_context`, `_extraction_hint`) move to `agent/prompt_builder.py` and the file shrinks to a thin shim — or is deleted entirely if nothing remains in use.
   - _Validates: Requirement 8.2, 8.3_
 
-- [ ] 41. Remove `extract_profile_data` and its caller
+- [x] 41. Remove `extract_profile_data` and its caller
   - Delete `agents/onboarding.py::extract_profile_data` and the `EXTRACTION_PROMPT` constant. Remove every call site (notably `_maybe_extract_and_update` in the now-deleted engine). The structural helper `apply_extractions`-equivalent already lives in `finagent.storage` (moved in task 15) — confirm nothing in production code path imports `agents.onboarding`.
   - Profile collection from chat is now performed exclusively by the agent calling `profile_collect` (R16 #1).
   - _Validates: Requirement 16.1, 11.2, 16.5_

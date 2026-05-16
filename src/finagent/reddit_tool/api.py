@@ -14,7 +14,6 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from finagent.agents.onboarding import extract_profile_data, apply_extractions
 from finagent.storage import (
     load_profile, save_profile, load_conversation,
 )
@@ -72,7 +71,12 @@ async def _generate_via_acp(user_id: int, query: str) -> str:
 
 @router.post("/generate")
 async def generate(req: GenerateRequest):
-    """Extract profile from pasted text and generate advice."""
+    """Extract profile from pasted text and generate advice.
+
+    Profile extraction is now handled by the ACP agent via the `profile_collect`
+    MCP tool when it processes the user's text. The agent will identify financial
+    data in the message and call the tool to persist it.
+    """
     if not req.text.strip():
         return JSONResponse({"error": "Please paste the user's query/post"}, status_code=400)
 
@@ -82,17 +86,16 @@ async def generate(req: GenerateRequest):
     profile = load_profile(user_id)
     if not profile:
         profile = UserProfile(user_id=user_id)
-
-    # Extract profile data from text
-    extractions = await extract_profile_data(req.text, profile)
-    if extractions:
-        apply_extractions(profile, extractions)
         save_profile(profile)
 
-    # Generate advice via ACP path
+    # Generate advice via ACP path — the agent will extract profile data
+    # from the user's text via the profile_collect MCP tool as needed.
     query = f"{REDDIT_SYSTEM_SUFFIX}\n\nUser's post:\n{req.text}"
     response = await _generate_via_acp(user_id, query)
     response = _clean_reply(response)
+
+    # Reload profile in case the agent updated it via profile_collect
+    profile = load_profile(user_id) or profile
 
     profile_summary = {
         k: v for k, v in {

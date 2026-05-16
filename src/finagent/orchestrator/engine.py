@@ -5,9 +5,12 @@ The legacy regex-based action dispatch (`handle_query`, `handle_query_stream`,
 `_ACTION_RE`, `_OPTIONS_RE`, `_is_mf_query`, `AGENT_PROMPT`) has been removed.
 All chat turns now flow through the ACP path in `finagent.agent`.
 
+Profile extraction (`extract_profile_data`, `_maybe_extract_and_update`) has
+been removed — profile collection is now performed exclusively by the ACP agent
+calling the `profile_collect` MCP tool (R16 #1).
+
 This module retains only:
 - `_maybe_suggest_emergency_fund` — auto-creates a suggested emergency fund goal.
-- `_maybe_extract_and_update` — continuous profile extraction from user messages.
 - `_maybe_update_snapshot` — triggers snapshot regeneration on profile changes.
 - Re-exports of `_build_profile_context`, `_extraction_hint`, and
   `_normalize_indian_numbers` from `finagent.agent.prompt_builder` for backward
@@ -16,8 +19,7 @@ This module retains only:
 import logging
 
 from finagent.storage import (
-    load_profile, save_profile, load_goals, save_goal,
-    load_conversation,
+    load_goals, save_goal,
 )
 
 # Re-export helpers moved to prompt_builder for backward compatibility
@@ -46,35 +48,6 @@ def _maybe_suggest_emergency_fund(user_id: int, profile):
     )
     gid = save_goal(goal)
     log.info(f"[orchestrator] auto-suggested emergency fund goal id={gid} target={target}")
-
-
-async def _maybe_extract_and_update(query: str, user_id: int | None, profile) -> tuple[bool, dict]:
-    """Try to extract profile data from the user's message. Returns (changed, extractions)."""
-    from finagent.agents.onboarding import extract_profile_data, apply_extractions
-
-    if not user_id or user_id <= 0 or not profile:
-        return False, {}
-    # Skip extraction for very short or clearly non-data messages
-    if len(query) < 10 or query.startswith("/") or query == "__onboarding_init__":
-        return False, {}
-
-    recent = load_conversation(user_id, limit=3) if user_id and user_id > 0 else []
-    extractions = await extract_profile_data(query, profile, recent_messages=recent)
-    if not extractions:
-        log.debug("[orchestrator] extraction: no data found in message")
-        return False, {}
-
-    changed = apply_extractions(profile, extractions)
-    if changed:
-        save_profile(profile)
-        log.info(f"[orchestrator] extracted and saved: {list(extractions.keys())}")
-        # Auto-create suggested emergency fund goal when expenses become available
-        if profile.total_monthly_expenses > 0 and user_id and user_id > 0:
-            _maybe_suggest_emergency_fund(user_id, profile)
-    else:
-        log.debug(f"[orchestrator] extraction found {list(extractions.keys())} but no changes")
-
-    return changed, extractions
 
 
 async def _maybe_update_snapshot(user_id: int, profile, profile_changed: bool):
