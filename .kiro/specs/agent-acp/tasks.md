@@ -273,7 +273,7 @@ The plan is organised into six milestones, each independently shippable:
   - Intent routing is now implicit in tool descriptions registered on the MCP server (R16 #2).
   - _Validates: Requirement 16.2, 11.2_
 
-- [ ] 43. Remove `MFAgent.analyze` and `MFAgent.deep_dive` LLM calls
+- [x] 43. Remove `MFAgent.analyze` and `MFAgent.deep_dive` LLM calls
   - In `src/finagent/agents/mf.py`, delete the LLM-narration body of `analyze`, `analyze_stream`, and `deep_dive`. The deterministic computation methods (`_compute_analysis`, etc.) MAY remain if `mf_analyze` MCP tool already calls them; otherwise inline the deterministic logic into the tool. Remove every reference to `get_provider("reasoning")` from this module.
   - The `MFAgent` class itself MAY be deleted in this task if no caller remains — leave the file empty or remove it from `agents/__init__.py`.
   - _Validates: Requirement 16.3, 11.2, 16.5_
