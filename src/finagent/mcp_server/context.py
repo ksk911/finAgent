@@ -68,20 +68,19 @@ def get_mcp_secret() -> bytes:
 
 
 def resolve_context_from_env(user_id: int | None = None) -> CallContext:
-    """Resolve a CallContext, using the provided user_id or falling back to env.
+    """Resolve a CallContext from the provided user_id.
 
-    For tools called by the LLM agent: user_id is passed as a tool parameter
-    (simple integer, no cryptographic envelope needed).
+    The user_id is a required tool parameter. The LLM reads it from the
+    <profile> context (which includes "user_id": N) and passes it to every
+    tool call. If the LLM fails to pass it, the tool returns an auth error.
 
-    For tools called programmatically: reads ARTH_USER_ID from environment.
-
-    The MCP server is a local subprocess (not network-accessible), so the
-    trust boundary is at the FastAPI layer (Google OAuth), not here.
+    No HMAC envelope needed — the MCP server is a local subprocess, and the
+    real auth boundary is Google OAuth at the FastAPI layer.
 
     Parameters
     ----------
     user_id : int | None
-        The user_id from the tool call. Falls back to ARTH_USER_ID env var.
+        The user_id from the tool call. Required.
 
     Returns
     -------
@@ -90,20 +89,17 @@ def resolve_context_from_env(user_id: int | None = None) -> CallContext:
     Raises
     ------
     RuntimeError
-        If neither user_id nor ARTH_USER_ID is available.
+        If user_id is not provided or invalid.
     """
     if user_id is None:
-        user_id_str = os.environ.get("ARTH_USER_ID")
-        if not user_id_str:
-            raise RuntimeError(
-                "user_id not provided and ARTH_USER_ID env var not set."
-            )
-        try:
-            user_id = int(user_id_str)
-        except (ValueError, TypeError):
-            raise RuntimeError(
-                f"ARTH_USER_ID must be an integer, got: {user_id_str!r}"
-            )
+        raise RuntimeError(
+            "user_id is required but was not provided. "
+            "Pass the user_id from the profile context."
+        )
+    if not isinstance(user_id, int) or user_id <= 0:
+        raise RuntimeError(
+            f"user_id must be a positive integer, got: {user_id!r}"
+        )
 
     conversation_id_str = os.environ.get("ARTH_CONVERSATION_ID", "0")
     try:
@@ -243,7 +239,7 @@ def mcp_tool(fn: F) -> F:
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         # Remove envelope if the LLM happens to pass it (backward compat)
         kwargs.pop("envelope", None)
-        # Extract user_id if provided by the LLM
+        # Extract user_id — required parameter
         user_id = kwargs.pop("user_id", None)
 
         # --- Authenticate ---

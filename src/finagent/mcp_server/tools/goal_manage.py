@@ -477,6 +477,7 @@ def _goal_manage_impl(
     )
 )
 def goal_manage(
+    user_id: int,
     action: str,
     goal_id: int | None = None,
     goal_name: str | None = None,
@@ -516,7 +517,7 @@ def goal_manage(
     """
     # Authenticate via environment
     try:
-        ctx = resolve_context_from_env()
+        ctx = resolve_context_from_env(user_id=user_id)
     except RuntimeError as exc:
         _base_log.warning("Auth rejected: %s", str(exc))
         return _make_error_response("auth_error", str(exc))

@@ -173,6 +173,7 @@ def _insurance_search_impl(
     )
 )
 def insurance_search(
+    user_id: int,
     type: str = "term",
     cover_amount: int = 10000000,
     budget_monthly: int | None = None,
@@ -199,7 +200,7 @@ def insurance_search(
     """
     # Authenticate via environment
     try:
-        ctx = resolve_context_from_env()
+        ctx = resolve_context_from_env(user_id=user_id)
     except RuntimeError as exc:
         _base_log.warning("Auth rejected: %s", str(exc))
         return _make_error_response("auth_error", str(exc))

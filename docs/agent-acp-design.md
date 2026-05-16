@@ -94,8 +94,8 @@ The verification probe (`scripts/acp_probe.py`) confirms ACP works: a tool-using
 ┌──────────────────────────────────────────────────────────────────────┐
 │              Arth MCP server (finagent.mcp_server)                   │
 │                                                                      │
-│  Exposes domain tools via FastMCP. Each tool takes user_id           │
-│  as an argument and validates an HMAC envelope:                      │
+│  Exposes domain tools via FastMCP. Each tool accepts an optional     │
+│  user_id parameter (auto-resolved from env if not provided):         │
 │  - mf_analyze, mf_research                                           │
 │  - goal_manage, goal_link                                            │
 │  - profile_collect, profile_get                                      │
@@ -307,7 +307,8 @@ User archives or deletes a conversation
 ### Multi-tenant safety
 
 - **One `kiro-cli acp` subprocess per FastAPI worker**, multiplexing many sessions. Sessions are independent on the wire, addressed by `sessionId` in every JSON-RPC message.
-- All MCP tools require a `user_id` argument plus an HMAC envelope. The MCP server validates the envelope using `ARTH_MCP_SECRET` (set via env on subprocess spawn). This prevents a hallucinated tool call from one conversation accessing another user's data, even though all conversations share the same MCP process.
+- All MCP tools require a `user_id` parameter (simple integer). The user_id is included in the prompt context (`<profile>` section includes `"user_id": N`) so the LLM passes it to every tool call. If the LLM fails to pass a valid user_id, the tool returns an auth error — **no fallback, no silent defaults**. This prevents cross-user data leakage from hallucinated tool calls.
+- **No HMAC envelope required** — the MCP server is a local subprocess (not network-accessible), so the real auth boundary is Google OAuth at the FastAPI layer. The user_id parameter is a routing key, not a cryptographic proof.
 - The MCP server is a single shared process spawned by kiro-cli. Per-call timeouts (5s) and async handlers prevent one tool from blocking others.
 - Conversation ownership is enforced in FastAPI before any ACP interaction: `conversation.user_id == authenticated_user_id` is checked on every `/chat/stream` and `/conversations/*` request. ACP itself has no auth — it trusts whoever sends a valid `sessionId`. Ownership is our responsibility.
 
@@ -625,7 +626,7 @@ The MCP tool returns this structured shape. The ACPManager extracts `agent_summa
 ### Environment
 
 - `ARTH_DB_PATH` — points the MCP server at the same SQLite file the FastAPI app uses.
-- `ARTH_MCP_SECRET` — 32-byte secret rotated per deploy. FastAPI signs an HMAC envelope on the wrapped prompt; the MCP server verifies it before executing any tool. Kept in env, not in DB.
+- `ARTH_MCP_SECRET` — 32-byte secret shared between FastAPI and MCP server. Retained for legacy envelope verification (backward compat) but no longer required for tool calls. Kept in env, not in DB.
 - `ARTH_ACP_MODE` — `1` to route chat through ACP+MCP; `0` (or unset) keeps the legacy regex path. Used during Phase 1–2 for parity testing.
 - `ARTH_SESSION_BACKUP_S3_BUCKET` (optional, post-MVP) — when set, enables background sync of `~/.kiro/sessions/cli/` to S3. Unset = local-only.
 - `KIRO_LOG_LEVEL` — bumped to `debug` on beta for first 2 weeks of rollout.
@@ -668,7 +669,7 @@ Compare to the alternative: Claude Sonnet API direct at ~$0.27/turn = $1,350/mon
 The previous draft of this doc had these as open questions. They are now committed; recorded here with rationale.
 
 1. **Single MCP server or per-user MCP server? → Single shared process.**
-   One MCP process spawned by kiro-cli, serving all users in the FastAPI instance. Every tool takes a `user_id` argument plus an HMAC envelope signed with `ARTH_MCP_SECRET`. The MCP server validates the envelope before doing any DB read or write.
+   One MCP process spawned by kiro-cli, serving all users in the FastAPI instance. Every tool requires a `user_id` parameter (simple integer from the profile context). If the LLM doesn't pass it, the tool returns an auth error — no fallback. The MCP server is a local subprocess, not network-accessible; the real auth boundary is Google OAuth at the FastAPI layer.
    *Risk:* a hung tool blocks others. Mitigation: per-call 5-second timeout, async handlers, no blocking I/O in tool bodies.
 
 2. **How to inject per-user context (profile, snapshot)? → Inject on every turn.**
@@ -701,7 +702,7 @@ The previous draft of this doc had these as open questions. They are now committ
 | One agent or many | **One** | Cross-domain queries are the product; specialists are blind to each other |
 | Native tool calling vs regex | **Native via ACP** | Anthropic's recommended pattern; verified working |
 | Where tools live | **MCP server in same package** | Reuses storage/analytics directly; no duplicated logic |
-| MCP server lifecycle | **Single shared process per FastAPI instance** | Simpler than per-user; HMAC-validated user_id |
+| MCP server lifecycle | **Single shared process per FastAPI instance** | Simpler than per-user; user_id from context or env |
 | Conversations per user | **Many** (each with its own ACP session) | Users want parallel topics; base context is shared |
 | Authoritative chat history | **Our SQLite (`messages` table)** | Backup, query, audit, kiro-cli format-upgrade resilience |
 | ACP subprocess model | **One per FastAPI worker, multiplexes sessions** | Lean; sessions independent on the wire by `sessionId` |

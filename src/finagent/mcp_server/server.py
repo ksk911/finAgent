@@ -11,9 +11,10 @@ mcp = FastMCP(
     name="arth-tools",
     instructions=(
         "Arth MCP server — Indian financial advisor domain tools.\n\n"
-        "AUTHENTICATION: Tools accept an optional `user_id` parameter. "
-        "Pass the user_id from the <profile> context (the integer value). "
-        "If omitted, the server resolves it from the environment automatically."
+        "AUTHENTICATION: Every tool requires a `user_id` parameter (integer). "
+        "You MUST pass the user_id value from the <profile> context to every "
+        "tool call. The user_id is always present in the profile JSON at the "
+        "top level. If you do not pass user_id, the tool will return an auth error."
     ),
 )
 

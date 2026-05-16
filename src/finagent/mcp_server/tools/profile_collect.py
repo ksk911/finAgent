@@ -173,6 +173,7 @@ def _profile_collect_impl(
     )
 )
 def profile_collect(
+    user_id: int,
     profile_fields: dict | None = None,
     assets: list[dict] | None = None,
     loans: list[dict] | None = None,
@@ -203,7 +204,7 @@ def profile_collect(
     """
     # Authenticate via environment
     try:
-        ctx = resolve_context_from_env()
+        ctx = resolve_context_from_env(user_id=user_id)
     except RuntimeError as exc:
         _base_log.warning("Auth rejected: %s", str(exc))
         return _make_error_response("auth_error", str(exc))

@@ -4,8 +4,16 @@ Consolidates the legacy get_fund_details, fund_performance, fund_risk,
 fund_stress_test, fund_sip_simulate actions AND the MFAgent.analyze /
 MFAgent.deep_dive LLM-narrated paths into a single deterministic MCP tool.
 
+Supports TWO modes:
+1. Portfolio mode — when the user has holdings and the fund is in their portfolio,
+   returns portfolio-specific data (invested value, XIRR, transactions) plus
+   public NAV-based metrics.
+2. General mode — when the user has NO holdings or the fund is NOT in their
+   portfolio, searches the AMFI database by name and returns public NAV-based
+   metrics (CAGR, risk, stress tests, SIP simulation) without portfolio context.
+
 Parameters:
-- match: str — scheme keyword to find the fund in the user's holdings.
+- match: str — scheme keyword to find the fund (in portfolio or AMFI database).
 - aspects: list of analysis aspects to include (default: ["details"]).
 
 Tool body MUST NOT call any LLM (R16 #3, #5). Returns deterministic stats
@@ -17,8 +25,11 @@ Reuses NAVHistoryEngine and the existing fund-matching logic.
 Validates: Requirement 5.3, 5.4, 5.6, 16.3, 16.5
 """
 
+import json
 import logging
 import os
+import urllib.parse
+import urllib.request
 from difflib import SequenceMatcher
 from typing import Literal
 
@@ -59,6 +70,70 @@ def _find_holding(match_kw: str, holdings: list):
             return h
         if SequenceMatcher(None, sn, kw).ratio() > 0.7:
             return h
+
+    return None
+
+
+# ---------------------------------------------------------------------------
+# AMFI database search (for general/public fund queries)
+# ---------------------------------------------------------------------------
+
+_MFDATA_SEARCH_URL = "https://mfdata.in/api/v1/search"
+_MFAPI_SEARCH_URL = "https://api.mfapi.in/mf/search"
+
+
+def _search_amfi_fund(match_kw: str) -> dict | None:
+    """Search the AMFI database for a fund by name.
+
+    Returns {"amfi_code": str, "scheme_name": str, ...} or None.
+    Prefers direct plans over regular plans.
+    """
+    # Try mfdata.in search first (richer metadata)
+    try:
+        url = f"{_MFDATA_SEARCH_URL}?q={urllib.parse.quote(match_kw)}"
+        req = urllib.request.Request(url, headers={
+            "Accept": "application/json",
+            "User-Agent": "Arth/0.1",
+        })
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            result = json.loads(resp.read().decode())
+            if result.get("status") == "success" and result.get("data"):
+                candidates = result["data"]
+                # Prefer direct plan
+                direct = [c for c in candidates if c.get("plan_type") == "direct"]
+                chosen = direct[0] if direct else candidates[0]
+                return {
+                    "amfi_code": str(chosen.get("amfi_code", "")),
+                    "scheme_name": chosen.get("name", chosen.get("scheme_name", match_kw)),
+                    "category": chosen.get("category", ""),
+                    "plan": chosen.get("plan_type", ""),
+                    "amc": chosen.get("amc", ""),
+                    "expense_ratio": float(chosen.get("expense_ratio", 0)) / 100,
+                }
+    except Exception as e:
+        _base_log.debug("mfdata.in search failed for '%s': %s", match_kw, e)
+
+    # Fallback: mfapi.in search
+    try:
+        url = f"{_MFAPI_SEARCH_URL}?q={urllib.parse.quote(match_kw)}"
+        req = urllib.request.Request(url, headers={"User-Agent": "Arth/0.1"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode())
+            if data:
+                # mfapi.in returns list of {schemeCode, schemeName}
+                # Prefer "direct" in name
+                direct = [d for d in data if "direct" in d.get("schemeName", "").lower()]
+                chosen = direct[0] if direct else data[0]
+                return {
+                    "amfi_code": str(chosen.get("schemeCode", "")),
+                    "scheme_name": chosen.get("schemeName", match_kw),
+                    "category": "",
+                    "plan": "direct" if "direct" in chosen.get("schemeName", "").lower() else "",
+                    "amc": "",
+                    "expense_ratio": 0,
+                }
+    except Exception as e:
+        _base_log.debug("mfapi.in search failed for '%s': %s", match_kw, e)
 
     return None
 
@@ -297,6 +372,158 @@ def _build_portfolio_summary(portfolio_data: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _compute_nav_aspects(
+    ctx: CallContext,
+    amfi_code: str,
+    aspects: list[str],
+    monthly_amount: float | None,
+    start_year: int | None,
+) -> dict:
+    """Compute NAV-based aspects (performance, risk, stress, sip_sim).
+
+    Shared between portfolio mode and general mode.
+    """
+    aspects_data: dict = {}
+
+    if "performance" in aspects:
+        try:
+            perf = _compute_performance(amfi_code)
+            if perf:
+                aspects_data["performance"] = perf
+            else:
+                ctx.log.warning("mf_analyze: _compute_performance returned None for amfi=%s", amfi_code)
+        except Exception as exc:
+            ctx.log.error("mf_analyze: _compute_performance FAILED for amfi=%s: %s", amfi_code, exc)
+
+    if "risk" in aspects:
+        try:
+            risk = _compute_risk(amfi_code)
+            if risk:
+                aspects_data["risk"] = risk
+            else:
+                ctx.log.warning("mf_analyze: _compute_risk returned None for amfi=%s", amfi_code)
+        except Exception as exc:
+            ctx.log.error("mf_analyze: _compute_risk FAILED for amfi=%s: %s", amfi_code, exc)
+
+    if "stress" in aspects:
+        try:
+            stress = _compute_stress(amfi_code)
+            if stress:
+                aspects_data["stress"] = stress
+            else:
+                ctx.log.warning("mf_analyze: _compute_stress returned None for amfi=%s", amfi_code)
+        except Exception as exc:
+            ctx.log.error("mf_analyze: _compute_stress FAILED for amfi=%s: %s", amfi_code, exc)
+
+    if "sip_sim" in aspects:
+        try:
+            sip = _compute_sip_sim(
+                amfi_code,
+                monthly_amount=monthly_amount or 10000,
+                start_year=start_year,
+            )
+            if sip:
+                aspects_data["sip_sim"] = sip
+            else:
+                ctx.log.warning("mf_analyze: _compute_sip_sim returned None for amfi=%s", amfi_code)
+        except Exception as exc:
+            ctx.log.error("mf_analyze: _compute_sip_sim FAILED for amfi=%s: %s", amfi_code, exc)
+
+    return aspects_data
+
+
+def _general_mode_analyze(
+    ctx: CallContext,
+    match_kw: str,
+    aspects: list[str],
+    monthly_amount: float | None,
+    start_year: int | None,
+) -> dict:
+    """General mode: fund is NOT in user's portfolio — search AMFI database.
+
+    Returns public NAV-based metrics without portfolio-specific data.
+    """
+    ctx.log.info("mf_analyze: GENERAL mode — searching AMFI database for '%s'", match_kw)
+
+    fund_info = _search_amfi_fund(match_kw)
+    if not fund_info or not fund_info.get("amfi_code"):
+        return _make_error_response(
+            "not_found",
+            f"Could not find a mutual fund matching '{match_kw}' in the AMFI database. "
+            f"Try a more specific name (e.g., 'Parag Parikh Flexi Cap' instead of 'PPFAS').",
+        )
+
+    amfi_code = fund_info["amfi_code"]
+    scheme_name = fund_info["scheme_name"]
+    ctx.log.info(
+        "mf_analyze: GENERAL mode — resolved '%s' → scheme=%s, amfi_code=%s",
+        match_kw, scheme_name, amfi_code,
+    )
+
+    aspects_data: dict = {}
+
+    # In general mode, "details" returns basic public info (no portfolio-specific data)
+    if "details" in aspects:
+        details = {
+            "scheme_name": scheme_name,
+            "amfi_code": amfi_code,
+            "category": fund_info.get("category") or None,
+            "plan": fund_info.get("plan") or None,
+            "amc": fund_info.get("amc") or None,
+        }
+        er = fund_info.get("expense_ratio", 0)
+        if er:
+            details["expense_ratio"] = er
+        aspects_data["details"] = {k: v for k, v in details.items() if v is not None}
+
+    # Compute NAV-based aspects
+    needs_nav = {"performance", "risk", "stress", "sip_sim"}
+    requested_nav_aspects = needs_nav.intersection(aspects)
+    if requested_nav_aspects:
+        nav_data = _compute_nav_aspects(ctx, amfi_code, aspects, monthly_amount, start_year)
+        aspects_data.update(nav_data)
+
+    if not aspects_data:
+        return _make_error_response(
+            "no_nav_data",
+            f"Found {scheme_name} (AMFI: {amfi_code}) but could not fetch NAV history.",
+        )
+
+    # Build summary
+    agent_summary = _build_agent_summary(scheme_name, aspects_data)
+    # Prepend a note that this is general/public data
+    agent_summary = f"[General lookup — not from user's portfolio]\n{agent_summary}"
+
+    # Determine ui_component
+    if len(aspects) == 1:
+        component_map = {
+            "details": "fund_details_card",
+            "performance": "fund_performance_card",
+            "risk": "fund_risk_card",
+            "stress": "fund_stress_card",
+            "sip_sim": "fund_sip_card",
+        }
+        ui_component = component_map.get(aspects[0], "fund_analysis_card")
+    else:
+        ui_component = "fund_analysis_card"
+
+    ctx.log.info(
+        "mf_analyze: GENERAL mode complete — scheme=%s, aspects_computed=%s",
+        scheme_name, list(aspects_data.keys()),
+    )
+
+    return {
+        "agent_summary": agent_summary,
+        "mode": "general",
+        "ui_data": {
+            "scheme_name": scheme_name,
+            "amfi_code": amfi_code,
+            **aspects_data,
+        },
+        "ui_component": ui_component,
+    }
+
+
 def _mf_analyze_impl(
     ctx: CallContext,
     match: str,
@@ -304,7 +531,13 @@ def _mf_analyze_impl(
     monthly_amount: float | None,
     start_year: int | None,
 ) -> dict:
-    """Core implementation — deterministic fund analysis."""
+    """Core implementation — deterministic fund analysis.
+
+    Strategy:
+    1. Try to find the fund in the user's portfolio (portfolio mode).
+    2. If user has no holdings OR fund not found in portfolio, fall back to
+       general mode (AMFI database search + public NAV data).
+    """
     match_kw = match.strip().lower()
     if not match_kw:
         return _make_error_response("validation_error", "Please specify which fund to analyze (match parameter).")
@@ -317,33 +550,31 @@ def _mf_analyze_impl(
             f"Invalid aspects: {invalid}. Valid: {list(VALID_ASPECTS)}",
         )
 
+    # --- Attempt portfolio mode ---
     holdings = load_mf_assets(ctx.user_id)
+
     if not holdings:
-        ctx.log.warning("mf_analyze: no holdings found for user_id=%s", ctx.user_id)
-        return _make_error_response(
-            "no_data",
-            "No mutual fund holdings found. Please upload a CAMS/KFintech PDF first.",
-        )
+        # No portfolio — go straight to general mode
+        ctx.log.info("mf_analyze: no holdings for user_id=%s, using general mode", ctx.user_id)
+        return _general_mode_analyze(ctx, match_kw, aspects, monthly_amount, start_year)
 
     ctx.log.info("mf_analyze: loaded %d holdings for user_id=%s", len(holdings), ctx.user_id)
 
-    # Find the matching fund
+    # Find the matching fund in portfolio
     matched = _find_holding(match_kw, holdings)
     if not matched:
-        names = ", ".join(h.scheme_name for h in holdings[:5])
-        ctx.log.warning(
-            "mf_analyze: no fund matching '%s' in %d holdings. Available: %s",
-            match, len(holdings), names,
+        # Fund not in portfolio — fall back to general mode
+        ctx.log.info(
+            "mf_analyze: '%s' not found in %d holdings, falling back to general mode",
+            match_kw, len(holdings),
         )
-        return _make_error_response(
-            "not_found",
-            f"No fund matching '{match}'. Available: {names}",
-        )
+        return _general_mode_analyze(ctx, match_kw, aspects, monthly_amount, start_year)
 
+    # --- Portfolio mode: fund found in user's holdings ---
     scheme_name = matched.scheme_name
     amfi_code = matched.amfi_code
     ctx.log.info(
-        "mf_analyze: matched '%s' → scheme=%s, amfi_code=%s",
+        "mf_analyze: PORTFOLIO mode — matched '%s' → scheme=%s, amfi_code=%s",
         match_kw, scheme_name, amfi_code or "NONE",
     )
     aspects_data: dict = {}
@@ -366,49 +597,8 @@ def _mf_analyze_impl(
         # Partial result: details only, with a note
         aspects_data["_note"] = f"No AMFI code for {scheme_name}; historical analysis (performance/risk/stress/sip_sim) unavailable."
     elif requested_nav_aspects and amfi_code:
-        if "performance" in aspects:
-            try:
-                perf = _compute_performance(amfi_code)
-                if perf:
-                    aspects_data["performance"] = perf
-                else:
-                    ctx.log.warning("mf_analyze: _compute_performance returned None for amfi=%s", amfi_code)
-            except Exception as exc:
-                ctx.log.error("mf_analyze: _compute_performance FAILED for amfi=%s: %s", amfi_code, exc)
-
-        if "risk" in aspects:
-            try:
-                risk = _compute_risk(amfi_code)
-                if risk:
-                    aspects_data["risk"] = risk
-                else:
-                    ctx.log.warning("mf_analyze: _compute_risk returned None for amfi=%s", amfi_code)
-            except Exception as exc:
-                ctx.log.error("mf_analyze: _compute_risk FAILED for amfi=%s: %s", amfi_code, exc)
-
-        if "stress" in aspects:
-            try:
-                stress = _compute_stress(amfi_code)
-                if stress:
-                    aspects_data["stress"] = stress
-                else:
-                    ctx.log.warning("mf_analyze: _compute_stress returned None for amfi=%s", amfi_code)
-            except Exception as exc:
-                ctx.log.error("mf_analyze: _compute_stress FAILED for amfi=%s: %s", amfi_code, exc)
-
-        if "sip_sim" in aspects:
-            try:
-                sip = _compute_sip_sim(
-                    amfi_code,
-                    monthly_amount=monthly_amount or 10000,
-                    start_year=start_year,
-                )
-                if sip:
-                    aspects_data["sip_sim"] = sip
-                else:
-                    ctx.log.warning("mf_analyze: _compute_sip_sim returned None for amfi=%s", amfi_code)
-            except Exception as exc:
-                ctx.log.error("mf_analyze: _compute_sip_sim FAILED for amfi=%s: %s", amfi_code, exc)
+        nav_data = _compute_nav_aspects(ctx, amfi_code, aspects, monthly_amount, start_year)
+        aspects_data.update(nav_data)
 
     # Build the agent summary
     agent_summary = _build_agent_summary(scheme_name, aspects_data)
@@ -434,7 +624,7 @@ def _mf_analyze_impl(
         ui_component = "fund_analysis_card"
 
     ctx.log.info(
-        "mf_analyze: scheme=%s, aspects=%s, aspects_computed=%s",
+        "mf_analyze: PORTFOLIO mode complete — scheme=%s, aspects=%s, aspects_computed=%s",
         scheme_name,
         aspects,
         list(aspects_data.keys()),
@@ -442,6 +632,7 @@ def _mf_analyze_impl(
 
     return {
         "agent_summary": agent_summary,
+        "mode": "portfolio",
         "ui_data": ui_data,
         "ui_component": ui_component,
     }
@@ -454,14 +645,30 @@ def _mf_analyze_impl(
 
 @mcp.tool(
     description=(
-        "Analyze a mutual fund from the user's portfolio. Returns deterministic "
-        "stats including fund details, historical performance (CAGR), risk metrics "
-        "(volatility, Sharpe, max drawdown), crash stress tests, and SIP simulation. "
-        "Use this tool when the user asks about a specific fund's performance, risk, "
-        "how it did in a crash, or what-if SIP returns. Do NOT use this tool for "
-        "general portfolio overview questions — that information is already in the "
-        "user's profile context. Only call this when the user names a specific fund "
-        "or asks for detailed analysis that requires historical NAV data."
+        "Analyze any mutual fund — works in two modes:\n"
+        "\n"
+        "1. PORTFOLIO MODE: If the user has uploaded holdings and the fund is in "
+        "their portfolio, returns portfolio-specific data (invested value, current "
+        "value, XIRR, transactions) PLUS public NAV-based metrics.\n"
+        "\n"
+        "2. GENERAL MODE: If the user has NO portfolio OR the fund is NOT in their "
+        "holdings, searches the AMFI database by name and returns public NAV-based "
+        "metrics (CAGR, volatility, Sharpe, max drawdown, crash stress tests, SIP "
+        "simulation). No portfolio upload required.\n"
+        "\n"
+        "Use this tool for ANY mutual fund question — whether the user asks about "
+        "their own holding or any fund in the market. Examples:\n"
+        "- 'What is the 1-year return of Parag Parikh Flexi Cap?' → works even "
+        "without portfolio\n"
+        "- 'How did my ICICI Bluechip do in COVID crash?' → uses portfolio if "
+        "available, otherwise general lookup\n"
+        "- 'Compare risk of Axis Small Cap' → general lookup with risk aspect\n"
+        "\n"
+        "Do NOT refuse or ask the user to upload a PDF when they ask about a "
+        "specific fund's public performance. This tool handles it automatically.\n"
+        "\n"
+        "Do NOT use this tool for general portfolio overview questions — that "
+        "information is already in the user's profile context."
     )
 )
 def mf_analyze(
@@ -471,21 +678,21 @@ def mf_analyze(
     monthly_amount: float | None = None,
     start_year: int | None = None,
 ) -> dict:
-    """Analyze a mutual fund from the user's portfolio.
+    """Analyze any mutual fund — portfolio-specific or general public data.
 
     Parameters:
-    - match: Fund name keyword to search in the user's holdings (e.g. "Parag
-      Parikh", "ICICI Small Cap", "Axis Bluechip"). Matches by substring first,
-      then fuzzy matching.
+    - match: Fund name keyword to search (e.g. "Parag Parikh", "ICICI Small Cap",
+      "Axis Bluechip"). Searches user's portfolio first, then AMFI database.
     - user_id: The user's ID (from the profile context). Optional — auto-resolved
       from environment if not provided.
     - aspects: Which analysis aspects to include. One or more of:
-        - "details" — basic fund info, current value, transactions
+        - "details" — basic fund info (portfolio: value + transactions; general: scheme info)
         - "performance" — CAGR (1/3/5/10Y, inception), consistency score
         - "risk" — volatility, Sharpe ratio, max drawdown
         - "stress" — crash stress tests (GFC, NBFC, COVID)
         - "sip_sim" — historical SIP simulation
-      Default: ["details"]. Use multiple for a comprehensive view.
+      Default: ["details"]. Use ["performance"] for return questions, or combine
+      multiple for a comprehensive view.
     - monthly_amount: Monthly SIP amount for sip_sim aspect (default ₹10,000).
     - start_year: Year to start SIP simulation from (default: fund inception).
     """
