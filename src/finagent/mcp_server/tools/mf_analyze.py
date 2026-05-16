@@ -44,7 +44,7 @@ _base_log = logging.getLogger("finagent.mcp_server.tools.mf_analyze")
 _nav = NAVHistoryEngine()
 
 # Valid aspect values
-VALID_ASPECTS = ("details", "performance", "risk", "stress", "sip_sim")
+VALID_ASPECTS = ("details", "performance", "risk", "stress", "sip_simulation")
 
 
 # ---------------------------------------------------------------------------
@@ -342,8 +342,8 @@ def _build_agent_summary(scheme_name: str, aspects_data: dict) -> str:
             crash_parts.append(f"{c['label']}: -{c['drawdown_pct']}%{rec}")
         lines.append(f"Stress tests — {'; '.join(crash_parts)}")
 
-    if "sip_sim" in aspects_data and aspects_data["sip_sim"]:
-        s = aspects_data["sip_sim"]
+    if "sip_simulation" in aspects_data and aspects_data["sip_simulation"]:
+        s = aspects_data["sip_simulation"]
         lines.append(
             f"SIP sim (₹{s['monthly_amount']:,.0f}/mo, {s['months']}mo): "
             f"invested ₹{s['total_invested']:,.0f} → ₹{s['final_value']:,.0f}"
@@ -379,7 +379,7 @@ def _compute_nav_aspects(
     monthly_amount: float | None,
     start_year: int | None,
 ) -> dict:
-    """Compute NAV-based aspects (performance, risk, stress, sip_sim).
+    """Compute NAV-based aspects (performance, risk, stress, sip_simulation).
 
     Shared between portfolio mode and general mode.
     """
@@ -415,7 +415,7 @@ def _compute_nav_aspects(
         except Exception as exc:
             ctx.log.error("mf_analyze: _compute_stress FAILED for amfi=%s: %s", amfi_code, exc)
 
-    if "sip_sim" in aspects:
+    if "sip_simulation" in aspects:
         try:
             sip = _compute_sip_sim(
                 amfi_code,
@@ -423,7 +423,7 @@ def _compute_nav_aspects(
                 start_year=start_year,
             )
             if sip:
-                aspects_data["sip_sim"] = sip
+                aspects_data["sip_simulation"] = sip
             else:
                 ctx.log.warning("mf_analyze: _compute_sip_sim returned None for amfi=%s", amfi_code)
         except Exception as exc:
@@ -477,7 +477,7 @@ def _general_mode_analyze(
         aspects_data["details"] = {k: v for k, v in details.items() if v is not None}
 
     # Compute NAV-based aspects
-    needs_nav = {"performance", "risk", "stress", "sip_sim"}
+    needs_nav = {"performance", "risk", "stress", "sip_simulation"}
     requested_nav_aspects = needs_nav.intersection(aspects)
     if requested_nav_aspects:
         nav_data = _compute_nav_aspects(ctx, amfi_code, aspects, monthly_amount, start_year)
@@ -501,7 +501,7 @@ def _general_mode_analyze(
             "performance": "fund_performance_card",
             "risk": "fund_risk_card",
             "stress": "fund_stress_card",
-            "sip_sim": "fund_sip_card",
+            "sip_simulation": "fund_sip_card",
         }
         ui_component = component_map.get(aspects[0], "fund_analysis_card")
     else:
@@ -583,8 +583,8 @@ def _mf_analyze_impl(
     if "details" in aspects:
         aspects_data["details"] = _compute_details(matched)
 
-    # Performance, risk, stress, sip_sim all require amfi_code
-    needs_nav = {"performance", "risk", "stress", "sip_sim"}
+    # Performance, risk, stress, sip_simulation all require amfi_code
+    needs_nav = {"performance", "risk", "stress", "sip_simulation"}
     requested_nav_aspects = needs_nav.intersection(aspects)
 
     if requested_nav_aspects and not amfi_code:
@@ -595,7 +595,7 @@ def _mf_analyze_impl(
                 f"No AMFI code for {scheme_name} — historical analysis unavailable.",
             )
         # Partial result: details only, with a note
-        aspects_data["_note"] = f"No AMFI code for {scheme_name}; historical analysis (performance/risk/stress/sip_sim) unavailable."
+        aspects_data["_note"] = f"No AMFI code for {scheme_name}; historical analysis (performance/risk/stress/sip_simulation) unavailable."
     elif requested_nav_aspects and amfi_code:
         nav_data = _compute_nav_aspects(ctx, amfi_code, aspects, monthly_amount, start_year)
         aspects_data.update(nav_data)
@@ -617,7 +617,7 @@ def _mf_analyze_impl(
             "performance": "fund_performance_card",
             "risk": "fund_risk_card",
             "stress": "fund_stress_card",
-            "sip_sim": "fund_sip_card",
+            "sip_simulation": "fund_sip_card",
         }
         ui_component = component_map.get(aspects[0], "fund_analysis_card")
     else:
@@ -653,16 +653,50 @@ def _mf_analyze_impl(
         "\n"
         "2. GENERAL MODE: If the user has NO portfolio OR the fund is NOT in their "
         "holdings, searches the AMFI database by name and returns public NAV-based "
-        "metrics (CAGR, volatility, Sharpe, max drawdown, crash stress tests, SIP "
-        "simulation). No portfolio upload required.\n"
+        "metrics. No portfolio upload required.\n"
         "\n"
-        "Use this tool for ANY mutual fund question — whether the user asks about "
-        "their own holding or any fund in the market. Examples:\n"
-        "- 'What is the 1-year return of Parag Parikh Flexi Cap?' → works even "
-        "without portfolio\n"
-        "- 'How did my ICICI Bluechip do in COVID crash?' → uses portfolio if "
-        "available, otherwise general lookup\n"
-        "- 'Compare risk of Axis Small Cap' → general lookup with risk aspect\n"
+        "ASPECTS — pass one or more of these strings in the aspects array:\n"
+        "\n"
+        '• "details" — Fund identity and current state. Portfolio mode: scheme name, '
+        "folio, AMC, plan (direct/regular), category, units, NAV, current value, "
+        "invested value, XIRR, expense ratio, day change, Morningstar rating, AUM, "
+        "risk label, last 10 transactions. General mode: scheme name, AMFI code, "
+        "category, plan, AMC, expense ratio.\n"
+        "  USE WHEN: user asks 'tell me about this fund', 'show my holding details', "
+        "'what is the expense ratio'.\n"
+        "\n"
+        '• "performance" — Historical CAGR returns: 1-year, 3-year, 5-year, 10-year, '
+        "and since inception. Also includes 3-year rolling consistency score "
+        "(% of rolling 3Y windows with positive returns).\n"
+        "  USE WHEN: user asks 'what is the return', 'how has it performed', "
+        "'1 year return', '5 year CAGR', 'is it consistent'.\n"
+        "\n"
+        '• "risk" — Risk metrics: annualized volatility (%), Sharpe ratio, '
+        "max drawdown (peak-to-trough % with dates and recovery time).\n"
+        "  USE WHEN: user asks 'how risky is this fund', 'volatility', 'Sharpe ratio', "
+        "'worst drawdown', 'is it safe'.\n"
+        "\n"
+        '• "stress" — Crash stress tests: how the fund performed during GFC (2008), '
+        "NBFC/IL&FS crisis (2018), and COVID crash (2020). Returns drawdown %, "
+        "peak/trough dates and NAVs, and recovery time in months.\n"
+        "  USE WHEN: user asks 'how did it do in COVID', 'crash performance', "
+        "'what happened in 2008', 'stress test'.\n"
+        "\n"
+        '• "sip_simulation" — Historical SIP simulation: what-if monthly SIP returns from '
+        "fund inception (or start_year). Returns total invested, final value, "
+        "absolute gain, and XIRR. Use monthly_amount param to set SIP amount "
+        "(default ₹10,000) and start_year to set start date.\n"
+        "  USE WHEN: user asks 'what if I did SIP', 'SIP returns', "
+        "'₹5000 monthly since 2015', 'lumpsum vs SIP'.\n"
+        "\n"
+        "CHOOSING ASPECTS:\n"
+        '- Return/CAGR questions → ["performance"]\n'
+        '- Risk/safety questions → ["risk"]\n'
+        '- Crash/stress questions → ["stress"]\n'
+        '- SIP what-if questions → ["sip_simulation"]\n'
+        '- General fund info → ["details"]\n'
+        '- Comprehensive analysis → ["details", "performance", "risk"]\n'
+        '- Full deep dive → ["details", "performance", "risk", "stress", "sip_simulation"]\n'
         "\n"
         "Do NOT refuse or ask the user to upload a PDF when they ask about a "
         "specific fund's public performance. This tool handles it automatically.\n"
@@ -685,16 +719,15 @@ def mf_analyze(
       "Axis Bluechip"). Searches user's portfolio first, then AMFI database.
     - user_id: The user's ID (from the profile context). Optional — auto-resolved
       from environment if not provided.
-    - aspects: Which analysis aspects to include. One or more of:
-        - "details" — basic fund info (portfolio: value + transactions; general: scheme info)
-        - "performance" — CAGR (1/3/5/10Y, inception), consistency score
-        - "risk" — volatility, Sharpe ratio, max drawdown
-        - "stress" — crash stress tests (GFC, NBFC, COVID)
-        - "sip_sim" — historical SIP simulation
-      Default: ["details"]. Use ["performance"] for return questions, or combine
-      multiple for a comprehensive view.
-    - monthly_amount: Monthly SIP amount for sip_sim aspect (default ₹10,000).
-    - start_year: Year to start SIP simulation from (default: fund inception).
+    - aspects: List of analysis aspects. Valid values:
+        - "details" — fund identity + current state (value, transactions in portfolio mode)
+        - "performance" — CAGR 1Y/3Y/5Y/10Y/inception + consistency score
+        - "risk" — volatility, Sharpe ratio, max drawdown with dates
+        - "stress" — crash stress tests (GFC 2008, NBFC 2018, COVID 2020)
+        - "sip_simulation" — historical SIP simulation (uses monthly_amount and start_year)
+      Default: ["details"]. Pass ["performance"] for return questions.
+    - monthly_amount: Monthly SIP amount for sip_simulation (default ₹10,000).
+    - start_year: Start year for SIP simulation (default: fund inception year).
     """
     # Authenticate — user_id from param or env
     try:
