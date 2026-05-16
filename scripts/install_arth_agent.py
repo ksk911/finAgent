@@ -96,6 +96,7 @@ def _build_agent_config(
                 "env": {
                     "ARTH_DB_PATH": db_path,
                     "ARTH_MCP_SECRET": mcp_secret,
+                    "ARTH_USER_ID": "1",
                 },
             }
         },

@@ -15,6 +15,20 @@ logging.basicConfig(
     stream=sys.stderr,
 )
 
+# Also log to a file for debugging (kiro-cli may not forward MCP server stderr)
+_log_file = os.environ.get("ARTH_MCP_LOG_FILE")
+if not _log_file:
+    # Default: write next to the DB file or in src/data/
+    _src_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _log_file = os.path.join(_src_dir, "..", "data", "mcp_server.log")
+
+_file_handler = logging.FileHandler(_log_file, mode="a")
+_file_handler.setLevel(logging.DEBUG)
+_file_handler.setFormatter(logging.Formatter(
+    "%(asctime)s [%(name)s] %(levelname)s: %(message)s"
+))
+logging.getLogger().addHandler(_file_handler)
+
 log = logging.getLogger("finagent.mcp_server")
 
 

@@ -10,8 +10,10 @@ from mcp.server.fastmcp import FastMCP
 mcp = FastMCP(
     name="arth-tools",
     instructions=(
-        "Arth MCP server — Indian financial advisor domain tools. "
-        "Every tool requires a valid HMAC envelope and user_id for authentication."
+        "Arth MCP server — Indian financial advisor domain tools.\n\n"
+        "AUTHENTICATION: Tools accept an optional `user_id` parameter. "
+        "Pass the user_id from the <profile> context (the integer value). "
+        "If omitted, the server resolves it from the environment automatically."
     ),
 )
 

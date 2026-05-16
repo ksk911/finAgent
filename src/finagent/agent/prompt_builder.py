@@ -75,7 +75,8 @@ def build(user_id: int, conversation_id: int, user_text: str) -> str:
         User: {user_text}
 
     The profile_json includes profile fields, goals, holdings, and snapshot
-    read fresh from the storage layer at call time.
+    read fresh from the storage layer at call time. It also includes the
+    user_id so the agent can pass it to tools if needed.
 
     Args:
         user_id: The authenticated user's ID.
@@ -87,6 +88,8 @@ def build(user_id: int, conversation_id: int, user_text: str) -> str:
         The fully wrapped prompt string.
     """
     context_data = _profile_to_dict(user_id)
+    # Include user_id in the context so the agent can pass it to tools
+    context_data["user_id"] = user_id
     profile_json = json.dumps(context_data, ensure_ascii=False, default=str)
 
     parts = ["<context>", f"<profile>{profile_json}</profile>", "</context>", "", f"User: {user_text}"]
@@ -98,7 +101,7 @@ def build(user_id: int, conversation_id: int, user_text: str) -> str:
 # Regex patterns for parsing the wrapped prompt.
 # Lenient on whitespace; tolerates absent snapshot.
 _PROFILE_RE = re.compile(
-    r"<context>\s*<profile>(.*?)</profile>\s*</context>",
+    r"<context>\s*<profile>(.*?)</profile>",
     re.DOTALL,
 )
 _USER_TEXT_RE = re.compile(

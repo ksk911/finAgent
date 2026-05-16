@@ -12,7 +12,7 @@ Validates: Requirement 5.3, 5.5, 16.1, 16.5
 
 import logging
 
-from finagent.mcp_server.context import CallContext, resolve_call_context, _make_error_response
+from finagent.mcp_server.context import CallContext, resolve_context_from_env, _make_error_response
 from finagent.mcp_server.server import mcp
 from finagent.storage import apply_extractions, apply_card_data
 
@@ -173,8 +173,6 @@ def _profile_collect_impl(
     )
 )
 def profile_collect(
-    envelope: dict,
-    user_id: int,
     profile_fields: dict | None = None,
     assets: list[dict] | None = None,
     loans: list[dict] | None = None,
@@ -203,10 +201,10 @@ def profile_collect(
       The data comes from assets[0] or profile_fields. Valid types: fd,
       realestate, gold, esop, loan, epf_ppf, nps, stocks, insurance, tax, mf.
     """
-    # Authenticate via HMAC envelope
+    # Authenticate via environment
     try:
-        ctx = resolve_call_context(envelope, user_id)
-    except (ValueError, RuntimeError) as exc:
+        ctx = resolve_context_from_env()
+    except RuntimeError as exc:
         _base_log.warning("Auth rejected: %s", str(exc))
         return _make_error_response("auth_error", str(exc))
 

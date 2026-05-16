@@ -39,6 +39,7 @@ log = logging.getLogger("finagent.agent.acp_manager")
 class SessionState(Enum):
     """Lifecycle state of an ACP session."""
 
+    IDLE = "idle"  # Pre-registered, awaiting server confirmation
     ACTIVE = "active"
     NEEDS_RELOAD = "needs_reload"
     CLOSED = "closed"
@@ -258,6 +259,10 @@ class ACPManager:
 
         req_id = self._alloc_id()
         self._prompt_request_sessions[req_id] = session_id
+
+        # Log the prompt (truncated for readability)
+        user_text = wrapped_text.split("User: ", 1)[-1][:80] if "User: " in wrapped_text else wrapped_text[:80]
+        log.info("💬 [ACP] prompt → session %s: \"%s...\"", session_id[:8], user_text)
 
         await self._send_request(req_id, "session/prompt", {
             "sessionId": session_id,
@@ -492,6 +497,13 @@ class ACPManager:
         if resume_session_id and can_load_session:
             session_file = Path.home() / ".kiro" / "sessions" / "cli" / f"{resume_session_id}.json"
             if session_file.exists():
+                # Pre-register the session entry so that any session/update
+                # notifications arriving while we await the load response
+                # get queued instead of dropped as "unknown session".
+                self._sessions[resume_session_id] = _SessionEntry(
+                    session_id=resume_session_id,
+                    state=SessionState.IDLE,
+                )
                 try:
                     load_req_id = self._alloc_id()
                     await self._send_request(load_req_id, "session/load", {
@@ -502,18 +514,24 @@ class ACPManager:
                     })
                     load_response = await self._wait_response(load_req_id, timeout=60.0)
 
-                    load_result = load_response.get("result", {})
-                    if "modes" in load_result or "sessionId" in load_result:
-                        session_id = resume_session_id
-                        self._sessions[session_id] = _SessionEntry(session_id=session_id)
-                        log.info("Session resumed: %s", session_id)
-                    elif "error" in load_response:
+                    if "error" in load_response:
+                        # Load failed — remove the pre-registered entry
+                        del self._sessions[resume_session_id]
                         log.warning(
                             "session/load failed for %s: %s — falling back to session/new",
                             resume_session_id,
                             load_response.get("error"),
                         )
+                    else:
+                        # Per ACP spec, session/load responds after replaying
+                        # all conversation history via session/update notifications.
+                        # A successful response may be null, {}, or contain modes/sessionId.
+                        session_id = resume_session_id
+                        self._sessions[session_id].state = SessionState.ACTIVE
+                        log.info("Session resumed: %s", session_id)
                 except (ACPSubprocessError, asyncio.TimeoutError) as exc:
+                    # Load failed — remove the pre-registered entry
+                    self._sessions.pop(resume_session_id, None)
                     log.warning(
                         "session/load failed for %s (%s), falling back to session/new",
                         resume_session_id,
@@ -551,11 +569,21 @@ class ACPManager:
         return session_id
 
     async def _try_load_session(self, session_id: str) -> bool:
-        """Try to load a session on a running subprocess. Returns True on success."""
+        """Try to load a session on a running subprocess. Returns True on success.
+
+        Per ACP spec, session/load triggers conversation replay via session/update
+        notifications BEFORE the response arrives. We pre-register the session so
+        those notifications get queued properly.
+        """
         from pathlib import Path
         session_file = Path.home() / ".kiro" / "sessions" / "cli" / f"{session_id}.json"
         if not session_file.exists():
             return False
+        # Pre-register so notifications arriving during load get queued
+        self._sessions[session_id] = _SessionEntry(
+            session_id=session_id,
+            state=SessionState.IDLE,
+        )
         try:
             req_id = self._alloc_id()
             await self._send_request(req_id, "session/load", {
@@ -565,13 +593,16 @@ class ACPManager:
                 "_meta": {"_kiro.dev/session_file": str(session_file)},
             })
             response = await self._wait_response(req_id, timeout=60.0)
-            result = response.get("result", {})
-            if "modes" in result or "sessionId" in result:
-                self._sessions[session_id] = _SessionEntry(session_id=session_id)
-                log.info("_try_load_session: loaded %s", session_id)
-                return True
-            return False
+            if "error" in response:
+                # Load failed — remove pre-registered entry
+                del self._sessions[session_id]
+                return False
+            # Success — per ACP spec, response arrives after all history is replayed
+            self._sessions[session_id].state = SessionState.ACTIVE
+            log.info("_try_load_session: loaded %s", session_id)
+            return True
         except (ACPSubprocessError, asyncio.TimeoutError):
+            self._sessions.pop(session_id, None)
             return False
 
     def has_session(self, session_id: str) -> bool:
@@ -654,6 +685,9 @@ class ACPManager:
             if session_id is not None:
                 # This is the final response for a prompt — deliver as end_turn
                 result = msg.get("result", {})
+                stop_reason = result.get("stopReason", "?")
+                log.info("✅ [ACP] end_turn: session %s, stopReason=%s",
+                         session_id[:8], stop_reason)
                 entry = self._sessions.get(session_id)
                 if entry:
                     event = ACPEvent(
@@ -688,6 +722,66 @@ class ACPManager:
         update = params.get("update") or {}
         session_update_kind = update.get("sessionUpdate", "unknown")
 
+        # Debug logging for ACP events
+        if session_update_kind == "tool_call":
+            title = update.get("title", "?")
+            tool_call_id = update.get("toolCallId", "?")
+            tool_input = update.get("input") or update.get("arguments") or update.get("params")
+            log.info("🔧 [ACP] tool_call: %s (id=%s)", title, tool_call_id)
+            if tool_input:
+                # Log the input arguments so we can see what was passed to the tool
+                try:
+                    input_str = json.dumps(tool_input, ensure_ascii=False) if not isinstance(tool_input, str) else tool_input
+                    log.info("🔧 [ACP] tool_call input: %s → %s", title, input_str[:500])
+                except (TypeError, ValueError):
+                    log.info("🔧 [ACP] tool_call input: %s → %r", title, tool_input)
+        elif session_update_kind == "tool_call_update":
+            status = update.get("status", "?")
+            tool_call_id = update.get("toolCallId", "?")
+            raw_output = update.get("rawOutput")
+            error = update.get("error") or update.get("errorMessage")
+            title = update.get("title", "?")
+            summary = ""
+            if raw_output:
+                try:
+                    parsed = json.loads(raw_output) if isinstance(raw_output, str) else raw_output
+                    if isinstance(parsed, dict):
+                        summary = parsed.get("agent_summary", "")[:100]
+                        # Log error fields from the tool result
+                        tool_error = parsed.get("error") or parsed.get("errorMessage") or parsed.get("message")
+                        if tool_error:
+                            log.warning("🔧 [ACP] tool_call RESULT ERROR: %s (id=%s) → %s",
+                                        title, tool_call_id, str(tool_error)[:300])
+                        # Log status code if present (e.g. HTTP status from API calls)
+                        status_code = parsed.get("status_code") or parsed.get("statusCode") or parsed.get("code")
+                        if status_code:
+                            log.info("🔧 [ACP] tool_call result status_code: %s (id=%s) → %s",
+                                     title, tool_call_id, status_code)
+                except (json.JSONDecodeError, TypeError):
+                    pass
+                # Always log the full rawOutput at DEBUG level for post-mortem analysis
+                raw_str = raw_output if isinstance(raw_output, str) else json.dumps(raw_output, ensure_ascii=False, default=str)
+                log.debug("🔧 [ACP] tool_call rawOutput: %s (id=%s) → %s",
+                          title, tool_call_id, raw_str[:1000])
+            # Log explicit error field on the update itself
+            if error:
+                log.warning("🔧 [ACP] tool_call_update ERROR: %s (id=%s) status=%s → %s",
+                            title, tool_call_id, status, str(error)[:300])
+            log.info("🔧 [ACP] tool_call_update: status=%s id=%s %s",
+                     status, tool_call_id, f"→ {summary}" if summary else "")
+        elif session_update_kind == "tool_call_chunk":
+            title = update.get("title", "?")
+            log.debug("🔧 [ACP] tool_call_chunk: %s", title)
+        elif session_update_kind == "agent_message_chunk":
+            content = update.get("content", {})
+            text = content.get("text", "") if isinstance(content, dict) else str(content)
+            # Log chunks that mention errors/issues at WARNING level for visibility
+            error_keywords = ("error", "issue", "fail", "unable", "cannot", "couldn't", "authentication")
+            if any(kw in text.lower() for kw in error_keywords):
+                log.warning("💬 [ACP] agent mentions error: %s", text[:200])
+            elif len(text) > 20:
+                log.debug("💬 [ACP] agent_message_chunk: %s...", text[:50])
+
         if not session_id:
             # Try to find the session from active prompts
             # Some notifications may not carry sessionId at top level
@@ -718,6 +812,14 @@ class ACPManager:
         """Route _kiro.dev/metadata to the active prompt session."""
         params = msg.get("params") or {}
         session_id = params.get("sessionId")
+
+        # Log turn cost and duration
+        metering = params.get("meteringUsage", [])
+        duration_ms = params.get("turnDurationMs")
+        if metering or duration_ms:
+            credits = sum(u.get("credits", 0) for u in metering if isinstance(u, dict))
+            log.info("📊 [ACP] turn complete: %.3f credits, %dms",
+                     credits, duration_ms or 0)
 
         # Metadata may not carry sessionId — deliver to all active sessions
         targets: list[_SessionEntry] = []

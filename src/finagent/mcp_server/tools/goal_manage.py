@@ -10,7 +10,7 @@ import logging
 from difflib import SequenceMatcher
 from typing import Literal
 
-from finagent.mcp_server.context import CallContext, resolve_call_context, _make_error_response
+from finagent.mcp_server.context import CallContext, resolve_context_from_env, _make_error_response
 from finagent.mcp_server.server import mcp
 from finagent.models.goal import Goal, GOAL_TEMPLATES
 from finagent.models.goal_calculator import calculate_goal
@@ -477,8 +477,6 @@ def _goal_manage_impl(
     )
 )
 def goal_manage(
-    envelope: dict,
-    user_id: int,
     action: str,
     goal_id: int | None = None,
     goal_name: str | None = None,
@@ -516,10 +514,10 @@ def goal_manage(
     - link_asset_id: Keyword to match a specific asset (e.g. "SBI" for FD,
       "Parag Parikh" for MF). If omitted, links the first matching asset.
     """
-    # Authenticate via HMAC envelope
+    # Authenticate via environment
     try:
-        ctx = resolve_call_context(envelope, user_id)
-    except (ValueError, RuntimeError) as exc:
+        ctx = resolve_context_from_env()
+    except RuntimeError as exc:
         _base_log.warning("Auth rejected: %s", str(exc))
         return _make_error_response("auth_error", str(exc))
 

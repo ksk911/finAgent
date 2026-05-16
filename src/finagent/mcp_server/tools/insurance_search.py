@@ -14,7 +14,7 @@ import logging
 from pathlib import Path
 from typing import Literal
 
-from finagent.mcp_server.context import CallContext, resolve_call_context, _make_error_response
+from finagent.mcp_server.context import CallContext, resolve_context_from_env, _make_error_response
 from finagent.mcp_server.server import mcp
 from finagent.storage import load_profile
 
@@ -173,8 +173,6 @@ def _insurance_search_impl(
     )
 )
 def insurance_search(
-    envelope: dict,
-    user_id: int,
     type: str = "term",
     cover_amount: int = 10000000,
     budget_monthly: int | None = None,
@@ -199,10 +197,10 @@ def insurance_search(
     - age: User's age in years. If not provided, auto-filled from the user's
       profile. Required for premium calculation.
     """
-    # Authenticate via HMAC envelope
+    # Authenticate via environment
     try:
-        ctx = resolve_call_context(envelope, user_id)
-    except (ValueError, RuntimeError) as exc:
+        ctx = resolve_context_from_env()
+    except RuntimeError as exc:
         _base_log.warning("Auth rejected: %s", str(exc))
         return _make_error_response("auth_error", str(exc))
 

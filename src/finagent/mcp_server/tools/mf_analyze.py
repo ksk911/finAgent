@@ -18,11 +18,12 @@ Validates: Requirement 5.3, 5.4, 5.6, 16.3, 16.5
 """
 
 import logging
+import os
 from difflib import SequenceMatcher
 from typing import Literal
 
 from finagent.analytics.nav_history import NAVHistoryEngine
-from finagent.mcp_server.context import CallContext, resolve_call_context, _make_error_response
+from finagent.mcp_server.context import CallContext, resolve_context_from_env, _make_error_response
 from finagent.mcp_server.server import mcp
 from finagent.storage import load_mf_assets
 
@@ -318,15 +319,22 @@ def _mf_analyze_impl(
 
     holdings = load_mf_assets(ctx.user_id)
     if not holdings:
+        ctx.log.warning("mf_analyze: no holdings found for user_id=%s", ctx.user_id)
         return _make_error_response(
             "no_data",
             "No mutual fund holdings found. Please upload a CAMS/KFintech PDF first.",
         )
 
+    ctx.log.info("mf_analyze: loaded %d holdings for user_id=%s", len(holdings), ctx.user_id)
+
     # Find the matching fund
     matched = _find_holding(match_kw, holdings)
     if not matched:
         names = ", ".join(h.scheme_name for h in holdings[:5])
+        ctx.log.warning(
+            "mf_analyze: no fund matching '%s' in %d holdings. Available: %s",
+            match, len(holdings), names,
+        )
         return _make_error_response(
             "not_found",
             f"No fund matching '{match}'. Available: {names}",
@@ -334,6 +342,10 @@ def _mf_analyze_impl(
 
     scheme_name = matched.scheme_name
     amfi_code = matched.amfi_code
+    ctx.log.info(
+        "mf_analyze: matched '%s' → scheme=%s, amfi_code=%s",
+        match_kw, scheme_name, amfi_code or "NONE",
+    )
     aspects_data: dict = {}
 
     # Compute each requested aspect
@@ -355,28 +367,48 @@ def _mf_analyze_impl(
         aspects_data["_note"] = f"No AMFI code for {scheme_name}; historical analysis (performance/risk/stress/sip_sim) unavailable."
     elif requested_nav_aspects and amfi_code:
         if "performance" in aspects:
-            perf = _compute_performance(amfi_code)
-            if perf:
-                aspects_data["performance"] = perf
+            try:
+                perf = _compute_performance(amfi_code)
+                if perf:
+                    aspects_data["performance"] = perf
+                else:
+                    ctx.log.warning("mf_analyze: _compute_performance returned None for amfi=%s", amfi_code)
+            except Exception as exc:
+                ctx.log.error("mf_analyze: _compute_performance FAILED for amfi=%s: %s", amfi_code, exc)
 
         if "risk" in aspects:
-            risk = _compute_risk(amfi_code)
-            if risk:
-                aspects_data["risk"] = risk
+            try:
+                risk = _compute_risk(amfi_code)
+                if risk:
+                    aspects_data["risk"] = risk
+                else:
+                    ctx.log.warning("mf_analyze: _compute_risk returned None for amfi=%s", amfi_code)
+            except Exception as exc:
+                ctx.log.error("mf_analyze: _compute_risk FAILED for amfi=%s: %s", amfi_code, exc)
 
         if "stress" in aspects:
-            stress = _compute_stress(amfi_code)
-            if stress:
-                aspects_data["stress"] = stress
+            try:
+                stress = _compute_stress(amfi_code)
+                if stress:
+                    aspects_data["stress"] = stress
+                else:
+                    ctx.log.warning("mf_analyze: _compute_stress returned None for amfi=%s", amfi_code)
+            except Exception as exc:
+                ctx.log.error("mf_analyze: _compute_stress FAILED for amfi=%s: %s", amfi_code, exc)
 
         if "sip_sim" in aspects:
-            sip = _compute_sip_sim(
-                amfi_code,
-                monthly_amount=monthly_amount or 10000,
-                start_year=start_year,
-            )
-            if sip:
-                aspects_data["sip_sim"] = sip
+            try:
+                sip = _compute_sip_sim(
+                    amfi_code,
+                    monthly_amount=monthly_amount or 10000,
+                    start_year=start_year,
+                )
+                if sip:
+                    aspects_data["sip_sim"] = sip
+                else:
+                    ctx.log.warning("mf_analyze: _compute_sip_sim returned None for amfi=%s", amfi_code)
+            except Exception as exc:
+                ctx.log.error("mf_analyze: _compute_sip_sim FAILED for amfi=%s: %s", amfi_code, exc)
 
     # Build the agent summary
     agent_summary = _build_agent_summary(scheme_name, aspects_data)
@@ -402,9 +434,10 @@ def _mf_analyze_impl(
         ui_component = "fund_analysis_card"
 
     ctx.log.info(
-        "mf_analyze: scheme=%s, aspects=%s",
+        "mf_analyze: scheme=%s, aspects=%s, aspects_computed=%s",
         scheme_name,
         aspects,
+        list(aspects_data.keys()),
     )
 
     return {
@@ -432,28 +465,20 @@ def _mf_analyze_impl(
     )
 )
 def mf_analyze(
-    envelope: dict,
-    user_id: int,
     match: str,
+    user_id: int | None = None,
     aspects: list[str] | None = None,
     monthly_amount: float | None = None,
     start_year: int | None = None,
 ) -> dict:
     """Analyze a mutual fund from the user's portfolio.
 
-    Returns deterministic stats including fund details, historical performance
-    (CAGR across periods), risk metrics (volatility, Sharpe ratio, max drawdown),
-    crash stress tests (GFC 2008, NBFC 2018, COVID 2020), and SIP simulation.
-
-    Use this tool when the user asks about a specific fund's performance, risk
-    profile, how it performed during market crashes, or what-if SIP returns.
-    Do NOT use this tool for general portfolio overview — that data is in the
-    user's profile context.
-
     Parameters:
     - match: Fund name keyword to search in the user's holdings (e.g. "Parag
       Parikh", "ICICI Small Cap", "Axis Bluechip"). Matches by substring first,
       then fuzzy matching.
+    - user_id: The user's ID (from the profile context). Optional — auto-resolved
+      from environment if not provided.
     - aspects: Which analysis aspects to include. One or more of:
         - "details" — basic fund info, current value, transactions
         - "performance" — CAGR (1/3/5/10Y, inception), consistency score
@@ -464,11 +489,11 @@ def mf_analyze(
     - monthly_amount: Monthly SIP amount for sip_sim aspect (default ₹10,000).
     - start_year: Year to start SIP simulation from (default: fund inception).
     """
-    # Authenticate via HMAC envelope
+    # Authenticate — user_id from param or env
     try:
-        ctx = resolve_call_context(envelope, user_id)
-    except (ValueError, RuntimeError) as exc:
-        _base_log.warning("Auth rejected: %s", str(exc))
+        ctx = resolve_context_from_env(user_id=user_id)
+    except RuntimeError as exc:
+        _base_log.warning("mf_analyze auth FAILED: %s", str(exc))
         return _make_error_response("auth_error", str(exc))
 
     # Default aspects

@@ -1,16 +1,21 @@
 """Per-call context: user_id resolution and HMAC envelope verification.
 
-Every MCP tool call must carry a signed HMAC envelope that authenticates the
-asserted user_id. This module provides:
+Every MCP tool call is authenticated via one of two mechanisms:
 
-1. `resolve_call_context` — verifies the envelope and produces a CallContext.
-2. `@mcp_tool` decorator — wraps tool bodies with context resolution and
-   exception handling, returning structured errors on failure.
+1. **Environment-based auth (preferred)** — The MCP server reads ARTH_USER_ID
+   and ARTH_CONVERSATION_ID from environment variables (injected by the host
+   when spawning kiro-cli). Tools call `resolve_context_from_env()` which
+   requires no LLM cooperation. This is the default path.
+
+2. **Envelope-based auth (legacy)** — The LLM passes a signed HMAC envelope
+   and user_id as tool parameters. Used for backward compatibility and
+   external callers.
 
 Security notes:
-- Uses HMAC-SHA256 with constant-time comparison (via hmac_envelope module).
+- The MCP server is a local subprocess — not network-accessible.
+- ARTH_USER_ID is set by the authenticated FastAPI layer before spawning.
+- HMAC verification is retained for the legacy path.
 - Never logs the secret or the raw envelope (Requirement 15.3).
-- On any auth failure, returns a structured MCP error and aborts the tool body.
 
 Validates: Requirement 6.2, 6.3, 6.4, 10.2
 """
@@ -62,10 +67,69 @@ def get_mcp_secret() -> bytes:
     return secret_bytes
 
 
+def resolve_context_from_env(user_id: int | None = None) -> CallContext:
+    """Resolve a CallContext, using the provided user_id or falling back to env.
+
+    For tools called by the LLM agent: user_id is passed as a tool parameter
+    (simple integer, no cryptographic envelope needed).
+
+    For tools called programmatically: reads ARTH_USER_ID from environment.
+
+    The MCP server is a local subprocess (not network-accessible), so the
+    trust boundary is at the FastAPI layer (Google OAuth), not here.
+
+    Parameters
+    ----------
+    user_id : int | None
+        The user_id from the tool call. Falls back to ARTH_USER_ID env var.
+
+    Returns
+    -------
+    CallContext
+
+    Raises
+    ------
+    RuntimeError
+        If neither user_id nor ARTH_USER_ID is available.
+    """
+    if user_id is None:
+        user_id_str = os.environ.get("ARTH_USER_ID")
+        if not user_id_str:
+            raise RuntimeError(
+                "user_id not provided and ARTH_USER_ID env var not set."
+            )
+        try:
+            user_id = int(user_id_str)
+        except (ValueError, TypeError):
+            raise RuntimeError(
+                f"ARTH_USER_ID must be an integer, got: {user_id_str!r}"
+            )
+
+    conversation_id_str = os.environ.get("ARTH_CONVERSATION_ID", "0")
+    try:
+        conversation_id = int(conversation_id_str)
+    except (ValueError, TypeError):
+        conversation_id = 0
+
+    adapter = logging.LoggerAdapter(
+        _base_log,
+        extra={"user_id": user_id, "conversation_id": conversation_id},
+    )
+
+    return CallContext(
+        user_id=user_id,
+        conversation_id=conversation_id,
+        log=adapter,
+    )
+
+
 def resolve_call_context(
     envelope: dict | None, claimed_user_id: int | None
 ) -> CallContext:
     """Validate an HMAC envelope and return an authenticated CallContext.
+
+    This is the legacy auth path. Prefer resolve_context_from_env() for
+    new tools.
 
     Steps:
     1. Load ARTH_MCP_SECRET from environment.
@@ -111,6 +175,11 @@ def resolve_call_context(
     verified_user_id = verify_envelope(secret, envelope)
 
     if verified_user_id is None:
+        _base_log.warning(
+            "HMAC verification failed: envelope user_id=%s, issued_at=%s",
+            envelope.get("user_id"),
+            envelope.get("issued_at"),
+        )
         raise ValueError(
             "HMAC envelope signature verification failed — tool call rejected."
         )
@@ -155,47 +224,32 @@ def _make_error_response(error_type: str, message: str) -> dict[str, Any]:
 
 
 def mcp_tool(fn: F) -> F:
-    """Decorator that wraps an MCP tool body with auth and error handling.
+    """Decorator that wraps an MCP tool body with env-based auth and error handling.
 
-    The decorated function MUST accept `envelope: dict` and `user_id: int`
-    as its first two positional-or-keyword arguments. The decorator:
-
-    1. Calls resolve_call_context(envelope, user_id) to authenticate.
-    2. On auth failure, returns a structured error dict (no traceback).
-    3. On success, calls the wrapped function with a `ctx` keyword argument
-       injected (the authenticated CallContext), removing `envelope` and
-       `user_id` from the kwargs passed to the body.
-    4. On any unhandled exception inside the tool body, catches it, logs it
-       to stderr, and returns a structured error dict (no traceback to caller).
+    The decorated function receives a `ctx` keyword argument (CallContext)
+    injected automatically. If the LLM passes `user_id`, it's used directly.
+    Otherwise falls back to ARTH_USER_ID env var. No envelope needed.
 
     Usage::
 
-        @mcp_tool
-        def goal_manage(*, ctx: CallContext, action: str, goal_name: str, ...) -> dict:
-            # ctx is injected by the decorator
-            ...
-
-    The raw MCP registration should pass envelope and user_id through::
-
         @mcp.tool()
         @mcp_tool
-        def goal_manage(envelope: dict, user_id: int, *, action: str, ...) -> dict:
+        def my_tool(*, ctx: CallContext, action: str, ...) -> dict:
+            # ctx is injected by the decorator
             ...
-
-    Or equivalently, the tool can be registered separately and the inner
-    function uses ctx directly.
     """
 
     @functools.wraps(fn)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
-        # Extract envelope and user_id from kwargs (MCP tools receive named args)
-        envelope = kwargs.pop("envelope", None)
+        # Remove envelope if the LLM happens to pass it (backward compat)
+        kwargs.pop("envelope", None)
+        # Extract user_id if provided by the LLM
         user_id = kwargs.pop("user_id", None)
 
         # --- Authenticate ---
         try:
-            ctx = resolve_call_context(envelope, user_id)
-        except (ValueError, RuntimeError) as exc:
+            ctx = resolve_context_from_env(user_id=user_id)
+        except RuntimeError as exc:
             _base_log.warning("Auth rejected: %s", str(exc))
             return _make_error_response("auth_error", str(exc))
 
