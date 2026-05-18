@@ -27,5 +27,7 @@ if [ -n "$NVM_BIN" ] && ! grep -q "$NVM_BIN" "$SVCFILE" 2>/dev/null; then
   NEED_RELOAD=1
 fi
 [ "$NEED_RELOAD" = "1" ] && sudo systemctl daemon-reload
+# Kill any stale process holding port 8001 (prevents restart failures)
+sudo fuser -k 8001/tcp 2>/dev/null || true
 sudo systemctl restart arth-beta
 echo "Beta updated and restarted ✅"
