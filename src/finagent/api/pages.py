@@ -119,16 +119,22 @@ async def blog_index():
 
 @router.get("/api/blogs")
 async def blog_api():
-    """Return published blog articles as JSON for client-side rendering."""
+    """Return published blog articles as JSON, newest first."""
     f = _DATA_DIR / "blogs.json"
     if not f.exists():
         return {}
     all_articles = json.loads(f.read_text())
-    # Only return published articles
-    return {
+    # Only published, sorted by date descending (newest = featured)
+    published = {
         slug: article for slug, article in all_articles.items()
         if article.get("status") == "published"
     }
+    sorted_slugs = sorted(
+        published.keys(),
+        key=lambda s: published[s].get("published") or "",
+        reverse=True,
+    )
+    return {slug: published[slug] for slug in sorted_slugs}
 
 
 @router.get("/blogs/{code}/{slug}", response_class=HTMLResponse)
@@ -145,28 +151,42 @@ async def blog_article(request: Request, code: str, slug: str = ""):
         return RedirectResponse(f"/blogs/{code}/{canonical_slug}", status_code=301)
     # Build base URL from request (works on any domain — beta, prod, localhost)
     base_url = str(request.base_url).rstrip("/")
+    # Canonical URL always points to production
+    canonical_url = f"https://askarth.com/blogs/{code}/{canonical_slug}"
     # Format published date
     pub_date = ""
     if article.get("published"):
         from datetime import datetime
         dt = datetime.strptime(article["published"], "%Y-%m-%d")
         pub_date = f'<span class="text-gray-400 ml-2">· {dt.strftime("%-d %b %Y")}</span>'
-    # OG meta: extract first ~160 chars of text for description
+    # Meta description: use explicit field, or extract from body
     import re
-    og_desc = re.sub(r'<[^>]+>', '', article["body"])[:160].strip() + "..."
+    meta_desc = article.get("meta_description", "")
+    if not meta_desc:
+        meta_desc = re.sub(r'<[^>]+>', '', article["body"])[:160].strip() + "..."
     og_image = article["image"]
     # Make image absolute URL for OG tags
     if og_image.startswith("/"):
         og_image = f"{base_url}{og_image}"
-    og_url = f"{base_url}/blogs/{code}/{canonical_slug}"
+    # FAQ structured data (JSON-LD)
+    faq_jsonld = ""
+    faqs = article.get("faqs")
+    if faqs:
+        faq_entities = [
+            {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}}
+            for q, a in faqs
+        ]
+        faq_schema = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": faq_entities}
+        faq_jsonld = f'<script type="application/ld+json">{json.dumps(faq_schema)}</script>'
     tpl = (_PAGES_DIR / "blog-template.html").read_text()
     return (tpl
         .replace("{{TITLE}}", article["title"])
         .replace("{{IMAGE}}", article["image"])
         .replace("{{READ_TIME}}", article["read_time"])
         .replace("{{PUBLISHED_DATE}}", pub_date)
-        .replace("{{OG_DESCRIPTION}}", og_desc)
+        .replace("{{META_DESCRIPTION}}", meta_desc)
         .replace("{{OG_IMAGE}}", og_image)
-        .replace("{{OG_URL}}", og_url)
+        .replace("{{CANONICAL_URL}}", canonical_url)
+        .replace("{{FAQ_JSONLD}}", faq_jsonld)
         .replace("{{BODY}}", article["body"])
     )
