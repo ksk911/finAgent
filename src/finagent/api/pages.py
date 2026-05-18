@@ -1,11 +1,14 @@
 """Page routes — HTML pages and changelog."""
 import json
+from datetime import date
 from pathlib import Path
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 
 router = APIRouter(tags=["pages"])
+
+DOMAIN = "https://askarth.com"
 _UI_DIR = Path(__file__).parent.parent.parent / "ui"
 _PAGES_DIR = _UI_DIR / "pages"
 _DATA_DIR = _UI_DIR / "data"
@@ -149,8 +152,6 @@ async def blog_article(request: Request, code: str, slug: str = ""):
     if slug != canonical_slug:
         from fastapi.responses import RedirectResponse
         return RedirectResponse(f"/blogs/{code}/{canonical_slug}", status_code=301)
-    # Build base URL from request (works on any domain — beta, prod, localhost)
-    base_url = str(request.base_url).rstrip("/")
     # Canonical URL always points to production
     canonical_url = f"https://askarth.com/blogs/{code}/{canonical_slug}"
     # Format published date
@@ -165,9 +166,10 @@ async def blog_article(request: Request, code: str, slug: str = ""):
     if not meta_desc:
         meta_desc = re.sub(r'<[^>]+>', '', article["body"])[:160].strip() + "..."
     og_image = article["image"]
-    # Make image absolute URL for OG tags
+    # Make image absolute URL for OG tags — always use production domain
+    # so social platforms can fetch the image (they can't reach localhost)
     if og_image.startswith("/"):
-        og_image = f"{base_url}{og_image}"
+        og_image = f"https://askarth.com{og_image}"
     # FAQ structured data (JSON-LD)
     faq_jsonld = ""
     faqs = article.get("faqs")
@@ -189,4 +191,75 @@ async def blog_article(request: Request, code: str, slug: str = ""):
         .replace("{{CANONICAL_URL}}", canonical_url)
         .replace("{{FAQ_JSONLD}}", faq_jsonld)
         .replace("{{BODY}}", article["body"])
+    )
+
+
+# --- SEO: sitemap.xml & robots.txt ---
+
+_STATIC_PAGES = [
+    ("/", "weekly", "1.0"),
+    ("/about", "monthly", "0.7"),
+    ("/blogs", "daily", "0.9"),
+    ("/privacy", "yearly", "0.3"),
+    ("/terms", "yearly", "0.3"),
+    ("/disclaimer", "yearly", "0.3"),
+    ("/reddit-tool", "monthly", "0.6"),
+    ("/careers", "monthly", "0.5"),
+]
+
+
+@router.get("/sitemap.xml", response_class=PlainTextResponse, include_in_schema=False)
+async def sitemap():
+    """Generate XML sitemap with static pages + published blog articles."""
+    urls: list[str] = []
+    today = date.today().isoformat()
+
+    for path, changefreq, priority in _STATIC_PAGES:
+        urls.append(
+            f"  <url>\n"
+            f"    <loc>{DOMAIN}{path}</loc>\n"
+            f"    <changefreq>{changefreq}</changefreq>\n"
+            f"    <priority>{priority}</priority>\n"
+            f"  </url>"
+        )
+
+    # Published blog articles
+    blogs_file = _DATA_DIR / "blogs.json"
+    if blogs_file.exists():
+        articles = json.loads(blogs_file.read_text())
+        for code, article in articles.items():
+            if article.get("status") != "published":
+                continue
+            slug = article.get("slug", "")
+            lastmod = article.get("published", today)
+            urls.append(
+                f"  <url>\n"
+                f"    <loc>{DOMAIN}/blogs/{code}/{slug}</loc>\n"
+                f"    <lastmod>{lastmod}</lastmod>\n"
+                f"    <changefreq>monthly</changefreq>\n"
+                f"    <priority>0.8</priority>\n"
+                f"  </url>"
+            )
+
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "\n".join(urls) + "\n"
+        '</urlset>\n'
+    )
+    return PlainTextResponse(xml, media_type="application/xml")
+
+
+@router.get("/robots.txt", response_class=PlainTextResponse, include_in_schema=False)
+async def robots():
+    """Serve robots.txt with sitemap reference."""
+    return PlainTextResponse(
+        f"User-agent: *\n"
+        f"Allow: /\n"
+        f"\n"
+        f"Disallow: /api/\n"
+        f"Disallow: /dev/\n"
+        f"\n"
+        f"Sitemap: {DOMAIN}/sitemap.xml\n",
+        media_type="text/plain",
     )
