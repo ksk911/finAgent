@@ -1,11 +1,11 @@
 """Integration test: MCP server boot → tools/list → tool call → DB write.
 
 Spins up `python -m finagent.mcp_server` as a subprocess with ARTH_DB_PATH
-and ARTH_MCP_SECRET set to test values. Speaks JSON-RPC `initialize` and
-`tools/list` over stdio, then calls `tools/call` for `goal_manage(action="create")`
-with a valid HMAC envelope. Asserts the goal lands in the temp DB.
+set to a test value. Speaks JSON-RPC `initialize` and `tools/list` over stdio,
+then calls `tools/call` for `goal_manage(action="create")` with a valid user_id.
+Asserts the goal lands in the temp DB.
 
-Validates: Requirement 5.1, 5.3, 5.4, 6.2, 6.3, 13.3
+Validates: Requirement 5.1, 5.3, 5.4, 13.3
 """
 
 import json
@@ -17,8 +17,6 @@ from pathlib import Path
 
 import pytest
 
-# The MCP secret used for both signing envelopes and the subprocess env.
-TEST_SECRET = "integration-test-secret-32bytes!"
 TEST_USER_ID = 1
 
 
@@ -58,7 +56,6 @@ def mcp_subprocess(seeded_db):
     Yields the subprocess handle. Terminates on fixture teardown.
     """
     env = os.environ.copy()
-    env["ARTH_MCP_SECRET"] = TEST_SECRET
     env["ARTH_DB_PATH"] = str(seeded_db)
     # Suppress noisy logs from polluting test output
     env["ARTH_MCP_LOG_LEVEL"] = "WARNING"
@@ -122,13 +119,6 @@ def _send_jsonrpc(proc, msg: dict, timeout: float = 10.0) -> dict | None:
     return json.loads(response_line)
 
 
-def _make_envelope(user_id: int = TEST_USER_ID, conversation_id: int = 1) -> dict:
-    """Create a valid HMAC envelope for the test user."""
-    from finagent.agent.hmac_envelope import make_envelope
-    secret = TEST_SECRET.encode("utf-8")
-    return make_envelope(secret, user_id, conversation_id)
-
-
 class TestMCPIntegration:
     """Integration test: full MCP server lifecycle over stdio."""
 
@@ -179,8 +169,6 @@ class TestMCPIntegration:
             )
 
         # --- Step 4: tools/call — create a goal via goal_manage ---
-        envelope = _make_envelope(user_id=TEST_USER_ID, conversation_id=1)
-
         resp = _send_jsonrpc(proc, {
             "jsonrpc": "2.0",
             "id": 3,
@@ -188,7 +176,6 @@ class TestMCPIntegration:
             "params": {
                 "name": "goal_manage",
                 "arguments": {
-                    "envelope": envelope,
                     "user_id": TEST_USER_ID,
                     "action": "create",
                     "goal_name": "Integration Test Goal",
@@ -243,8 +230,8 @@ class TestMCPIntegration:
         # Cleanup
         reset_engine()
 
-    def test_tool_call_with_invalid_envelope_rejected(self, mcp_subprocess, seeded_db):
-        """tools/call with an invalid HMAC envelope returns an auth error (Req 6.2, 6.3)."""
+    def test_tool_call_without_user_id_rejected(self, mcp_subprocess, seeded_db):
+        """tools/call without user_id returns an error (schema validation or auth)."""
         proc = mcp_subprocess
 
         # Initialize handshake
@@ -264,11 +251,7 @@ class TestMCPIntegration:
             "params": {},
         })
 
-        # Craft an envelope signed with the WRONG secret
-        from finagent.agent.hmac_envelope import make_envelope
-        wrong_secret = b"wrong-secret-definitely-not-right"
-        bad_envelope = make_envelope(wrong_secret, TEST_USER_ID, 1)
-
+        # Call without user_id — should be rejected (either by schema or auth)
         resp = _send_jsonrpc(proc, {
             "jsonrpc": "2.0",
             "id": 2,
@@ -276,8 +259,6 @@ class TestMCPIntegration:
             "params": {
                 "name": "goal_manage",
                 "arguments": {
-                    "envelope": bad_envelope,
-                    "user_id": TEST_USER_ID,
                     "action": "create",
                     "goal_name": "Should Not Exist",
                     "target_amount": 999999,
@@ -286,15 +267,25 @@ class TestMCPIntegration:
             },
         })
         assert resp is not None
-        assert "result" in resp, f"Expected 'result' in response, got: {resp}"
 
-        content = resp["result"].get("content", [])
-        assert len(content) > 0
-        tool_output = json.loads(content[0].get("text", "{}"))
-
-        # Should be an auth error (Requirement 6.3)
-        assert tool_output.get("error") is True
-        assert tool_output.get("error_type") == "auth_error"
+        # The server may return a JSON-RPC error (schema validation) or
+        # a result with an error payload (auth rejection). Either is acceptable.
+        if "error" in resp:
+            # JSON-RPC level error — schema validation rejected it
+            pass
+        else:
+            # Tool-level error response — may be JSON or plain text error
+            content = resp["result"].get("content", [])
+            assert len(content) > 0
+            text = content[0].get("text", "")
+            # FastMCP returns a plain-text validation error when required
+            # fields are missing, or our decorator returns a JSON error dict
+            if text.startswith("{"):
+                tool_output = json.loads(text)
+                assert tool_output.get("error") is True
+            else:
+                # Plain text error from FastMCP schema validation
+                assert "error" in text.lower() or "validation" in text.lower()
 
         # Verify nothing was written to the DB
         from finagent.storage.database import reset_engine, get_session

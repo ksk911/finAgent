@@ -9,23 +9,11 @@ import os
 import pytest
 
 from finagent.storage import load_profile, load_assets, save_profile
-from finagent.agent.hmac_envelope import make_envelope
 from finagent.mcp_server.tools.profile_collect import profile_collect
 from finagent.models.profile import UserProfile
 
 # The conftest test_db fixture creates user_id=1 (via get_or_create_user).
 TEST_USER_ID = 1
-
-
-@pytest.fixture(autouse=True)
-def set_mcp_secret(monkeypatch):
-    """Ensure ARTH_MCP_SECRET is set for HMAC envelope operations."""
-    monkeypatch.setenv("ARTH_MCP_SECRET", "test-secret-at-least-16-bytes!!")
-
-
-def _envelope(user_id=TEST_USER_ID, conversation_id=1):
-    secret = os.environ["ARTH_MCP_SECRET"].encode()
-    return make_envelope(secret, user_id, conversation_id)
 
 
 class TestProfileCollectScalarFields:

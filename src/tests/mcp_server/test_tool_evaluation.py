@@ -35,7 +35,7 @@ TEST_USER_ID = 1
 @pytest.fixture(autouse=True)
 def set_mcp_env(monkeypatch):
     """Set required env vars for MCP tool auth."""
-    monkeypatch.setenv("ARTH_MCP_SECRET", "test-secret-at-least-16-bytes!!")
+    pass
 
 
 # ---------------------------------------------------------------------------

@@ -33,8 +33,6 @@ import pytest
 # Timeout for each streaming response (seconds). LLM turns can be slow.
 STREAM_TIMEOUT = 180
 
-TEST_MCP_SECRET = "e2e-cutover-test-secret-at-least-32-bytes!"
-
 
 def _kiro_cli_available() -> bool:
     """Check if kiro-cli is available on PATH."""
@@ -130,7 +128,6 @@ class TestE2ECutoverMultiTurn:
                     "args": ["-m", "finagent.mcp_server"],
                     "env": {
                         "ARTH_DB_PATH": str(test_db),
-                        "ARTH_MCP_SECRET": TEST_MCP_SECRET,
                     },
                 }
             },
@@ -152,7 +149,6 @@ class TestE2ECutoverMultiTurn:
     @pytest.fixture(autouse=True)
     def setup_env(self, monkeypatch):
         """Set environment variables for the cutover path (no ARTH_ACP_MODE)."""
-        monkeypatch.setenv("ARTH_MCP_SECRET", TEST_MCP_SECRET)
         # Ensure ARTH_ACP_MODE is NOT set — cutover means ACP is the only path
         monkeypatch.delenv("ARTH_ACP_MODE", raising=False)
 

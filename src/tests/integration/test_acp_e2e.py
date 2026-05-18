@@ -27,7 +27,6 @@ ACP_TURN_TIMEOUT = 120
 # Timeout for session/new response (MCP server init can be slow)
 SESSION_NEW_TIMEOUT = 60
 
-TEST_MCP_SECRET = "e2e-test-secret-at-least-32-bytes-long!"
 TEST_USER_ID = 1
 
 
@@ -62,7 +61,7 @@ class TestACPE2EGoalCreate:
         )
         set_user_access_status(uid, "active")
 
-        # Create a default conversation for the user (required by HMAC envelope)
+        # Create a default conversation for the user
         from finagent.storage.conversation_ops import create_conversation
         create_conversation(uid, title="E2E Test Conversation")
 
@@ -104,7 +103,6 @@ class TestACPE2EGoalCreate:
                     "args": ["-m", "finagent.mcp_server"],
                     "env": {
                         "ARTH_DB_PATH": str(e2e_db),
-                        "ARTH_MCP_SECRET": TEST_MCP_SECRET,
                     },
                 }
             },
@@ -241,14 +239,6 @@ class TestACPE2EGoalCreate:
             assert session_id, f"No sessionId in response: {session_resp}"
 
             # --- Step 3: session/prompt — ask agent to create a goal ---
-            # Build an HMAC envelope the agent can pass to the MCP tool
-            from finagent.agent.hmac_envelope import make_envelope
-            envelope = make_envelope(
-                TEST_MCP_SECRET.encode("utf-8"),
-                user_id=TEST_USER_ID,
-                conversation_id=1,
-            )
-
             prompt_text = (
                 f"You have access to the goal_manage tool. "
                 f"Please create a goal with these exact parameters:\n"
@@ -256,8 +246,7 @@ class TestACPE2EGoalCreate:
                 f"- goal_name: E2E Retirement Fund\n"
                 f"- target_amount: 5000000\n"
                 f"- target_date: 2045-01-01\n"
-                f"- user_id: {TEST_USER_ID}\n"
-                f"- envelope: {json.dumps(envelope)}\n\n"
+                f"- user_id: {TEST_USER_ID}\n\n"
                 f"Call the goal_manage tool now with these parameters. "
                 f"Do not ask for confirmation."
             )

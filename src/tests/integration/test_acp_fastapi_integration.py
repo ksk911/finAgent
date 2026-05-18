@@ -244,7 +244,6 @@ def mock_kiro_script(tmp_path) -> Path:
 def acp_mode_env(monkeypatch):
     """Enable ACP mode for the test."""
     monkeypatch.setenv("ARTH_ACP_MODE", "1")
-    monkeypatch.setenv("ARTH_MCP_SECRET", "test-secret-at-least-32-bytes-long!")
 
 
 @pytest.fixture

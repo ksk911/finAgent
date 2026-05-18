@@ -14,7 +14,7 @@ Schema changes use Alembic so the migration runs against any SQLAlchemy-supporte
 
 The detailed technical design is referenced from `design.md` (which includes `docs/agent-acp-design.md`). These requirements describe behaviour and quality attributes; the design owns the implementation approach; the tasks document (next phase) owns the breakdown of work.
 
-Phase 0 (verifying the ACP wire format with `scripts/acp_probe.py`) is already complete and treated as a known capability.
+Phase 0 (verifying the ACP wire format) is already complete and treated as a known capability.
 
 ## Glossary
 

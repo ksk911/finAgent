@@ -2,8 +2,6 @@
 import os
 import pytest
 
-os.environ.setdefault("ARTH_MCP_SECRET", "test-secret-at-least-16-bytes!!")
-
 
 def test_tool_registered():
     """goal_manage appears in the MCP server's tool list."""

@@ -14,9 +14,6 @@ from unittest.mock import patch, MagicMock
 
 import pytest
 
-# Set the MCP secret before importing the tool module
-os.environ.setdefault("ARTH_MCP_SECRET", "test-secret-minimum-16-bytes!!")
-
 from finagent.mcp_server.context import CallContext
 from finagent.mcp_server.tools.insurance_search import (
     _insurance_search_impl,

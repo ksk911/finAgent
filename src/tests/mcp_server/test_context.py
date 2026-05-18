@@ -1,8 +1,8 @@
 """Unit tests for finagent.mcp_server.context.
 
 Covers:
-- resolve_call_context: valid envelope returns context; missing envelope rejected;
-  wrong secret rejected; mismatched user_id rejected.
+- resolve_context_from_env: valid user_id returns context; missing user_id rejected;
+  invalid user_id rejected.
 - @mcp_tool decorator: auth failure returns structured error; unhandled exception
   inside the tool body produces a structured error and the process keeps running.
 
@@ -16,129 +16,62 @@ from unittest.mock import patch
 
 import pytest
 
-from finagent.agent.hmac_envelope import make_envelope
 from finagent.mcp_server.context import (
     CallContext,
     _make_error_response,
-    get_mcp_secret,
     mcp_tool,
-    resolve_call_context,
+    resolve_context_from_env,
 )
 
-# A valid test secret (>= 16 bytes)
-TEST_SECRET = b"test-secret-for-mcp-context-32b!"
-TEST_SECRET_STR = TEST_SECRET.decode("utf-8")
-
-
-@pytest.fixture(autouse=True)
-def _set_mcp_secret():
-    """Ensure ARTH_MCP_SECRET is set for all tests in this module."""
-    with patch.dict(os.environ, {"ARTH_MCP_SECRET": TEST_SECRET_STR}):
-        yield
-
 
 # ---------------------------------------------------------------------------
-# resolve_call_context tests
+# resolve_context_from_env tests
 # ---------------------------------------------------------------------------
 
 
-class TestResolveCallContext:
-    """Tests for resolve_call_context."""
+class TestResolveContextFromEnv:
+    """Tests for resolve_context_from_env."""
 
-    def test_valid_envelope_returns_context(self) -> None:
-        envelope = make_envelope(TEST_SECRET, user_id=42, conversation_id=7)
-        ctx = resolve_call_context(envelope, claimed_user_id=42)
+    def test_valid_user_id_returns_context(self) -> None:
+        ctx = resolve_context_from_env(user_id=42)
 
         assert isinstance(ctx, CallContext)
         assert ctx.user_id == 42
-        assert ctx.conversation_id == 7
         assert ctx.log is not None
 
     def test_context_logger_has_bound_fields(self) -> None:
-        envelope = make_envelope(TEST_SECRET, user_id=10, conversation_id=3)
-        ctx = resolve_call_context(envelope, claimed_user_id=10)
+        with patch.dict(os.environ, {"ARTH_CONVERSATION_ID": "7"}):
+            ctx = resolve_context_from_env(user_id=10)
 
         assert ctx.log.extra["user_id"] == 10
-        assert ctx.log.extra["conversation_id"] == 3
+        assert ctx.log.extra["conversation_id"] == 7
 
-    def test_missing_envelope_rejected(self) -> None:
-        with pytest.raises(ValueError, match="Missing HMAC envelope"):
-            resolve_call_context(None, claimed_user_id=1)
+    def test_conversation_id_from_env(self) -> None:
+        with patch.dict(os.environ, {"ARTH_CONVERSATION_ID": "99"}):
+            ctx = resolve_context_from_env(user_id=1)
+        assert ctx.conversation_id == 99
 
-    def test_non_dict_envelope_rejected(self) -> None:
-        with pytest.raises(ValueError, match="must be a dict"):
-            resolve_call_context("not-a-dict", claimed_user_id=1)  # type: ignore[arg-type]
+    def test_conversation_id_defaults_to_zero(self) -> None:
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ARTH_CONVERSATION_ID", None)
+            ctx = resolve_context_from_env(user_id=1)
+        assert ctx.conversation_id == 0
 
-    def test_envelope_missing_keys_rejected(self) -> None:
-        with pytest.raises(ValueError, match="missing keys"):
-            resolve_call_context({"user_id": 1}, claimed_user_id=1)
+    def test_none_user_id_rejected(self) -> None:
+        with pytest.raises(RuntimeError, match="user_id is required"):
+            resolve_context_from_env(user_id=None)
 
-    def test_none_claimed_user_id_rejected(self) -> None:
-        envelope = make_envelope(TEST_SECRET, user_id=5, conversation_id=1)
-        with pytest.raises(ValueError, match="claimed user_id is required"):
-            resolve_call_context(envelope, claimed_user_id=None)
+    def test_zero_user_id_rejected(self) -> None:
+        with pytest.raises(RuntimeError, match="positive integer"):
+            resolve_context_from_env(user_id=0)
 
-    def test_wrong_secret_rejected(self) -> None:
-        wrong_secret = b"wrong-secret-at-least-16-bytes!!"
-        envelope = make_envelope(wrong_secret, user_id=42, conversation_id=7)
-        with pytest.raises(ValueError, match="signature verification failed"):
-            resolve_call_context(envelope, claimed_user_id=42)
+    def test_negative_user_id_rejected(self) -> None:
+        with pytest.raises(RuntimeError, match="positive integer"):
+            resolve_context_from_env(user_id=-1)
 
-    def test_tampered_sig_rejected(self) -> None:
-        envelope = make_envelope(TEST_SECRET, user_id=42, conversation_id=7)
-        sig = envelope["sig"]
-        envelope["sig"] = sig[:-1] + ("X" if sig[-1] != "X" else "Y")
-        with pytest.raises(ValueError, match="signature verification failed"):
-            resolve_call_context(envelope, claimed_user_id=42)
-
-    def test_mismatched_user_id_rejected(self) -> None:
-        envelope = make_envelope(TEST_SECRET, user_id=42, conversation_id=7)
-        with pytest.raises(ValueError, match="user_id mismatch"):
-            resolve_call_context(envelope, claimed_user_id=99)
-
-    def test_tampered_payload_rejected(self) -> None:
-        envelope = make_envelope(TEST_SECRET, user_id=42, conversation_id=7)
-        envelope["conversation_id"] = 999  # tamper
-        with pytest.raises(ValueError, match="signature verification failed"):
-            resolve_call_context(envelope, claimed_user_id=42)
-
-    def test_missing_secret_env_raises_runtime_error(self) -> None:
-        envelope = make_envelope(TEST_SECRET, user_id=1, conversation_id=1)
-        with patch.dict(os.environ, {}, clear=True):
-            os.environ.pop("ARTH_MCP_SECRET", None)
-            with pytest.raises(RuntimeError, match="ARTH_MCP_SECRET"):
-                resolve_call_context(envelope, claimed_user_id=1)
-
-    def test_short_secret_env_raises_runtime_error(self) -> None:
-        envelope = make_envelope(TEST_SECRET, user_id=1, conversation_id=1)
-        with patch.dict(os.environ, {"ARTH_MCP_SECRET": "short"}):
-            with pytest.raises(RuntimeError, match="at least 16 bytes"):
-                resolve_call_context(envelope, claimed_user_id=1)
-
-
-# ---------------------------------------------------------------------------
-# get_mcp_secret tests
-# ---------------------------------------------------------------------------
-
-
-class TestGetMcpSecret:
-    """Tests for get_mcp_secret."""
-
-    def test_returns_bytes(self) -> None:
-        secret = get_mcp_secret()
-        assert isinstance(secret, bytes)
-        assert secret == TEST_SECRET
-
-    def test_raises_on_missing(self) -> None:
-        with patch.dict(os.environ, {}, clear=True):
-            os.environ.pop("ARTH_MCP_SECRET", None)
-            with pytest.raises(RuntimeError, match="not set"):
-                get_mcp_secret()
-
-    def test_raises_on_short(self) -> None:
-        with patch.dict(os.environ, {"ARTH_MCP_SECRET": "tiny"}):
-            with pytest.raises(RuntimeError, match="at least 16 bytes"):
-                get_mcp_secret()
+    def test_non_int_user_id_rejected(self) -> None:
+        with pytest.raises(RuntimeError, match="positive integer"):
+            resolve_context_from_env(user_id="hello")  # type: ignore[arg-type]
 
 
 # ---------------------------------------------------------------------------
@@ -147,7 +80,7 @@ class TestGetMcpSecret:
 
 
 class TestMcpToolDecorator:
-    """Tests for the @mcp_tool decorator (env-based auth, no HMAC)."""
+    """Tests for the @mcp_tool decorator (env-based auth)."""
 
     def test_valid_call_passes_context_to_body(self) -> None:
         @mcp_tool
@@ -250,13 +183,12 @@ class TestMcpToolDecorator:
         }
 
     def test_envelope_kwarg_is_silently_ignored(self) -> None:
-        """If the LLM passes envelope, it's stripped without error."""
+        """If the LLM passes envelope, it's stripped without error (backward compat)."""
         @mcp_tool
         def my_tool(*, ctx: CallContext) -> dict:
             return {"ok": True}
 
-        envelope = make_envelope(TEST_SECRET, user_id=1, conversation_id=1)
-        result = my_tool(envelope=envelope, user_id=1)
+        result = my_tool(envelope={"fake": "envelope"}, user_id=1)
         assert result == {"ok": True}
 
 
@@ -269,11 +201,11 @@ class TestMakeErrorResponse:
     """Tests for the error response builder."""
 
     def test_structure(self) -> None:
-        resp = _make_error_response("auth_error", "bad envelope")
+        resp = _make_error_response("auth_error", "bad request")
         assert resp == {
             "error": True,
             "error_type": "auth_error",
-            "message": "bad envelope",
+            "message": "bad request",
         }
 
     def test_tool_error_type(self) -> None:

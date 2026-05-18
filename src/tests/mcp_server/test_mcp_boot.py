@@ -14,7 +14,6 @@ def mcp_server_process(tmp_path):
     """Start the MCP server as a subprocess and yield it."""
     db_path = str(tmp_path / "test.db")
     env = os.environ.copy()
-    env["ARTH_MCP_SECRET"] = "test-secret-for-verification-1234"
     env["ARTH_DB_PATH"] = db_path
 
     proc = subprocess.Popen(

@@ -125,7 +125,7 @@ class ACPManager:
                  Defaults to the value of ``ARTH_ACP_CWD`` env var, or the
                  current working directory if unset.
             extra_env: Additional environment variables injected into the
-                       subprocess (e.g. ARTH_MCP_SECRET per R6 #6).
+                       subprocess.
             max_sessions: Maximum number of sessions to keep in memory before
                           evicting the least-recently-used idle sessions.
             idle_timeout_s: Seconds of inactivity after which a session becomes
@@ -460,12 +460,6 @@ class ACPManager:
         # Build environment: inherit current env + inject extras
         env = os.environ.copy()
         env.update(self._extra_env)
-
-        # Ensure ARTH_MCP_SECRET is in the env (R6 #6)
-        if "ARTH_MCP_SECRET" not in env:
-            secret = os.environ.get("ARTH_MCP_SECRET")
-            if secret:
-                env["ARTH_MCP_SECRET"] = secret
 
         log.info(
             "Spawning kiro-cli acp --agent %s (cwd=%s)",

@@ -25,8 +25,6 @@ import pytest
 # Timeout for the streaming response (seconds). LLM turns can be slow.
 STREAM_TIMEOUT = 180
 
-TEST_MCP_SECRET = "e2e-chat-test-secret-at-least-32-bytes!"
-
 
 def _kiro_cli_available() -> bool:
     """Check if kiro-cli is available on PATH."""
@@ -79,7 +77,6 @@ class TestACPChatStreamE2E:
                     "args": ["-m", "finagent.mcp_server"],
                     "env": {
                         "ARTH_DB_PATH": str(test_db),
-                        "ARTH_MCP_SECRET": TEST_MCP_SECRET,
                     },
                 }
             },
@@ -102,7 +99,6 @@ class TestACPChatStreamE2E:
     def acp_env(self, monkeypatch):
         """Set environment variables for ACP mode."""
         monkeypatch.setenv("ARTH_ACP_MODE", "1")
-        monkeypatch.setenv("ARTH_MCP_SECRET", TEST_MCP_SECRET)
 
     @pytest.fixture
     def conversation_for_user(self):

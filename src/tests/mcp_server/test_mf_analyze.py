@@ -14,7 +14,6 @@ from unittest.mock import patch, MagicMock
 
 import pytest
 
-from finagent.agent.hmac_envelope import make_envelope
 from finagent.models.mf import MFHolding, MFTransaction
 from finagent.storage import (
     get_or_create_user,
@@ -35,17 +34,6 @@ from finagent.mcp_server.context import CallContext
 
 # The conftest test_db fixture creates user_id=1 (via get_or_create_user).
 TEST_USER_ID = 1
-
-
-@pytest.fixture(autouse=True)
-def set_mcp_secret(monkeypatch):
-    """Ensure ARTH_MCP_SECRET is set for HMAC envelope operations."""
-    monkeypatch.setenv("ARTH_MCP_SECRET", "test-secret-at-least-16-bytes!!")
-
-
-def _envelope(user_id=TEST_USER_ID, conversation_id=1):
-    secret = os.environ["ARTH_MCP_SECRET"].encode()
-    return make_envelope(secret, user_id, conversation_id)
 
 
 def _make_holding(

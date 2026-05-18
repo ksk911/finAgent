@@ -7,24 +7,12 @@ import os
 import pytest
 
 from finagent.storage import save_goal, load_goals, load_assets
-from finagent.agent.hmac_envelope import make_envelope
 from finagent.mcp_server.tools.goal_manage import goal_manage
 from finagent.models.goal import Goal
 
 # The conftest test_db fixture creates user_id=1 (via get_or_create_user).
 # We use that same user for all tests.
 TEST_USER_ID = 1
-
-
-@pytest.fixture(autouse=True)
-def set_mcp_secret(monkeypatch):
-    """Ensure ARTH_MCP_SECRET is set for HMAC envelope operations."""
-    monkeypatch.setenv("ARTH_MCP_SECRET", "test-secret-at-least-16-bytes!!")
-
-
-def _envelope(user_id=TEST_USER_ID, conversation_id=1):
-    secret = os.environ["ARTH_MCP_SECRET"].encode()
-    return make_envelope(secret, user_id, conversation_id)
 
 
 class TestGoalManageCreate:

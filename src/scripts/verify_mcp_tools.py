@@ -6,7 +6,7 @@ This script:
 1. Spawns the MCP server as a subprocess on stdio.
 2. Sends the JSON-RPC `initialize` handshake (newline-delimited JSON).
 3. Sends `tools/list` and asserts exactly four tools are registered.
-4. Validates each tool has `envelope` and `user_id` in its input schema.
+4. Validates each tool has `user_id` in its input schema.
 5. Prints a summary and exits 0 on success, 1 on failure.
 
 Usage:
@@ -23,7 +23,6 @@ import time
 EXPECTED_TOOLS = {"goal_manage", "profile_collect", "mf_analyze", "insurance_search"}
 
 # Ensure required env vars are set for the MCP server to boot
-os.environ.setdefault("ARTH_MCP_SECRET", "test-secret-at-least-16-bytes-long")
 os.environ.setdefault("ARTH_DB_PATH", ":memory:")
 
 
@@ -137,22 +136,16 @@ def main():
             return 1
         print(f"  ✓ Exactly {len(EXPECTED_TOOLS)} tools registered as expected")
 
-        # Step 4: Validate each tool has envelope and user_id in schema
-        print(f"\n[4] Validating tool schemas (envelope + user_id args)...")
+        # Step 4: Validate each tool has user_id in schema
+        print(f"\n[4] Validating tool schemas (user_id arg)...")
         all_valid = True
         for tool in sorted(tools, key=lambda t: t["name"]):
             name = tool["name"]
             schema = tool.get("inputSchema", {})
             properties = schema.get("properties", {})
-            has_envelope = "envelope" in properties
             has_user_id = "user_id" in properties
 
             status_parts = []
-            if has_envelope:
-                status_parts.append("envelope ✓")
-            else:
-                status_parts.append("envelope ✗")
-                all_valid = False
             if has_user_id:
                 status_parts.append("user_id ✓")
             else:
@@ -168,14 +161,14 @@ def main():
                 status_parts.append(f"description ({len(desc)} chars) ✗")
                 all_valid = False
 
-            symbol = "✓" if (has_envelope and has_user_id and desc_ok) else "✗"
+            symbol = "✓" if (has_user_id and desc_ok) else "✗"
             print(f"  {symbol} {name}: {', '.join(status_parts)}")
 
         if not all_valid:
             print("\n  ✗ Some tools are missing required args or descriptions")
             return 1
 
-        print(f"\n  ✓ All tools have envelope, user_id, and meaningful descriptions")
+        print(f"\n  ✓ All tools have user_id and meaningful descriptions")
 
         # Step 5: Summary
         print("\n" + "=" * 60)
@@ -184,8 +177,7 @@ def main():
         print(f"\nThe MCP server advertises exactly {len(EXPECTED_TOOLS)} tools:")
         for tool in sorted(tools, key=lambda t: t["name"]):
             print(f"  • {tool['name']}")
-        print("\nEach tool includes `envelope: dict` and `user_id: int` arguments")
-        print("for HMAC authentication at the boundary.")
+        print("\nEach tool includes `user_id: int` for authentication at the boundary.")
         return 0
 
     except Exception as exc:

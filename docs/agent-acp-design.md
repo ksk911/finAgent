@@ -23,7 +23,7 @@ Replace the regex-parsed `[ACTION: ...]` action system with native tool calling 
 | Session storage | N/A (regex was stateless) | Three places: kiro-cli RAM, `~/.kiro/sessions/cli/<uuid>.{json,jsonl}` on the host, our `conversations` table (the pointer); see §Session storage |
 | Cost model | Per-token API billing (or CLI-free) | Kiro Pro plan credits (much cheaper than direct API at this volume) |
 
-The verification probe (`scripts/acp_probe.py`) confirms ACP works: a tool-using turn produced typed `tool_call` and `tool_call_update` events, streamed `agent_message_chunk`s, and ended with `stopReason: "end_turn"`. Cost was ~0.05 credits.
+A verification probe (Phase 0 spike, now removed) confirmed ACP works: a tool-using turn produced typed `tool_call` and `tool_call_update` events, streamed `agent_message_chunk`s, and ended with `stopReason: "end_turn"`. Cost was ~0.05 credits.
 
 ---
 
@@ -548,7 +548,7 @@ The MCP tool returns this structured shape. The ACPManager extracts `agent_summa
 
 ### Phase 0: Spike (this week, 2 days)
 
-- [x] Verify ACP wire format with `scripts/acp_probe.py`. **Done.**
+- [x] Verify ACP wire format (probe script removed after completion). **Done.**
 - [ ] Build minimal MCP server with one tool (`goal_create`).
 - [ ] Update `arth-probe` agent config to mount the MCP server.
 - [ ] Run a tool-using turn end-to-end: probe → kiro-cli → MCP → goal saved → events streamed.
@@ -720,7 +720,7 @@ The previous draft of this doc had these as open questions. They are now committ
 
 ## Appendix A — Probe transcript reference
 
-See `scripts/acp_probe.py` and `~/acp_probe_received.json`. Summary of events for one tool-using turn:
+Summary of events observed during the Phase 0 probe for one tool-using turn:
 
 ```
 client → initialize
