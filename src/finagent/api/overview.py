@@ -203,7 +203,7 @@ def _nudges(user_id: int, profile: UserProfile | None, goals: list, holdings: li
     # Stale data check
     assets = load_assets(user_id)
     if assets:
-        from finagent.freshness import get_confidence, freshness_label
+        from finagent.analytics.freshness import get_confidence, freshness_label
         stale = []
         for a in assets:
             conf = get_confidence(a.get("asset_type", ""), a.get("updated_at"))

@@ -23,7 +23,7 @@ from finagent.storage import (
     load_profile, load_goals, load_holdings, get_latest_snapshot,
     load_assets,
 )
-from finagent.freshness import get_confidence, freshness_label, get_stale_fields
+from finagent.analytics.freshness import get_confidence, freshness_label, get_stale_fields
 
 
 def _profile_to_dict(user_id: int) -> dict[str, Any]:
