@@ -14,9 +14,9 @@ def _make_ctx(user_id: int) -> CallContext:
     """Build a minimal CallContext for test use."""
     adapter = logging.LoggerAdapter(
         logging.getLogger("finagent.test"),
-        extra={"user_id": user_id, "conversation_id": 0},
+        extra={"user_id": user_id},
     )
-    return CallContext(user_id=user_id, conversation_id=0, log=adapter)
+    return CallContext(user_id=user_id, log=adapter)
 
 
 async def create_goal(params: dict, user_id: int, context: dict) -> dict:

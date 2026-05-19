@@ -11,9 +11,6 @@ Validates: Requirement 6.2, 6.3, 6.4, 10.2
 
 from __future__ import annotations
 
-import os
-from unittest.mock import patch
-
 import pytest
 
 from finagent.mcp_server.context import (
@@ -40,22 +37,9 @@ class TestResolveContextFromEnv:
         assert ctx.log is not None
 
     def test_context_logger_has_bound_fields(self) -> None:
-        with patch.dict(os.environ, {"ARTH_CONVERSATION_ID": "7"}):
-            ctx = resolve_context_from_env(user_id=10)
+        ctx = resolve_context_from_env(user_id=10)
 
         assert ctx.log.extra["user_id"] == 10
-        assert ctx.log.extra["conversation_id"] == 7
-
-    def test_conversation_id_from_env(self) -> None:
-        with patch.dict(os.environ, {"ARTH_CONVERSATION_ID": "99"}):
-            ctx = resolve_context_from_env(user_id=1)
-        assert ctx.conversation_id == 99
-
-    def test_conversation_id_defaults_to_zero(self) -> None:
-        with patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("ARTH_CONVERSATION_ID", None)
-            ctx = resolve_context_from_env(user_id=1)
-        assert ctx.conversation_id == 0
 
     def test_none_user_id_rejected(self) -> None:
         with pytest.raises(RuntimeError, match="user_id is required"):

@@ -32,9 +32,9 @@ from finagent.mcp_server.tools.insurance_search import (
 def ctx():
     """Create a test CallContext."""
     adapter = logging.LoggerAdapter(
-        logging.getLogger("test"), extra={"user_id": 1, "conversation_id": 1}
+        logging.getLogger("test"), extra={"user_id": 1}
     )
-    return CallContext(user_id=1, conversation_id=1, log=adapter)
+    return CallContext(user_id=1, log=adapter)
 
 
 @pytest.fixture
