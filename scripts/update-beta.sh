@@ -13,7 +13,7 @@ source .venv/bin/activate
 pip install -e . --quiet
 
 # Ensure DEV_MODE and PATH are set in beta service
-SVCFILE=/etc/systemd/system/finbestie-beta.service
+SVCFILE=/etc/systemd/system/arth-beta.service
 NEED_RELOAD=0
 if ! grep -q 'DEV_MODE' "$SVCFILE" 2>/dev/null; then
   sudo sed -i '/\[Service\]/a Environment=DEV_MODE=1' "$SVCFILE"
@@ -27,5 +27,7 @@ if [ -n "$NVM_BIN" ] && ! grep -q "$NVM_BIN" "$SVCFILE" 2>/dev/null; then
   NEED_RELOAD=1
 fi
 [ "$NEED_RELOAD" = "1" ] && sudo systemctl daemon-reload
-sudo systemctl restart finbestie-beta
+# Kill any stale process holding port 8001 (prevents restart failures)
+sudo fuser -k 8001/tcp 2>/dev/null || true
+sudo systemctl restart arth-beta
 echo "Beta updated and restarted ✅"

@@ -1,4 +1,4 @@
-# FinBestie Advisor Architecture
+# Arth Advisor Architecture
 
 > Conversational financial advisor that onboards users through chat, populates their dashboard, and provides a financial health score with actionable recommendations.
 
@@ -140,7 +140,7 @@ income → expenses → assets → liabilities → insurance → goals
 **LLM Prompt Structure:**
 
 ```
-You are FinBestie, a friendly financial advisor onboarding a new user.
+You are Arth, a friendly financial advisor onboarding a new user.
 
 Current profile state: {profile_json}
 Pillars completed: {completed}

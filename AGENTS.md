@@ -109,29 +109,29 @@ git -c commit.gpgsign=false commit -m "feat: description"
 git push origin dev
 
 # 5. Seed test data on beta (one-time, persists across deploys)
-curl -b "session=finbestie-dev" -X POST https://beta.askarth.com/dev/seed
+curl -b "session=arth-dev" -X POST https://beta.askarth.com/dev/seed
 
 # 6. Verify
-curl -b "session=finbestie-dev" https://beta.askarth.com/auth/me          # → Dev User
-curl -b "session=finbestie-dev" https://beta.askarth.com/holdings          # → 6 sample holdings
-curl -b "session=finbestie-dev" https://beta.askarth.com/insights          # → portfolio insights
-curl -b "session=finbestie-dev" https://beta.askarth.com/goals             # → user goals
+curl -b "session=arth-dev" https://beta.askarth.com/auth/me          # → Dev User
+curl -b "session=arth-dev" https://beta.askarth.com/holdings          # → 6 sample holdings
+curl -b "session=arth-dev" https://beta.askarth.com/insights          # → portfolio insights
+curl -b "session=arth-dev" https://beta.askarth.com/goals             # → user goals
 
 # 7. Reset dev data if needed
-curl -b "session=finbestie-dev" -X POST https://beta.askarth.com/dev/reset
+curl -b "session=arth-dev" -X POST https://beta.askarth.com/dev/reset
 ```
 
 ### DEV_MODE Details
 
 Set via `DEV_MODE=1` environment variable in the beta systemd service.
 
-- **Auth uses a magic cookie:** `session=finbestie-dev` → authenticates as Dev User
+- **Auth uses a magic cookie:** `session=arth-dev` → authenticates as Dev User
 - Without the cookie, normal Google OAuth flow applies (real users can sign in on beta)
-- `require_auth` and `_get_user_id` check cookie: `finbestie-dev` → dev user, real token → real user, none → 401
+- `require_auth` and `_get_user_id` check cookie: `arth-dev` → dev user, real token → real user, none → 401
 - `POST /dev/seed` — copies demo portfolio (6 MF holdings) to dev user
 - `POST /dev/reset` — clears dev user data (holdings + goals)
 - Both `/dev/*` endpoints return 404 when `DEV_MODE` is off (safe for prod)
-- **All agent curl commands must include:** `-b "session=finbestie-dev"`
+- **All agent curl commands must include:** `-b "session=arth-dev"`
 
 ### CI/CD
 
@@ -145,3 +145,78 @@ Set via `DEV_MODE=1` environment variable in the beta systemd service.
 - `main` branch requires PRs + GPG-signed commits
 - `dev` branch has no restrictions — direct push OK
 - Merge to main: create PR from dev, ensure GPG signing
+
+## Adding a Blog from Marketing Repo
+
+Blog drafts live in the external marketing repo (`arth-marketing/content/seo/<slug>/draft.md`). To publish one here:
+
+### 1. Add entry to `src/ui/data/blogs.json`
+
+Each blog is a JSON object keyed by a short code (5 chars, e.g. `rd2dm`):
+
+```json
+{
+  "rd2dm": {
+    "slug": "switch-regular-to-direct-mutual-fund",
+    "title": "How to Switch from Regular to Direct Mutual Fund (2026 Guide)",
+    "meta_description": "One-line SEO description, ~155 chars max.",
+    "image": "https://images.unsplash.com/photo-...",
+    "read_time": "9 min read",
+    "published": "2026-05-18",
+    "status": "published",
+    "faqs": [
+      ["Question text?", "Answer text."],
+      ["Another question?", "Another answer."]
+    ],
+    "body": "<p>HTML body content...</p>"
+  }
+}
+```
+
+**Fields:**
+- `slug` — URL-friendly title (used in `/blogs/{code}/{slug}`)
+- `meta_description` — explicit SEO description (falls back to first 160 chars of body if omitted)
+- `image` — hero image (Unsplash URL or `/static/img/blog/{slug}/...`)
+- `published` — date string `YYYY-MM-DD` (null for drafts)
+- `status` — `"published"` or `"draft"` (only published articles appear on the site)
+- `faqs` — optional array of `[question, answer]` pairs → generates JSON-LD FAQ schema for rich snippets
+- `body` — full article as inline HTML (convert markdown → HTML, no newlines)
+
+### 2. Convert markdown to HTML body
+
+The `body` field is a single-line HTML string. Convert the draft markdown:
+- Headings → `<h2>`, `<h3>`
+- Paragraphs → `<p>`
+- Lists → `<ul><li>`
+- Tables → `<table><thead><tbody>`
+- Images → `<img src="/static/img/blog/{slug}/filename.png" alt="...">`
+- Separators → `<hr>`
+- Bold/italic → `<strong>`, `<em>`
+
+### 3. Copy chart images
+
+```bash
+cp /path/to/arth-marketing/content/seo/<slug>/charts/*.png \
+   src/ui/static/img/blog/<slug>/
+```
+
+Image paths in the body should reference `/static/img/blog/<slug>/filename.png`.
+
+### 4. SEO checklist
+
+- [x] `meta_description` set (155 chars, includes primary keyword)
+- [x] `faqs` array populated (if article has FAQ section)
+- [x] Canonical URL auto-generated → `https://askarth.com/blogs/{code}/{slug}`
+- [x] H1 rendered from `title` field in template
+- [x] OG/Twitter meta tags auto-populated
+
+### 5. Ordering
+
+The `/api/blogs` endpoint returns published articles sorted by `published` date descending. The newest article is featured (large card) on the blog index page.
+
+### 6. Verify
+
+After adding, restart the server and check:
+- Blog index: `http://localhost:8000/blogs` (new article should be featured)
+- Article page: `http://localhost:8000/blogs/{code}/{slug}`
+- View source: confirm `<link rel="canonical">`, `<meta name="description">`, and FAQ JSON-LD are present
