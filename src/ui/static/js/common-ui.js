@@ -10,6 +10,18 @@
  *   data-active="about"  — highlight active nav item
  */
 
+// --- Google Analytics (gtag.js) ---
+(function() {
+  var s = document.createElement('script');
+  s.async = true;
+  s.src = 'https://www.googletagmanager.com/gtag/js?id=G-5WV0Y1KEZZ';
+  document.head.appendChild(s);
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-5WV0Y1KEZZ');
+})();
+
 (function () {
   const script = document.currentScript;
   const headerMode = script?.getAttribute('data-header') || 'default'; // 'default' | 'false' | 'scroll-reveal'
