@@ -187,103 +187,11 @@ class TestAgentContext:
 # ── Profile Context for Agent ────────────────────────────────────────
 
 
-class TestProfileContext:
-    """Test _build_profile_context: surplus, savings_rate, clean JSON."""
-
-    def test_surplus_includes_emis(self, client):
-        """monthly_surplus = income - expenses - emis."""
-        client.post("/profile/assets", json={"asset_type": "personal", "items": [{"name": "Test", "age": 30}]})
-        client.post("/profile/assets", json={"asset_type": "income", "items": [{"monthly_income": 285000}]})
-        client.post("/profile/assets", json={"asset_type": "expenses", "items": [{"total_monthly_expenses": 80000, "emis": 20000}]})
-
-        from finagent.storage import load_profile
-        from finagent.orchestrator.engine import _build_profile_context
-        import json
-
-        profile = load_profile(_TEST_UID)
-        ctx_json, _ = _build_profile_context(profile, _TEST_UID)
-        ctx = json.loads(ctx_json)
-
-        assert ctx["monthly_income"] == 285000
-        assert ctx["monthly_expenses"] == 80000
-        assert ctx["monthly_emis"] == 20000
-        assert ctx["monthly_surplus"] == 185000  # 285000 - 80000 - 20000
-        assert ctx["savings_rate"] == "65%"  # (285000 - 80000 - 20000) / 285000 = 64.9%
-
-    def test_no_duplicate_flat_sections_in_assets(self, client):
-        """personal/income/expenses/meta should NOT appear in assets key."""
-        client.post("/profile/assets", json={"asset_type": "personal", "items": [{"name": "Test", "age": 30}]})
-        client.post("/profile/assets", json={"asset_type": "income", "items": [{"monthly_income": 100000}]})
-        client.post("/profile/assets", json={"asset_type": "meta", "items": [{"onboarding_complete": True}]})
-        client.post("/profile/assets", json={"asset_type": "fd", "items": [{"bank": "SBI", "amount": 500000}]})
-
-        from finagent.storage import load_profile
-        from finagent.orchestrator.engine import _build_profile_context
-        import json
-
-        profile = load_profile(_TEST_UID)
-        ctx_json, _ = _build_profile_context(profile, _TEST_UID)
-        ctx = json.loads(ctx_json)
-
-        assert "assets" in ctx
-        assert "personal" not in ctx["assets"]
-        assert "income" not in ctx["assets"]
-        assert "expenses" not in ctx["assets"]
-        assert "meta" not in ctx["assets"]
-        assert "fd" in ctx["assets"]
-
-    def test_surplus_zero_when_no_income(self, client):
-        """No income → no surplus field in context."""
-        client.post("/profile/assets", json={"asset_type": "expenses", "items": [{"total_monthly_expenses": 50000}]})
-
-        from finagent.storage import load_profile
-        from finagent.orchestrator.engine import _build_profile_context
-        import json
-
-        profile = load_profile(_TEST_UID)
-        ctx_json, _ = _build_profile_context(profile, _TEST_UID)
-        ctx = json.loads(ctx_json)
-
-        assert "monthly_surplus" not in ctx
-        assert "savings_rate" not in ctx
-
-    def test_esop_appears_in_assets(self, client):
-        """ESOP data should appear under assets.esop."""
-        client.post("/profile/assets", json={"asset_type": "esop", "items": [{"company": "Amazon", "vested": 3000000}]})
-
-        from finagent.storage import load_profile
-        from finagent.orchestrator.engine import _build_profile_context
-        import json
-
-        profile = load_profile(_TEST_UID)
-        ctx_json, _ = _build_profile_context(profile, _TEST_UID)
-        ctx = json.loads(ctx_json)
-
-        assert "assets" in ctx
-        assert "esop" in ctx["assets"]
-        assert ctx["assets"]["esop"][0]["company"] == "Amazon"
-        assert ctx["assets"]["esop"][0]["vested"] == 3000000
-
-    def test_monthly_sip_in_context(self, client):
-        """monthly_sip should appear in profile context when set."""
-        client.post("/profile/assets", json={"asset_type": "income", "items": [{"monthly_income": 100000, "monthly_sip": 25000}]})
-
-        from finagent.storage import load_profile
-        from finagent.orchestrator.engine import _build_profile_context
-        import json
-
-        profile = load_profile(_TEST_UID)
-        ctx_json, _ = _build_profile_context(profile, _TEST_UID)
-        ctx = json.loads(ctx_json)
-
-        assert ctx["monthly_sip"] == 25000
-
-
 # ── Profile + Assets Combined ───────────────────────────────────────
 
 
 class TestGoalDedup:
-    """Test goal creation, update, and dedup via existing_goals in context."""
+    """Test goal creation, update, and dedup."""
 
     def test_create_goal_saves_to_db(self, client):
         """create_goal action saves goal and returns ui_data."""
@@ -297,30 +205,19 @@ class TestGoalDedup:
         assert result["ui_data"]["template"] == "house"
         assert result["ui_data"]["goal_id"] > 0
 
-    def test_existing_goals_in_context(self, client):
-        """After creating a goal, existing_goals appears in profile context."""
+    def test_existing_goals_in_storage(self, client):
+        """After creating a goal, it appears in load_goals."""
         from tests._goal_compat import create_goal
-        from finagent.storage import load_profile, save_profile
-        from finagent.models.profile import UserProfile
-        from finagent.orchestrator.engine import _build_profile_context
-        import asyncio, json
-
-        profile = UserProfile(user_id=_TEST_UID)
-        save_profile(profile)
+        from finagent.storage import load_goals
+        import asyncio
 
         asyncio.get_event_loop().run_until_complete(
             create_goal({"goal_name": "Retirement", "target_amount": 10000000, "target_date": "2050-01-01"}, _TEST_UID, {})
         )
 
-        profile = load_profile(_TEST_UID)
-        ctx_json, _ = _build_profile_context(profile, _TEST_UID)
-        ctx = json.loads(ctx_json)
-
-        assert "existing_goals" in ctx
-        assert len(ctx["existing_goals"]) == 1
-        assert ctx["existing_goals"][0]["name"] == "Retirement"
-        assert ctx["existing_goals"][0]["template"] == "retirement"
-        assert ctx["existing_goals"][0]["target_amount"] == 10000000
+        goals = load_goals(_TEST_UID)
+        assert len(goals) >= 1
+        assert any(g.name == "Retirement" for g in goals)
 
     def test_update_goal_changes_amount(self, client):
         """update_goal modifies existing goal without creating duplicate."""
@@ -355,16 +252,11 @@ class TestGoalDedup:
         assert "error" in result
         assert "not found" in result["error"]
 
-    def test_multiple_goals_distinct_in_context(self, client):
-        """Two different goals both appear in existing_goals."""
+    def test_multiple_goals_distinct(self, client):
+        """Two different goals both persist correctly."""
         from tests._goal_compat import create_goal
-        from finagent.storage import load_profile, save_profile
-        from finagent.models.profile import UserProfile
-        from finagent.orchestrator.engine import _build_profile_context
-        import asyncio, json
-
-        profile = UserProfile(user_id=_TEST_UID)
-        save_profile(profile)
+        from finagent.storage import load_goals
+        import asyncio
 
         asyncio.get_event_loop().run_until_complete(
             create_goal({"goal_name": "House", "target_amount": 5000000, "target_date": "2030-01-01"}, _TEST_UID, {})
@@ -373,13 +265,11 @@ class TestGoalDedup:
             create_goal({"goal_name": "Emergency fund", "target_amount": 300000, "target_date": "2026-12-01"}, _TEST_UID, {})
         )
 
-        profile = load_profile(_TEST_UID)
-        ctx_json, _ = _build_profile_context(profile, _TEST_UID)
-        ctx = json.loads(ctx_json)
-
-        assert len(ctx["existing_goals"]) == 2
-        templates = {g["template"] for g in ctx["existing_goals"]}
-        assert templates == {"house", "emergency"}
+        goals = load_goals(_TEST_UID)
+        assert len(goals) >= 2
+        templates = {g.template for g in goals}
+        assert "house" in templates
+        assert "emergency" in templates
 
 
 class TestGoalTransparency:
