@@ -9,9 +9,7 @@ from pydantic import BaseModel
 
 from finagent.orchestrator.engine import handle_query
 from finagent.agents.onboarding import extract_profile_data, apply_extractions
-from finagent.storage import (
-    load_profile, save_profile, save_message, load_conversation,
-)
+from finagent.storage import load_profile, save_profile
 from finagent.models.profile import UserProfile
 
 log = logging.getLogger("finagent")
@@ -77,10 +75,9 @@ async def generate(req: GenerateRequest):
         apply_extractions(profile, extractions)
         save_profile(profile)
 
-    # Generate advice — prepend formatting instructions to the query
-    # The orchestrator will save messages to chat_history automatically
+    # Generate advice — no conversation storage for reddit-tool
     query = f"{REDDIT_SYSTEM_SUFFIX}\n\nUser's post:\n{req.text}"
-    response = await handle_query(query, user_id=user_id)
+    response = await handle_query(query, user_id=None)
     response = _clean_reply(response)
 
     profile_summary = {
@@ -95,14 +92,9 @@ async def generate(req: GenerateRequest):
         }.items() if v
     }
 
-    # Load conversation but filter out system prompt messages
-    conversation = load_conversation(user_id, limit=10)
-    conversation = [m for m in conversation if not m.get("content", "").startswith("\nIMPORTANT FORMATTING")]
-
     return JSONResponse({
         "user_id": user_id,
         "profile": profile_summary,
-        "conversation": conversation,
         "reddit_reply": response,
     })
 
@@ -111,14 +103,10 @@ async def generate(req: GenerateRequest):
 async def chat(req: ChatRequest):
     """Continue conversation — operator adds context or asks for changes."""
     query = f"{REDDIT_SYSTEM_SUFFIX}\n\nOperator follow-up:\n{req.message}"
-    response = await handle_query(query, user_id=req.user_id)
+    response = await handle_query(query, user_id=None)
     response = _clean_reply(response)
-
-    conversation = load_conversation(req.user_id, limit=10)
-    conversation = [m for m in conversation if not m.get("content", "").startswith("\nIMPORTANT FORMATTING")]
 
     return JSONResponse({
         "response": response,
         "reddit_reply": response,
-        "conversation": conversation,
     })

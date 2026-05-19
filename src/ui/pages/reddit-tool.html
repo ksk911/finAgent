@@ -138,7 +138,7 @@ async function generate() {
 
     currentUserId = data.user_id;
     renderProfile(data.profile);
-    renderConversation(data.conversation);
+    renderConversation(data.conversation || []);
     renderReply(data.reddit_reply);
     document.getElementById('results').classList.remove('hidden');
   } catch (e) {
