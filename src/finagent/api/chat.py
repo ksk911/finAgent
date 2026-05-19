@@ -7,8 +7,8 @@ import traceback
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from finagent.agent.acp_manager import ACPEvent
-    from finagent.agent.event_translator import EventTranslator
+    from finagent.kiro.acp_manager import ACPEvent
+    from finagent.kiro.event_translator import EventTranslator
 
 _ANSI_RE = re.compile(r'\x1b\[[0-9;]*[a-zA-Z]|\[(?:[0-9;]+)m')
 
@@ -72,7 +72,7 @@ def _get_acp_manager():
     """Lazily create the singleton ACPManager."""
     global _acp_manager
     if _acp_manager is None:
-        from finagent.agent.acp_manager import ACPManager
+        from finagent.kiro.acp_manager import ACPManager
         _acp_manager = ACPManager()
     return _acp_manager
 
@@ -81,7 +81,7 @@ def _get_conversation_router():
     """Lazily create the singleton ConversationRouter."""
     global _conversation_router
     if _conversation_router is None:
-        from finagent.agent.conversation import ConversationRouter
+        from finagent.kiro.conversation import ConversationRouter
         _conversation_router = ConversationRouter(_get_acp_manager())
     return _conversation_router
 
@@ -124,9 +124,9 @@ async def _acp_turn(user_id: int, query: str):
     6. Translate ACP events to SSE via EventTranslator (R7.1).
     7. On end_turn, persist assistant message and tool calls (R3.2).
     """
-    from finagent.agent.acp_manager import ACPEvent
-    from finagent.agent.event_translator import EventTranslator
-    from finagent.agent import prompt_builder
+    from finagent.kiro.acp_manager import ACPEvent
+    from finagent.kiro.event_translator import EventTranslator
+    from finagent.kiro import prompt_builder
     from finagent.storage.message_ops import save_message, get_active_conversation
     from finagent.tracing import get_tracer
 
@@ -241,7 +241,7 @@ async def _translate_acp_event(translator: EventTranslator, event: ACPEvent):
     The EventTranslator expects raw JSON-RPC messages, but we have typed
     ACPEvent objects from ACPManager. We adapt the interface here.
     """
-    from finagent.agent.acp_manager import ACPEvent
+    from finagent.kiro.acp_manager import ACPEvent
 
     if event.kind == "end_turn":
         yield "[DONE]"

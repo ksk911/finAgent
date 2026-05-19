@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, AsyncIterator
 
-log = logging.getLogger("finagent.agent.acp_manager")
+log = logging.getLogger("finagent.kiro.acp_manager")
 
 
 # ---------------------------------------------------------------------------

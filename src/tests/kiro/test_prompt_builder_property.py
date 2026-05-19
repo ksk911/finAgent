@@ -21,7 +21,7 @@ from hypothesis import strategies as st
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from finagent.agent.prompt_builder import build, parse
+from finagent.kiro.prompt_builder import build, parse
 
 
 # --- Strategies ---
@@ -72,10 +72,10 @@ def _build_with_profile(profile_dict: dict[str, str], user_text: str) -> str:
     # The build function calls _profile_to_dict which reads from storage.
     # We mock the four storage functions to return controlled data.
     with (
-        patch("finagent.agent.prompt_builder.load_profile") as mock_profile,
-        patch("finagent.agent.prompt_builder.load_goals") as mock_goals,
-        patch("finagent.agent.prompt_builder.load_holdings") as mock_holdings,
-        patch("finagent.agent.prompt_builder.get_latest_snapshot") as mock_snapshot,
+        patch("finagent.kiro.prompt_builder.load_profile") as mock_profile,
+        patch("finagent.kiro.prompt_builder.load_goals") as mock_goals,
+        patch("finagent.kiro.prompt_builder.load_holdings") as mock_holdings,
+        patch("finagent.kiro.prompt_builder.get_latest_snapshot") as mock_snapshot,
     ):
         # Create a mock profile object that asdict() can handle
         mock_obj = MagicMock()
@@ -90,7 +90,7 @@ def _build_with_profile(profile_dict: dict[str, str], user_text: str) -> str:
 
         # Instead of going through the full _profile_to_dict, we patch it
         # to return exactly our test profile dict
-        with patch("finagent.agent.prompt_builder._profile_to_dict") as mock_ptd:
+        with patch("finagent.kiro.prompt_builder._profile_to_dict") as mock_ptd:
             mock_ptd.return_value = {"profile": profile_dict}
             return build(user_id=1, conversation_id=1, user_text=user_text)
 
@@ -207,14 +207,14 @@ class TestPromptBuilderRoundTripWithSnapshot:
         assume(snapshot.strip() == snapshot)
         assume(len(snapshot.strip()) > 0)
 
-        with patch("finagent.agent.prompt_builder._profile_to_dict") as mock_ptd:
+        with patch("finagent.kiro.prompt_builder._profile_to_dict") as mock_ptd:
             mock_ptd.return_value = {"profile": profile, "snapshot": snapshot}
 
             with (
-                patch("finagent.agent.prompt_builder.load_profile"),
-                patch("finagent.agent.prompt_builder.load_goals"),
-                patch("finagent.agent.prompt_builder.load_holdings"),
-                patch("finagent.agent.prompt_builder.get_latest_snapshot"),
+                patch("finagent.kiro.prompt_builder.load_profile"),
+                patch("finagent.kiro.prompt_builder.load_goals"),
+                patch("finagent.kiro.prompt_builder.load_holdings"),
+                patch("finagent.kiro.prompt_builder.get_latest_snapshot"),
             ):
                 wrapped = build(user_id=1, conversation_id=1, user_text=user_text)
 

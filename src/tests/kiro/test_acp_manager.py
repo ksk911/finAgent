@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from finagent.agent.acp_manager import (
+from finagent.kiro.acp_manager import (
     ACPEvent,
     ACPManager,
     ACPNotStartedError,

@@ -13,7 +13,7 @@ from typing import Literal
 from finagent.mcp_server.context import CallContext, resolve_context_from_env, _make_error_response
 from finagent.mcp_server.server import mcp
 from finagent.models.goal import Goal, GOAL_TEMPLATES
-from finagent.models.goal_calculator import calculate_goal
+from finagent.analytics.goal_calculator import calculate_goal
 from finagent.storage import (
     load_goals,
     load_profile,

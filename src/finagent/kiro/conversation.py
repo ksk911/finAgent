@@ -10,11 +10,11 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from finagent.agent.acp_manager import ACPManager, ACPSessionLostError
+from finagent.kiro.acp_manager import ACPManager, ACPSessionLostError
 from finagent.storage.conversation_ops import get_conversation, set_acp_session_id
 from finagent.storage.message_ops import last_messages_for_user
 
-log = logging.getLogger("finagent.agent.conversation")
+log = logging.getLogger("finagent.kiro.conversation")
 
 
 class ConversationOwnershipError(Exception):

@@ -1,4 +1,4 @@
-"""Unit tests for finagent.agent.prompt_builder (build + parse).
+"""Unit tests for finagent.kiro.prompt_builder (build + parse).
 
 Validates: Requirement 4.1, 4.2, 4.3, 14.3
 """
@@ -12,7 +12,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from finagent.agent.prompt_builder import build, parse, _profile_to_dict
+from finagent.kiro.prompt_builder import build, parse, _profile_to_dict
 
 
 # ── Fixtures / helpers ───────────────────────────────────────────────────────
@@ -69,10 +69,10 @@ def _mock_holdings(user_id):
 class TestBuild:
     """Tests for the build() function."""
 
-    @patch("finagent.agent.prompt_builder.get_latest_snapshot")
-    @patch("finagent.agent.prompt_builder.load_holdings")
-    @patch("finagent.agent.prompt_builder.load_goals")
-    @patch("finagent.agent.prompt_builder.load_profile")
+    @patch("finagent.kiro.prompt_builder.get_latest_snapshot")
+    @patch("finagent.kiro.prompt_builder.load_holdings")
+    @patch("finagent.kiro.prompt_builder.load_goals")
+    @patch("finagent.kiro.prompt_builder.load_profile")
     def test_basic_structure(self, mock_profile, mock_goals, mock_holdings, mock_snapshot):
         """Build returns the expected XML-wrapped structure."""
         mock_profile.return_value = _mock_profile(1)
@@ -88,10 +88,10 @@ class TestBuild:
         assert "</context>" in result
         assert "User: Hello" in result
 
-    @patch("finagent.agent.prompt_builder.get_latest_snapshot")
-    @patch("finagent.agent.prompt_builder.load_holdings")
-    @patch("finagent.agent.prompt_builder.load_goals")
-    @patch("finagent.agent.prompt_builder.load_profile")
+    @patch("finagent.kiro.prompt_builder.get_latest_snapshot")
+    @patch("finagent.kiro.prompt_builder.load_holdings")
+    @patch("finagent.kiro.prompt_builder.load_goals")
+    @patch("finagent.kiro.prompt_builder.load_profile")
     def test_profile_json_is_valid(self, mock_profile, mock_goals, mock_holdings, mock_snapshot):
         """The profile section contains valid JSON."""
         mock_profile.return_value = _mock_profile(1)
@@ -109,10 +109,10 @@ class TestBuild:
         assert "profile" in data
         assert data["profile"]["name"] == "Suraj"
 
-    @patch("finagent.agent.prompt_builder.get_latest_snapshot")
-    @patch("finagent.agent.prompt_builder.load_holdings")
-    @patch("finagent.agent.prompt_builder.load_goals")
-    @patch("finagent.agent.prompt_builder.load_profile")
+    @patch("finagent.kiro.prompt_builder.get_latest_snapshot")
+    @patch("finagent.kiro.prompt_builder.load_holdings")
+    @patch("finagent.kiro.prompt_builder.load_goals")
+    @patch("finagent.kiro.prompt_builder.load_profile")
     def test_includes_goals(self, mock_profile, mock_goals, mock_holdings, mock_snapshot):
         """Goals appear in the profile JSON when present."""
         mock_profile.return_value = _mock_profile(1)
@@ -125,10 +125,10 @@ class TestBuild:
         assert "goals" in parsed["profile"]
         assert parsed["profile"]["goals"][0]["name"] == "Retirement"
 
-    @patch("finagent.agent.prompt_builder.get_latest_snapshot")
-    @patch("finagent.agent.prompt_builder.load_holdings")
-    @patch("finagent.agent.prompt_builder.load_goals")
-    @patch("finagent.agent.prompt_builder.load_profile")
+    @patch("finagent.kiro.prompt_builder.get_latest_snapshot")
+    @patch("finagent.kiro.prompt_builder.load_holdings")
+    @patch("finagent.kiro.prompt_builder.load_goals")
+    @patch("finagent.kiro.prompt_builder.load_profile")
     def test_includes_holdings(self, mock_profile, mock_goals, mock_holdings, mock_snapshot):
         """Holdings appear in the profile JSON when present."""
         mock_profile.return_value = _mock_profile(1)
@@ -141,10 +141,10 @@ class TestBuild:
         assert "holdings" in parsed["profile"]
         assert parsed["profile"]["holdings"][0]["scheme_name"] == "Axis Bluechip Fund"
 
-    @patch("finagent.agent.prompt_builder.get_latest_snapshot")
-    @patch("finagent.agent.prompt_builder.load_holdings")
-    @patch("finagent.agent.prompt_builder.load_goals")
-    @patch("finagent.agent.prompt_builder.load_profile")
+    @patch("finagent.kiro.prompt_builder.get_latest_snapshot")
+    @patch("finagent.kiro.prompt_builder.load_holdings")
+    @patch("finagent.kiro.prompt_builder.load_goals")
+    @patch("finagent.kiro.prompt_builder.load_profile")
     def test_includes_snapshot(self, mock_profile, mock_goals, mock_holdings, mock_snapshot):
         """Snapshot appears in the profile JSON when present."""
         mock_profile.return_value = _mock_profile(1)
@@ -156,10 +156,10 @@ class TestBuild:
         parsed = parse(result)
         assert parsed["profile"]["snapshot"] == "You're saving 30% of income."
 
-    @patch("finagent.agent.prompt_builder.get_latest_snapshot")
-    @patch("finagent.agent.prompt_builder.load_holdings")
-    @patch("finagent.agent.prompt_builder.load_goals")
-    @patch("finagent.agent.prompt_builder.load_profile")
+    @patch("finagent.kiro.prompt_builder.get_latest_snapshot")
+    @patch("finagent.kiro.prompt_builder.load_holdings")
+    @patch("finagent.kiro.prompt_builder.load_goals")
+    @patch("finagent.kiro.prompt_builder.load_profile")
     def test_no_profile_returns_empty(self, mock_profile, mock_goals, mock_holdings, mock_snapshot):
         """When no profile exists, profile dict is empty."""
         mock_profile.return_value = None
@@ -172,10 +172,10 @@ class TestBuild:
         assert parsed["profile"]["profile"] == {}
         assert parsed["user_text"] == "hello"
 
-    @patch("finagent.agent.prompt_builder.get_latest_snapshot")
-    @patch("finagent.agent.prompt_builder.load_holdings")
-    @patch("finagent.agent.prompt_builder.load_goals")
-    @patch("finagent.agent.prompt_builder.load_profile")
+    @patch("finagent.kiro.prompt_builder.get_latest_snapshot")
+    @patch("finagent.kiro.prompt_builder.load_holdings")
+    @patch("finagent.kiro.prompt_builder.load_goals")
+    @patch("finagent.kiro.prompt_builder.load_profile")
     def test_user_text_preserved_exactly(self, mock_profile, mock_goals, mock_holdings, mock_snapshot):
         """User text with special characters is preserved."""
         mock_profile.return_value = None
@@ -188,10 +188,10 @@ class TestBuild:
         parsed = parse(result)
         assert parsed["user_text"] == text
 
-    @patch("finagent.agent.prompt_builder.get_latest_snapshot")
-    @patch("finagent.agent.prompt_builder.load_holdings")
-    @patch("finagent.agent.prompt_builder.load_goals")
-    @patch("finagent.agent.prompt_builder.load_profile")
+    @patch("finagent.kiro.prompt_builder.get_latest_snapshot")
+    @patch("finagent.kiro.prompt_builder.load_holdings")
+    @patch("finagent.kiro.prompt_builder.load_goals")
+    @patch("finagent.kiro.prompt_builder.load_profile")
     def test_reads_fresh_each_call(self, mock_profile, mock_goals, mock_holdings, mock_snapshot):
         """Each call reads from storage — no caching across turns."""
         mock_profile.return_value = _mock_profile(1)
@@ -297,10 +297,10 @@ class TestParse:
 class TestBuildParseRoundTrip:
     """Verify build → parse round-trip for system-controlled inputs."""
 
-    @patch("finagent.agent.prompt_builder.get_latest_snapshot")
-    @patch("finagent.agent.prompt_builder.load_holdings")
-    @patch("finagent.agent.prompt_builder.load_goals")
-    @patch("finagent.agent.prompt_builder.load_profile")
+    @patch("finagent.kiro.prompt_builder.get_latest_snapshot")
+    @patch("finagent.kiro.prompt_builder.load_holdings")
+    @patch("finagent.kiro.prompt_builder.load_goals")
+    @patch("finagent.kiro.prompt_builder.load_profile")
     def test_round_trip_with_full_context(self, mock_profile, mock_goals, mock_holdings, mock_snapshot):
         """Full context survives build → parse."""
         mock_profile.return_value = _mock_profile(1)
@@ -318,10 +318,10 @@ class TestBuildParseRoundTrip:
         assert parsed["profile"]["holdings"][0]["scheme_name"] == "Axis Bluechip Fund"
         assert parsed["profile"]["snapshot"] == "Saving 30%."
 
-    @patch("finagent.agent.prompt_builder.get_latest_snapshot")
-    @patch("finagent.agent.prompt_builder.load_holdings")
-    @patch("finagent.agent.prompt_builder.load_goals")
-    @patch("finagent.agent.prompt_builder.load_profile")
+    @patch("finagent.kiro.prompt_builder.get_latest_snapshot")
+    @patch("finagent.kiro.prompt_builder.load_holdings")
+    @patch("finagent.kiro.prompt_builder.load_goals")
+    @patch("finagent.kiro.prompt_builder.load_profile")
     def test_round_trip_empty_context(self, mock_profile, mock_goals, mock_holdings, mock_snapshot):
         """Empty context (new user) survives build → parse."""
         mock_profile.return_value = None

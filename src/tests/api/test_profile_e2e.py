@@ -478,7 +478,7 @@ class TestProfileAndAssets:
 # ── Extraction E2E (real LLM) ───────────────────────────────────────
 
 from finagent.models.profile import UserProfile
-from finagent.agents.onboarding import apply_extractions
+from finagent.storage import apply_extractions_to_profile as apply_extractions
 
 
 @pytest.mark.skip(reason="extract_profile_data removed in Milestone D — profile collection now via ACP profile_collect tool")

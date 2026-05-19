@@ -13,7 +13,7 @@ import json
 import logging
 from typing import Any, AsyncIterator
 
-log = logging.getLogger("finagent.agent.event_translator")
+log = logging.getLogger("finagent.kiro.event_translator")
 
 
 class EventTranslator:

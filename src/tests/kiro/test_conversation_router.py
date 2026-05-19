@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from finagent.agent.conversation import (
+from finagent.kiro.conversation import (
     ConversationOwnershipError,
     ConversationRouter,
     SessionResult,
@@ -75,10 +75,10 @@ class TestFirstTurn:
 
         with (
             patch(
-                "finagent.agent.conversation.get_conversation", return_value=conv
+                "finagent.kiro.conversation.get_conversation", return_value=conv
             ),
             patch(
-                "finagent.agent.conversation.set_acp_session_id"
+                "finagent.kiro.conversation.set_acp_session_id"
             ) as mock_set,
         ):
             result = await router.get_or_create_session(
@@ -100,9 +100,9 @@ class TestFirstTurn:
 
         with (
             patch(
-                "finagent.agent.conversation.get_conversation", return_value=conv
+                "finagent.kiro.conversation.get_conversation", return_value=conv
             ),
-            patch("finagent.agent.conversation.set_acp_session_id"),
+            patch("finagent.kiro.conversation.set_acp_session_id"),
         ):
             await router.get_or_create_session(conversation_id=1, user_id=10)
 
@@ -125,7 +125,7 @@ class TestSubsequentTurn:
         conv = _make_conversation(acp_session_id="existing-sess-xyz")
 
         with patch(
-            "finagent.agent.conversation.get_conversation", return_value=conv
+            "finagent.kiro.conversation.get_conversation", return_value=conv
         ):
             result = await router.get_or_create_session(
                 conversation_id=1, user_id=10
@@ -147,10 +147,10 @@ class TestSubsequentTurn:
 
         with (
             patch(
-                "finagent.agent.conversation.get_conversation", return_value=conv
+                "finagent.kiro.conversation.get_conversation", return_value=conv
             ),
             patch(
-                "finagent.agent.conversation.set_acp_session_id"
+                "finagent.kiro.conversation.set_acp_session_id"
             ) as mock_set,
         ):
             await router.get_or_create_session(conversation_id=1, user_id=10)
@@ -179,13 +179,13 @@ class TestSessionLossRecovery:
 
         with (
             patch(
-                "finagent.agent.conversation.get_conversation", return_value=conv
+                "finagent.kiro.conversation.get_conversation", return_value=conv
             ),
             patch(
-                "finagent.agent.conversation.set_acp_session_id"
+                "finagent.kiro.conversation.set_acp_session_id"
             ) as mock_set,
             patch(
-                "finagent.agent.conversation.last_messages_for_user",
+                "finagent.kiro.conversation.last_messages_for_user",
                 return_value=[],
             ),
         ):
@@ -222,11 +222,11 @@ class TestSessionLossRecovery:
 
         with (
             patch(
-                "finagent.agent.conversation.get_conversation", return_value=conv
+                "finagent.kiro.conversation.get_conversation", return_value=conv
             ),
-            patch("finagent.agent.conversation.set_acp_session_id"),
+            patch("finagent.kiro.conversation.set_acp_session_id"),
             patch(
-                "finagent.agent.conversation.last_messages_for_user",
+                "finagent.kiro.conversation.last_messages_for_user",
                 return_value=prior_messages,
             ) as mock_last_msgs,
         ):
@@ -260,11 +260,11 @@ class TestSessionLossRecovery:
 
         with (
             patch(
-                "finagent.agent.conversation.get_conversation", return_value=conv
+                "finagent.kiro.conversation.get_conversation", return_value=conv
             ),
-            patch("finagent.agent.conversation.set_acp_session_id"),
+            patch("finagent.kiro.conversation.set_acp_session_id"),
             patch(
-                "finagent.agent.conversation.last_messages_for_user",
+                "finagent.kiro.conversation.last_messages_for_user",
                 return_value=[],
             ),
         ):
@@ -290,7 +290,7 @@ class TestOwnershipCheck:
         conv = _make_conversation(conversation_id=5, user_id=10)
 
         with patch(
-            "finagent.agent.conversation.get_conversation", return_value=conv
+            "finagent.kiro.conversation.get_conversation", return_value=conv
         ):
             with pytest.raises(ConversationOwnershipError):
                 await router.get_or_create_session(
@@ -308,9 +308,9 @@ class TestOwnershipCheck:
 
         with (
             patch(
-                "finagent.agent.conversation.get_conversation", return_value=conv
+                "finagent.kiro.conversation.get_conversation", return_value=conv
             ),
-            patch("finagent.agent.conversation.set_acp_session_id"),
+            patch("finagent.kiro.conversation.set_acp_session_id"),
         ):
             result = await router.get_or_create_session(
                 conversation_id=5, user_id=10
@@ -331,7 +331,7 @@ class TestConversationNotFound:
     async def test_raises_on_missing_conversation(self, router, mock_acp):
         """get_or_create_session raises ValueError for nonexistent conversation."""
         with patch(
-            "finagent.agent.conversation.get_conversation", return_value=None
+            "finagent.kiro.conversation.get_conversation", return_value=None
         ):
             with pytest.raises(ValueError, match="not found"):
                 await router.get_or_create_session(

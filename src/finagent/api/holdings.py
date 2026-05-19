@@ -18,7 +18,7 @@ from finagent.storage import (
     save_assets,
 )
 from finagent.models.goal import Goal
-from finagent.utils.returns import compute_holding_returns, compute_portfolio_xirr
+from finagent.analytics.returns import compute_holding_returns, compute_portfolio_xirr
 from finagent.api.deps import get_user_id, require_auth, DEMO_USER_ID
 
 log = logging.getLogger("finagent")

@@ -3,7 +3,7 @@
 The legacy regex-based action dispatch (`handle_query`, `handle_query_stream`,
 `_advisor_respond`, `_advisor_respond_stream`, `_parse_action_params`,
 `_ACTION_RE`, `_OPTIONS_RE`, `_is_mf_query`, `AGENT_PROMPT`) has been removed.
-All chat turns now flow through the ACP path in `finagent.agent`.
+All chat turns now flow through the ACP path in `finagent.kiro`.
 
 Profile extraction (`extract_profile_data`, `_maybe_extract_and_update`) has
 been removed — profile collection is now performed exclusively by the ACP agent
@@ -16,7 +16,7 @@ generation is a deferred decision for a future milestone.
 This module retains only:
 - `_maybe_suggest_emergency_fund` — auto-creates a suggested emergency fund goal.
 - Re-exports of `_build_profile_context`, `_extraction_hint`, and
-  `_normalize_indian_numbers` from `finagent.agent.prompt_builder` for backward
+  `_normalize_indian_numbers` from `finagent.kiro.prompt_builder` for backward
   compatibility with existing tests and the reddit tool.
 """
 import logging
@@ -26,7 +26,7 @@ from finagent.storage import (
 )
 
 # Re-export helpers moved to prompt_builder for backward compatibility
-from finagent.agent.prompt_builder import (  # noqa: F401
+from finagent.kiro.prompt_builder import (  # noqa: F401
     _build_profile_context,
     _extraction_hint,
     _normalize_indian_numbers,

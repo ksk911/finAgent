@@ -17,7 +17,7 @@ import pytest
 from hypothesis import given, settings, assume
 from hypothesis import strategies as st
 
-from finagent.agent.event_translator import EventTranslator
+from finagent.kiro.event_translator import EventTranslator
 
 
 # --- Helpers ---

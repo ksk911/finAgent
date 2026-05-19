@@ -11,7 +11,7 @@ Covers the mapping rules from Requirement 7:
 import json
 import pytest
 
-from finagent.agent.event_translator import EventTranslator
+from finagent.kiro.event_translator import EventTranslator
 
 
 # --- Helpers ---

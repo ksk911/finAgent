@@ -278,8 +278,8 @@ class TestACPMessagePersistence:
     def test_user_message_persisted_via_real_acp_turn(self, client, dev_cookies, seed_user, monkeypatch):
         """User message is saved to the messages table by the real _acp_turn logic."""
         from finagent.storage.message_ops import load_messages, get_active_conversation
-        from finagent.agent.acp_manager import ACPEvent
-        from finagent.agent.conversation import SessionResult
+        from finagent.kiro.acp_manager import ACPEvent
+        from finagent.kiro.conversation import SessionResult
         import finagent.api.chat as chat_mod
 
         # Track whether save_message was called

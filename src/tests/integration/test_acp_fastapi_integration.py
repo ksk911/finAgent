@@ -335,7 +335,7 @@ class TestACPFastAPIIntegration:
 
             response = await self_mgr._wait_response(req_id, timeout=10.0)
             if "error" in response:
-                from finagent.agent.acp_manager import ACPSubprocessError
+                from finagent.kiro.acp_manager import ACPSubprocessError
                 raise ACPSubprocessError(f"initialize failed: {response['error']}")
 
             self_mgr._started = True
@@ -346,12 +346,12 @@ class TestACPFastAPIIntegration:
 
         # Patch the spawn method on the ACPManager class
         with patch(
-            "finagent.agent.acp_manager.ACPManager._spawn_and_initialize",
+            "finagent.kiro.acp_manager.ACPManager._spawn_and_initialize",
             patched_spawn_and_initialize,
         ):
             # Import the app fresh so it picks up the ACP_MODE env
             from finagent.main import app
-            from finagent.agent.acp_manager import ACPManager
+            from finagent.kiro.acp_manager import ACPManager
 
             # Create a fresh ACPManager instance for this test
             mgr = ACPManager(agent_name="arth-test", cwd=str(tmp_path))
@@ -362,9 +362,9 @@ class TestACPFastAPIIntegration:
             # This test validates the full pipeline:
             # ACPManager → EventTranslator → SSE output + DB persistence
 
-            from finagent.agent.event_translator import EventTranslator
-            from finagent.agent.conversation import ConversationRouter
-            from finagent.agent import prompt_builder
+            from finagent.kiro.event_translator import EventTranslator
+            from finagent.kiro.conversation import ConversationRouter
+            from finagent.kiro import prompt_builder
             from finagent.storage.message_ops import save_message, load_messages
 
             # Start the manager (spawns mock subprocess)
@@ -584,7 +584,7 @@ class TestACPFastAPIIntegration:
 
             response = await self_mgr._wait_response(req_id, timeout=10.0)
             if "error" in response:
-                from finagent.agent.acp_manager import ACPSubprocessError
+                from finagent.kiro.acp_manager import ACPSubprocessError
                 raise ACPSubprocessError(f"initialize failed: {response['error']}")
 
             self_mgr._started = True
@@ -594,13 +594,13 @@ class TestACPFastAPIIntegration:
             return session_id
 
         with patch(
-            "finagent.agent.acp_manager.ACPManager._spawn_and_initialize",
+            "finagent.kiro.acp_manager.ACPManager._spawn_and_initialize",
             patched_spawn,
         ):
-            from finagent.agent.acp_manager import ACPManager
-            from finagent.agent.event_translator import EventTranslator
-            from finagent.agent.conversation import ConversationRouter
-            from finagent.agent import prompt_builder
+            from finagent.kiro.acp_manager import ACPManager
+            from finagent.kiro.event_translator import EventTranslator
+            from finagent.kiro.conversation import ConversationRouter
+            from finagent.kiro import prompt_builder
 
             mgr = ACPManager(agent_name="arth-test", cwd=str(tmp_path))
             await mgr.ensure_started()
@@ -753,7 +753,7 @@ class TestACPFastAPIIntegration:
 
             response = await self_mgr._wait_response(req_id, timeout=10.0)
             if "error" in response:
-                from finagent.agent.acp_manager import ACPSubprocessError
+                from finagent.kiro.acp_manager import ACPSubprocessError
                 raise ACPSubprocessError(f"initialize failed: {response['error']}")
 
             self_mgr._started = True
@@ -763,11 +763,11 @@ class TestACPFastAPIIntegration:
             return session_id
 
         with patch(
-            "finagent.agent.acp_manager.ACPManager._spawn_and_initialize",
+            "finagent.kiro.acp_manager.ACPManager._spawn_and_initialize",
             patched_spawn,
         ):
-            from finagent.agent.acp_manager import ACPManager
-            from finagent.agent.conversation import ConversationRouter
+            from finagent.kiro.acp_manager import ACPManager
+            from finagent.kiro.conversation import ConversationRouter
             from finagent.storage.conversation_ops import get_conversation
 
             mgr = ACPManager(agent_name="arth-test", cwd=str(tmp_path))

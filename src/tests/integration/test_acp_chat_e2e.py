@@ -130,7 +130,7 @@ class TestACPChatStreamE2E:
         monkeypatch.setattr(chat_module, "_conversation_router", None)
 
         # Patch _get_acp_manager to use arth-test agent (which has our MCP tools)
-        from finagent.agent.acp_manager import ACPManager
+        from finagent.kiro.acp_manager import ACPManager
 
         def _patched_get_acp_manager():
             if chat_module._acp_manager is None:

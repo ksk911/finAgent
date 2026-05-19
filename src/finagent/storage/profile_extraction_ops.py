@@ -420,3 +420,36 @@ def apply_card_data(user_id: int, card_type: str, prefill: dict) -> dict:
     save_assets(user_id, card_type, items)
     log.info("[profile_card] saved partial %s for user %s", card_type, user_id)
     return {"saved": True, "message": f"Saved {card_type} data to your profile.", "data": prefill}
+
+
+# ---------------------------------------------------------------------------
+# Convenience wrapper: accepts UserProfile object, mutates it in-place
+# ---------------------------------------------------------------------------
+
+
+def apply_extractions_to_profile(profile: UserProfile, extractions: dict) -> bool:
+    """Apply extracted data to a UserProfile object, mutating it in-place.
+
+    Delegates to apply_extractions(user_id, ...) for persistence, then
+    refreshes the in-memory profile object so callers see the updates.
+
+    Parameters
+    ----------
+    profile : UserProfile
+        The profile object to update. Must have a valid user_id.
+    extractions : dict
+        Structured fields to persist (same format as apply_extractions).
+
+    Returns
+    -------
+    bool
+        True if any data was changed.
+    """
+    changed = apply_extractions(profile.user_id, extractions)
+    if changed:
+        refreshed = load_profile(profile.user_id)
+        if refreshed:
+            for attr in vars(refreshed):
+                if not attr.startswith("_"):
+                    setattr(profile, attr, getattr(refreshed, attr))
+    return changed
