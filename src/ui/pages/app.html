@@ -2239,6 +2239,7 @@ $('modal-upload-form').addEventListener('submit', async (e) => {
     const res = await fetch('/upload', { method: 'POST', body: fd });
     const data = await safeJson(res);
     if(data.status === 'ok') {
+      trackEvent('file_upload', { file_type: 'cas_statement', holdings_count: data.holdings_count });
       $('modal-status').textContent = '✅ ' + data.holdings_count + ' schemes merged';
       $('modal-status').className = 'text-sm mt-3 text-green-600';
       setTimeout(() => { $('upload-modal').classList.add('hidden'); location.reload(); }, 1500);

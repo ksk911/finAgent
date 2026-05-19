@@ -12,14 +12,18 @@
 
 // --- Google Analytics (gtag.js) ---
 (function() {
-  var s = document.createElement('script');
-  s.async = true;
-  s.src = 'https://www.googletagmanager.com/gtag/js?id=G-5WV0Y1KEZZ';
-  document.head.appendChild(s);
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-5WV0Y1KEZZ');
+  var GA_ID = 'G-5WV0Y1KEZZ';
+  if (!window.__ga_loaded) {
+    var s = document.createElement('script');
+    s.async = true;
+    s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID;
+    document.head.appendChild(s);
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function(){ dataLayer.push(arguments); };
+    gtag('js', new Date());
+    gtag('config', GA_ID);
+    window.__ga_loaded = true;
+  }
 })();
 
 (function () {
