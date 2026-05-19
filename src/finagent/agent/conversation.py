@@ -157,8 +157,8 @@ class ConversationRouter:
             return SessionResult(session_id=session_id)
 
         # Step 4: Session exists — try to load it via ensure_started (R2.4)
-        # This follows MeshClaw's pattern: session/load happens during the
-        # initialize sequence, not as a separate call.
+        # session/load happens during the initialize sequence, not as a
+        # separate call.
         existing_session_id = conversation.acp_session_id
 
         # If already in memory (same process lifetime), reuse directly

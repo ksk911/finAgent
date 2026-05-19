@@ -170,9 +170,8 @@ class ACPManager:
     async def ensure_started(self, resume_session_id: str | None = None) -> str:
         """Spawn subprocess if needed, initialize, and create/load a session.
 
-        Follows MeshClaw's pattern: initialize → session/load (or session/new)
-        as one atomic sequence. kiro-cli expects session creation immediately
-        after initialize.
+        initialize → session/load (or session/new) as one atomic sequence.
+        kiro-cli expects session creation immediately after initialize.
 
         Args:
             resume_session_id: If provided, attempt to load this session.
@@ -452,8 +451,8 @@ class ACPManager:
     async def _spawn_and_initialize(self, resume_session_id: str | None = None) -> str:
         """Spawn kiro-cli, run initialize, then create/load session.
 
-        Follows MeshClaw's pattern: initialize → session/load or session/new
-        as one atomic sequence right after process spawn.
+        initialize → session/load or session/new as one atomic sequence
+        right after process spawn.
 
         Returns the active session_id.
         """
