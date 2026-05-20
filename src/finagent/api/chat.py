@@ -48,12 +48,12 @@ async def chat(request: Request, query: str = Form(...)):
 
 
 @router.post("/chat/stream")
-async def chat_stream(request: Request, user_id: int = Depends(require_auth), query: str = Form(...)):
+async def chat_stream(request: Request, user_id: int = Depends(require_auth), query: str = Form(...), conversation_id: int | None = Form(None)):
     """Streaming chat endpoint — returns SSE events as LLM generates tokens."""
-    log.info(f"💬 [stream] User query: {query}")
+    log.info(f"💬 [stream] User query: {query}, conversation_id={conversation_id}")
 
     return StreamingResponse(
-        _acp_stream_generator(user_id, query),
+        _acp_stream_generator(user_id, query, conversation_id=conversation_id),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
@@ -96,10 +96,10 @@ async def _acp_chat(user_id: int, query: str) -> str:
     return "".join(chunks)
 
 
-async def _acp_stream_generator(user_id: int, query: str):
+async def _acp_stream_generator(user_id: int, query: str, conversation_id: int | None = None):
     """SSE generator for the ACP path — yields data: lines."""
     try:
-        async for sse_event in _acp_turn(user_id, query):
+        async for sse_event in _acp_turn(user_id, query, conversation_id=conversation_id):
             # SSE spec: newlines inside data break the event boundary.
             # Use multi-line data format: each line gets its own "data:" prefix.
             for line in sse_event.split('\n'):
@@ -110,7 +110,7 @@ async def _acp_stream_generator(user_id: int, query: str):
         yield f"data: [ERROR] {e}\n\n"
 
 
-async def _acp_turn(user_id: int, query: str):
+async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None):
     """Execute a full ACP turn: persist → prompt → translate → persist.
 
     Yields SSE event strings (text chunks, [ACTION_STATUS], [ACTION:...], [DONE]).
@@ -134,7 +134,8 @@ async def _acp_turn(user_id: int, query: str):
     router = _get_conversation_router()
 
     # Step 1: Resolve the user's active conversation
-    conversation_id = get_active_conversation(user_id)
+    if conversation_id is None:
+        conversation_id = get_active_conversation(user_id)
 
     # --- Tracing: group all spans under one Phoenix session ---
     _using_attributes_ctx = None

@@ -82,7 +82,7 @@ class TestBuild:
 
         result = build(user_id=1, conversation_id=10, user_text="Hello")
 
-        assert result.startswith("<context>")
+        assert result.startswith("<system>")
         assert "<profile>" in result
         assert "</profile>" in result
         assert "</context>" in result

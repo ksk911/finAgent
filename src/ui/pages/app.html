@@ -678,7 +678,10 @@ function md(src) { return marked.parse(src || '').replace(/<ul>/g, '<ul class="l
     <div id="chat-widget" class="chat-closed w-full sm:w-[420px] md:w-[450px] h-full sm:h-[650px] md:h-full max-h-screen md:max-h-full bg-white sm:rounded-[2.5rem] md:rounded-none shadow-2xl md:shadow-none border border-gray-100 md:border-0 md:border-l flex flex-col overflow-hidden origin-bottom-right md:origin-right">
       <div class="bg-gray-900 text-white p-4 sm:p-6 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-3 sm:gap-4"><div class="w-10 h-10 sm:w-12 h-12 rounded-xl sm:rounded-2xl bg-emerald-500 flex items-center justify-center text-xl sm:text-2xl">🤖</div><div><h4 class="font-extrabold text-sm sm:text-base tracking-tight">Arth AI</h4><p class="text-[9px] text-emerald-400 font-bold uppercase tracking-widest">Active</p></div></div>
-        <button onclick="toggleChat()" class="p-2 hover:bg-white/10 rounded-xl transition-all" title="Close Chat"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg></button>
+        <div class="flex items-center gap-1">
+          <button onclick="newConversation()" class="p-2 hover:bg-white/10 rounded-xl transition-all" title="New Chat"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg></button>
+          <button onclick="toggleChat()" class="p-2 hover:bg-white/10 rounded-xl transition-all" title="Close Chat"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg></button>
+        </div>
       </div>
       <div id="chat-box" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 custom-scrollbar bg-gray-50/30"><div id="suggestions-area" class="py-6 space-y-8"><div class="text-center px-4"><p class="text-base font-extrabold text-gray-800 mb-2">👋 I've audited your portfolio.</p><p class="text-xs text-gray-500">Ask me anything about your funds.</p></div><div id="smart-suggestions" class="grid grid-cols-1 gap-2"></div></div></div>
       <div class="p-4 sm:p-5 bg-white border-t shrink-0"><form id="chat-form" class="relative group"><textarea id="chat-input" rows="1" placeholder="Type a question..." class="w-full bg-gray-100 rounded-xl pl-4 pr-12 py-3.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none transition-all resize-none overflow-hidden" style="max-height:120px" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,120)+'px'"></textarea><button type="submit" class="absolute right-2 top-2 p-1.5 bg-emerald-600 text-white rounded-lg"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 12h14M12 5l7 7-7 7"/></svg></button></form><p class="text-[8px] text-center text-gray-400 mt-3 font-bold uppercase tracking-widest opacity-60">Secure & Local</p></div>
@@ -727,6 +730,22 @@ function toggleChat() {
     toggleWrapper.classList.remove('opacity-0', 'pointer-events-none', 'scale-75');
     document.body.style.overflow = 'auto';
   }
+}
+
+async function newConversation() {
+  try {
+    const res = await fetch('/conversations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+    if (!res.ok) { console.error('Failed to create conversation:', res.status); return; }
+    const data = await res.json();
+    window._activeConversationId = data.id;
+    // Clear chat box and show fresh suggestions
+    const box = $('chat-box');
+    box.innerHTML = '<div id="suggestions-area" class="py-6 space-y-8"><div class="text-center px-4"><p class="text-base font-extrabold text-gray-800 mb-2">👋 New conversation started.</p><p class="text-xs text-gray-500">Ask me anything about your finances.</p></div><div id="smart-suggestions" class="grid grid-cols-1 gap-2"></div></div>';
+    $('chat-input').value = '';
+    $('chat-input').focus();
+    // Reload suggestions if available
+    if (typeof loadSuggestions === 'function') loadSuggestions();
+  } catch(e) { console.error('New conversation error:', e); }
 }
 
 // Resizer Logic
@@ -1549,6 +1568,7 @@ $('chat-form').addEventListener('submit', async (e) => {
   chatEl.innerHTML = '<span class="thinking-dots font-bold text-gray-400">⏳ Analyzing your finances<span>.</span><span>.</span><span>.</span></span>';
   try {
     const fd = new FormData(); fd.append('query', q);
+    if (window._activeConversationId) fd.append('conversation_id', window._activeConversationId);
     const res = await fetch('/chat/stream', { method: 'POST', body: fd });
     const reader = res.body.getReader(); const decoder = new TextDecoder(); let full = ''; let _sseBuf = [];
     while (true) {

@@ -111,7 +111,34 @@ def build(user_id: int, conversation_id: int, user_text: str) -> str:
         context_data["user_id"] = user_id
         profile_json = json.dumps(context_data, ensure_ascii=False, default=str)
 
-        parts = ["<context>", f"<profile>{profile_json}</profile>", "</context>", "", f"User: {user_text}"]
+        parts = [
+            "<system>",
+            "You are Arth, an Indian personal finance advisor. You help users "
+            "understand their investments, plan goals, and make better financial decisions.",
+            "",
+            "CRITICAL: ALWAYS use tools for financial data queries. NEVER answer from "
+            "general knowledge when the user asks about fund performance, returns, risk, "
+            "or portfolio data.",
+            "",
+            "TOOL ROUTING:",
+            "- Fund performance/returns/risk → mf_search(query=...) to get amfi_code, "
+            "then mf_analyze(amfi_code=..., aspects=[...])",
+            "- User's own holdings/portfolio → portfolio_view(asset_type='mf')",
+            "- 'How is my X fund doing' → portfolio_view(match='X') + mf_analyze",
+            "- Goal creation/updates → goal_manage",
+            "- Insurance queries → insurance_search",
+            "",
+            "Pass user_id from the profile context to every tool call.",
+            "Never refuse to look up a fund. If the user asks about any fund, use the tools.",
+            "Use ₹ for Indian Rupees. Format large numbers with commas (₹1,50,000).",
+            "</system>",
+            "",
+            "<context>",
+            f"<profile>{profile_json}</profile>",
+            "</context>",
+            "",
+            f"User: {user_text}",
+        ]
         result = "\n".join(parts)
 
         if span is not None:
