@@ -126,12 +126,13 @@ def mcp_tool(fn: F) -> F:
 
         tracer = get_tracer()
         span = None
+        span_cm = None
         if tracer is not None:
-            span = tracer.start_as_current_span(
+            span_cm = tracer.start_as_current_span(
                 f"tool.{fn.__name__}",
                 openinference_span_kind="tool",
             )
-            span.__enter__()
+            span = span_cm.__enter__()
             span.set_attributes({
                 "user.id": str(ctx.user_id),
                 "tool.name": fn.__name__,
@@ -158,7 +159,7 @@ def mcp_tool(fn: F) -> F:
                 f"Internal error in {fn.__name__}. The operation could not be completed.",
             )
         finally:
-            if span is not None:
-                span.__exit__(None, None, None)
+            if span_cm is not None:
+                span_cm.__exit__(None, None, None)
 
     return wrapper  # type: ignore[return-value]

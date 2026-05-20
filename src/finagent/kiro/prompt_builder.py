@@ -93,12 +93,13 @@ def build(user_id: int, conversation_id: int, user_text: str) -> str:
 
     tracer = get_tracer()
     span = None
+    span_cm = None
     if tracer is not None:
-        span = tracer.start_as_current_span(
+        span_cm = tracer.start_as_current_span(
             "chain.prompt_builder.build",
             openinference_span_kind="chain",
         )
-        span.__enter__()
+        span = span_cm.__enter__()
         span.set_attributes({
             "user.id": str(user_id),
             "conversation.id": conversation_id,
@@ -122,8 +123,8 @@ def build(user_id: int, conversation_id: int, user_text: str) -> str:
             span.set_status("ERROR")
         raise
     finally:
-        if span is not None:
-            span.__exit__(None, None, None)
+        if span_cm is not None:
+            span_cm.__exit__(None, None, None)
 
 
 # ── Parse (inverse of build) ────────────────────────────────────────────────

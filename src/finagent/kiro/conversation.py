@@ -97,12 +97,13 @@ class ConversationRouter:
 
         tracer = get_tracer()
         span = None
+        span_cm = None
         if tracer is not None:
-            span = tracer.start_as_current_span(
+            span_cm = tracer.start_as_current_span(
                 "chain.get_or_create_session",
                 openinference_span_kind="chain",
             )
-            span.__enter__()
+            span = span_cm.__enter__()
             span.set_attributes({
                 "conversation.id": conversation_id,
                 "user.id": str(user_id),
@@ -118,8 +119,8 @@ class ConversationRouter:
                 span.set_status("ERROR")
             raise
         finally:
-            if span is not None:
-                span.__exit__(None, None, None)
+            if span_cm is not None:
+                span_cm.__exit__(None, None, None)
 
     async def _get_or_create_session_impl(
         self, conversation_id: int, user_id: int

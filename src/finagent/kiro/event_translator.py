@@ -59,12 +59,13 @@ class EventTranslator:
 
         tracer = get_tracer()
         span = None
+        span_cm = None
         if tracer is not None:
-            span = tracer.start_as_current_span(
+            span_cm = tracer.start_as_current_span(
                 "chain.event_translator.translate",
                 openinference_span_kind="chain",
             )
-            span.__enter__()
+            span = span_cm.__enter__()
 
         event_count = 0
         try:
@@ -79,8 +80,8 @@ class EventTranslator:
                 span.set_status("ERROR")
             raise
         finally:
-            if span is not None:
-                span.__exit__(None, None, None)
+            if span_cm is not None:
+                span_cm.__exit__(None, None, None)
 
     async def _handle_event(self, event: dict) -> AsyncIterator[str]:
         """Dispatch a single ACP event to the appropriate handler."""

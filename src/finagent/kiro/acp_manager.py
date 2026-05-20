@@ -273,12 +273,13 @@ class ACPManager:
         # --- Tracing: wrap the event yield loop in an LLM span ---
         tracer = get_tracer()
         span = None
+        span_cm = None
         if tracer is not None:
-            span = tracer.start_as_current_span(
+            span_cm = tracer.start_as_current_span(
                 "acp.prompt",
                 openinference_span_kind="llm",
             )
-            span.__enter__()
+            span = span_cm.__enter__()
             span.set_input(user_text)
             span.set_attributes({
                 "session.id": session_id,
@@ -296,8 +297,9 @@ class ACPManager:
                     # Sentinel: subprocess died or turn ended abnormally
                     if span is not None:
                         span.set_status("ERROR")
-                        span.__exit__(None, None, None)
+                        span_cm.__exit__(None, None, None)
                         span = None  # prevent double-exit in finally
+                        span_cm = None
                     raise ACPSubprocessError(
                         f"Subprocess died during prompt on session {session_id}"
                     )
@@ -320,10 +322,10 @@ class ACPManager:
             entry.last_active_at = time.monotonic()
             self._prompt_request_sessions.pop(req_id, None)
             # Finalize the tracing span
-            if span is not None:
+            if span_cm is not None:
                 if output_chunks:
                     span.set_output("".join(output_chunks)[:2000])
-                span.__exit__(None, None, None)
+                span_cm.__exit__(None, None, None)
 
     async def shutdown(self) -> None:
         """Gracefully shut down the subprocess and background tasks."""
