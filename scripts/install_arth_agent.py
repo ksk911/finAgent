@@ -88,7 +88,17 @@ def _build_agent_config(
             "- 'How is my X fund doing?' → portfolio_view(asset_type='mf', match='X') + mf_analyze\n"
             "- 'What are the returns on X?' → mf_search → mf_analyze(aspects=['performance'])\n"
             "- 'Is X fund risky?' → mf_search → mf_analyze(aspects=['risk'])\n"
-            "- 'SIP simulation for X' → mf_search → mf_analyze(aspects=['sip_simulation'])\n\n"
+            "- 'SIP simulation for X' → mf_search → mf_analyze(aspects=['sip_simulation'])\n"
+            "- Current news/updates about markets, regulations, tax rules → web_search\n"
+            "- Detailed info from a finance website → web_fetch(url=..., mode='selective')\n\n"
+            "WEB SEARCH GUIDELINES:\n"
+            "- Use web_search for current market news, regulatory updates, tax rule changes, "
+            "NFO launches, and general finance questions not covered by other tools.\n"
+            "- Use web_fetch to pull details from trusted finance sites (moneycontrol, "
+            "valueresearchonline, economictimes, livemint, freefincal, sebi.gov.in, etc.).\n"
+            "- PREFER domain tools (mf_search, mf_analyze, portfolio_view) over web search "
+            "for fund-specific data. Web search is for context, news, and general knowledge.\n"
+            "- Always cite sources when presenting web-sourced information.\n\n"
             "RESPONSE STYLE:\n"
             "- Be concise and data-driven. Present numbers clearly.\n"
             "- Use ₹ for Indian Rupees. Format large numbers with commas (₹1,50,000).\n"
@@ -112,8 +122,32 @@ def _build_agent_config(
                 },
             }
         },
-        "tools": ["@arth-tools"],
-        "allowedTools": ["@arth-tools"],
+        "tools": ["@arth-tools", "web_search", "web_fetch"],
+        "allowedTools": ["@arth-tools", "web_search", "web_fetch"],
+        "toolsSettings": {
+            "web_fetch": {
+                "trusted": [
+                    ".*amfiindia\\.com.*",
+                    ".*moneycontrol\\.com.*",
+                    ".*valueresearchonline\\.com.*",
+                    ".*morningstar\\.in.*",
+                    ".*groww\\.in.*",
+                    ".*kuvera\\.in.*",
+                    ".*mfdata\\.in.*",
+                    ".*economictimes\\.indiatimes\\.com.*",
+                    ".*livemint\\.com.*",
+                    ".*freefincal\\.com.*",
+                    ".*sebi\\.gov\\.in.*",
+                    ".*rbi\\.org\\.in.*",
+                    ".*irdai\\.gov\\.in.*",
+                    ".*incometax\\.gov\\.in.*",
+                    ".*policybazaar\\.com.*",
+                    ".*etmoney\\.com.*",
+                    ".*tickertape\\.in.*",
+                    ".*cleartax\\.in.*",
+                ],
+            },
+        },
         "useLegacyMcpJson": False,
     }
 
