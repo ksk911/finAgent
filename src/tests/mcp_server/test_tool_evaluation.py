@@ -146,22 +146,21 @@ TOOL_SELECTION_SCENARIOS = [
     {
         "id": "mf_analyze_fund",
         "user_message": "How is my Parag Parikh fund doing?",
-        "expected_tool": "mf_analyze",
+        "expected_tool": "portfolio_view",
         "expected_params": {
+            "asset_type": "mf",
             "match": "Parag Parikh",
-            "aspects": ["details"],
         },
-        "description": "User asks about a specific MF holding",
+        "description": "User asks about a specific MF holding → portfolio_view first",
     },
     {
         "id": "mf_analyze_performance",
         "user_message": "What are the returns on SBI Small Cap fund?",
-        "expected_tool": "mf_analyze",
+        "expected_tool": "mf_search",
         "expected_params": {
-            "match": "SBI Small Cap",
-            "aspects": ["performance"],
+            "query": "SBI Small Cap",
         },
-        "description": "User asks about fund performance/returns",
+        "description": "User asks about fund performance → mf_search to resolve, then mf_analyze",
     },
 ]
 
@@ -475,28 +474,32 @@ class TestInsuranceSearchExecution:
 class TestMfAnalyzeExecution:
     """Real-world mf_analyze scenarios."""
 
-    def test_analyze_no_holdings(self):
-        """Scenario: User asks about a fund but has no holdings."""
-        result = mf_analyze(
-            match="Parag Parikh",
-            user_id=TEST_USER_ID,
-            aspects=["details"],
-        )
-        # Should either find via AMFI or return not_found
-        # Both are valid — depends on whether AMFI lookup is mocked
+    def test_analyze_with_amfi_code(self):
+        """Scenario: Agent passes a resolved AMFI code."""
+        from unittest.mock import patch
+        with patch("finagent.mcp_server.tools.mf_analyze._nav") as mock_nav:
+            mock_nav.cagr.return_value = 0.12
+            mock_nav.consistency_score.return_value = 75
+
+            result = mf_analyze(
+                amfi_code="122639",
+                scheme_name="Parag Parikh Flexi Cap Fund",
+                user_id=TEST_USER_ID,
+                aspects=["performance"],
+            )
         assert isinstance(result, dict)
-        if result.get("error"):
-            assert result["error_type"] in ("not_found", "tool_error")
+        assert "error" not in result
 
     def test_analyze_invalid_aspects(self):
         """Scenario: Agent passes invalid aspect (shouldn't happen but defensive)."""
         result = mf_analyze(
-            match="SBI Blue Chip",
+            amfi_code="122639",
             user_id=TEST_USER_ID,
-            aspects=["details"],  # valid aspect
+            aspects=["invalid_aspect"],
         )
         assert isinstance(result, dict)
-        # Should not crash regardless of fund availability
+        assert result["error"] is True
+        assert result["error_type"] == "validation_error"
 
 
 # ---------------------------------------------------------------------------
@@ -533,7 +536,7 @@ class TestAuthBoundary:
         assert result["error_type"] == "auth_error"
 
     def test_mf_analyze_no_user_id(self):
-        result = mf_analyze(match="SBI", user_id=None)
+        result = mf_analyze(amfi_code="122639", user_id=None)
         assert result["error"] is True
         assert result["error_type"] == "auth_error"
 
@@ -597,21 +600,21 @@ EVALUATION_MATRIX = [
     ),
     (
         "How is my Axis Bluechip fund performing?",
-        "mf_analyze",
+        "portfolio_view",
         {"match_contains": "axis"},
-        "MF performance query",
+        "MF holding query → portfolio_view",
     ),
     (
         "What are the returns on Parag Parikh Flexi Cap?",
-        "mf_analyze",
-        {"match_contains": "parag", "aspects_contains": "performance"},
-        "MF returns query → performance aspect",
+        "mf_search",
+        {"query_contains": "parag"},
+        "MF returns query → mf_search to resolve first",
     ),
     (
         "Analyze risk of SBI Small Cap fund",
-        "mf_analyze",
-        {"match_contains": "sbi", "aspects_contains": "risk"},
-        "MF risk analysis",
+        "mf_search",
+        {"query_contains": "sbi"},
+        "MF risk analysis → mf_search to resolve first",
     ),
     # Negative cases — should NOT trigger any tool
     (
@@ -647,7 +650,7 @@ class TestToolSelectionMatrix:
 
     def test_all_tools_covered(self):
         tools_in_matrix = {entry[1] for entry in EVALUATION_MATRIX if entry[1]}
-        expected_tools = {"goal_manage", "profile_collect", "insurance_search", "mf_analyze"}
+        expected_tools = {"goal_manage", "profile_collect", "insurance_search", "mf_search", "portfolio_view"}
         assert tools_in_matrix == expected_tools
 
     def test_has_negative_cases(self):
@@ -664,7 +667,7 @@ class TestToolSelectionMatrix:
         """Each matrix entry should have valid structure."""
         assert isinstance(user_msg, str) and len(user_msg) > 0
         assert expected_tool is None or expected_tool in {
-            "goal_manage", "profile_collect", "insurance_search", "mf_analyze"
+            "goal_manage", "profile_collect", "insurance_search", "mf_analyze", "mf_search", "portfolio_view"
         }
         assert isinstance(params, dict)
         assert isinstance(desc, str)
@@ -820,9 +823,9 @@ class TestEdgeCases:
         assert "Unknown action" in result["message"]
 
     def test_mf_analyze_empty_match(self):
-        """Empty match string should be handled gracefully."""
+        """Empty amfi_code should be handled gracefully."""
         result = mf_analyze(
-            match="",
+            amfi_code="",
             user_id=TEST_USER_ID,
         )
         assert isinstance(result, dict)
