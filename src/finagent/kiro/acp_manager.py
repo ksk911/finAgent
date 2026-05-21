@@ -112,7 +112,7 @@ class ACPManager:
     def __init__(
         self,
         *,
-        agent_name: str = "arth",
+        agent_name: str | None = None,
         cwd: str | None = None,
         extra_env: dict[str, str] | None = None,
         max_sessions: int = 50,
@@ -121,6 +121,7 @@ class ACPManager:
         """
         Args:
             agent_name: The agent name passed to ``kiro-cli acp --agent <name>``.
+                        Defaults to the ``ARTH_AGENT_NAME`` env var, or "arth".
             cwd: Stable working directory for the subprocess (R12 #2).
                  Defaults to the value of ``ARTH_ACP_CWD`` env var, or the
                  current working directory if unset.
@@ -131,7 +132,7 @@ class ACPManager:
             idle_timeout_s: Seconds of inactivity after which a session becomes
                            eligible for eviction (default 10 minutes).
         """
-        self._agent_name = agent_name
+        self._agent_name = agent_name or os.environ.get("ARTH_AGENT_NAME", "arth")
         self._cwd = cwd or os.environ.get("ARTH_ACP_CWD") or os.getcwd()
         self._extra_env = extra_env or {}
         self._max_sessions = max_sessions

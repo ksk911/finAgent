@@ -201,10 +201,11 @@ def main() -> int:
     # Build production config
     arth_config = _build_agent_config(python_path, db_path)
 
-    # Build test config — same structure, different DB path
+    # Build test config — same tools/prompts, uses ARTH_DB_PATH at runtime
+    # so it works with the real beta DB when deployed, or temp DB locally
     arth_test_config = _build_agent_config(python_path, test_db_path)
     arth_test_config["name"] = "arth-test"
-    arth_test_config["description"] = "Arth — test agent (temp DB)"
+    arth_test_config["description"] = "Arth — test/beta agent (same tools, separate DB)"
 
     # Write configs
     arth_path = agents_dir / "arth.json"

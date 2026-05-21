@@ -36,7 +36,15 @@ echo "=== 4. Create beta data directory ==="
 mkdir -p /home/azureuser/finAgent-beta/data
 
 echo "=== 5. Create beta systemd service ==="
-sudo tee /etc/systemd/system/arth-beta.service > /dev/null <<'EOF'
+# Build PATH: include ~/.local/bin (kiro-cli) + NVM bin (node/gemini)
+SVC_PATH="/home/azureuser/.local/bin"
+NVM_BIN=$(dirname "$(which node 2>/dev/null)")
+if [ -n "$NVM_BIN" ] && [ "$NVM_BIN" != "/home/azureuser/.local/bin" ]; then
+  SVC_PATH="$SVC_PATH:$NVM_BIN"
+fi
+SVC_PATH="$SVC_PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+sudo tee /etc/systemd/system/arth-beta.service > /dev/null <<EOF
 [Unit]
 Description=Arth Beta (dev branch)
 After=network.target
@@ -48,6 +56,7 @@ EnvironmentFile=/home/azureuser/finAgent-beta/src/.env
 ExecStart=/home/azureuser/finAgent-beta/src/.venv/bin/uvicorn finagent.main:app --host 127.0.0.1 --port 8001
 Restart=always
 Environment=DEV_MODE=1
+Environment=PATH=$SVC_PATH
 
 [Install]
 WantedBy=multi-user.target
