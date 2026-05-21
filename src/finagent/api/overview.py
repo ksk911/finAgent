@@ -203,7 +203,7 @@ def _nudges(user_id: int, profile: UserProfile | None, goals: list, holdings: li
     # Stale data check
     assets = load_assets(user_id)
     if assets:
-        from finagent.freshness import get_confidence, freshness_label
+        from finagent.analytics.freshness import get_confidence, freshness_label
         stale = []
         for a in assets:
             conf = get_confidence(a.get("asset_type", ""), a.get("updated_at"))
@@ -281,14 +281,14 @@ def _data_gaps(user_id: int) -> list:
 def _recent_activity(user_id: int) -> list:
     """Last 4 meaningful activities from conversation metadata."""
     from finagent.storage.database import get_session
-    from finagent.storage.models import Conversation
+    from finagent.storage.models import Message
     from sqlalchemy import select
 
     with get_session() as db:
         rows = db.execute(
-            select(Conversation)
-            .where(Conversation.user_id == user_id, Conversation.role == "assistant")
-            .order_by(Conversation.created_at.desc())
+            select(Message)
+            .where(Message.user_id == user_id, Message.role == "assistant")
+            .order_by(Message.created_at.desc())
             .limit(20)
         ).scalars().all()
 

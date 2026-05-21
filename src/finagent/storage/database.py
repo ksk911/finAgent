@@ -82,6 +82,9 @@ def _run_migrations():
     alembic_cfg = Config(str(_ALEMBIC_INI))
     # Override sqlalchemy.url so Alembic uses the same resolved URL
     alembic_cfg.set_main_option("sqlalchemy.url", _get_database_url())
+    # Ensure script_location is absolute so migrations work regardless of cwd
+    alembic_dir = _ALEMBIC_INI.parent / "alembic"
+    alembic_cfg.set_main_option("script_location", str(alembic_dir))
     command.upgrade(alembic_cfg, "head")
     log.info("[storage] Database migrated to head")
 

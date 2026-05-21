@@ -58,6 +58,10 @@ if [ "${PHOENIX_ENABLED:-0}" = "1" ] || [ "${PHOENIX_ENABLED:-}" = "true" ]; the
     fi
 fi
 
+# Install agent config
+echo "🤖 Installing Arth agent config..."
+python ../scripts/install_arth_agent.py || echo "⚠️  Agent config install failed (non-fatal)"
+
 # Check LLM CLI
 echo ""
 echo "🤖 Checking LLM providers..."

@@ -85,10 +85,10 @@ class TestLinkAssetToGoalAction:
                     target_amount=500000, target_date="2027-01-01")
         gid = save_goal(goal)
 
-        from finagent.actions.link_asset_to_goal import execute
+        from tests._goal_compat import link_asset_to_goal as execute
         result = asyncio.get_event_loop().run_until_complete(
             execute({"goal_name": "emergency", "asset_type": "fd", "match": "SBI"}, uid, {}))
-        assert "✅" in result["message"]
+        assert "Linked" in result["message"]
 
         updated = next(g for g in load_goals(uid) if g.id == gid)
         assert any(lf.get("asset_type") == "fd" for lf in updated.linked_folios)
@@ -105,7 +105,7 @@ class TestLinkAssetToGoalAction:
                     linked_folios=[{"asset_type": "nps", "asset_id": aid, "pct": 100}])
         save_goal(goal)
 
-        from finagent.actions.link_asset_to_goal import execute
+        from tests._goal_compat import link_asset_to_goal as execute
         result = asyncio.get_event_loop().run_until_complete(
             execute({"goal_name": "retirement", "asset_type": "nps"}, uid, {}))
         assert "already linked" in result["message"]
@@ -123,10 +123,10 @@ class TestLinkAssetToGoalAction:
                     target_amount=5000000, target_date="2030-01-01")
         gid = save_goal(goal)
 
-        from finagent.actions.link_asset_to_goal import execute
+        from tests._goal_compat import link_asset_to_goal as execute
         result = asyncio.get_event_loop().run_until_complete(
             execute({"goal_name": "house", "asset_type": "mf", "match": "parag parikh"}, uid, {}))
-        assert "✅" in result["message"]
+        assert "Linked" in result["message"]
         assert "Parag Parikh" in result["message"]
 
         updated = next(g for g in load_goals(uid) if g.id == gid)
@@ -142,10 +142,10 @@ class TestLinkAssetToGoalAction:
                     target_amount=1500000, target_date="2028-01-01")
         gid = save_goal(goal)
 
-        from finagent.actions.link_asset_to_goal import execute
+        from tests._goal_compat import link_asset_to_goal as execute
         result = asyncio.get_event_loop().run_until_complete(
             execute({"goal_name": "marriage", "asset_type": "mf", "match": "hdfc conservative"}, uid, {}))
-        assert "✅" in result["message"]
+        assert "Linked" in result["message"]
 
         updated = next(g for g in load_goals(uid) if g.id == gid)
         # Declared MFs link via scheme_name as folio key (no folio number)
@@ -177,7 +177,7 @@ class TestLinkAssetToGoalAction:
                     target_amount=200000, target_date="2027-01-01")
         save_goal(goal)
 
-        from finagent.actions.link_asset_to_goal import execute
+        from tests._goal_compat import link_asset_to_goal as execute
         result = asyncio.get_event_loop().run_until_complete(
             execute({"goal_name": "travel", "asset_type": "mf", "match": "SBI Bluechip"}, uid, {}))
         assert "error" in result

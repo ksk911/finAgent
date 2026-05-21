@@ -12,6 +12,9 @@ fi
 source .venv/bin/activate
 pip install -e . --quiet
 
+# Install/update agent config
+python ../scripts/install_arth_agent.py || echo "⚠️  Agent config install failed (non-fatal)"
+
 # Ensure DEV_MODE and PATH are set in beta service
 SVCFILE=/etc/systemd/system/arth-beta.service
 NEED_RELOAD=0

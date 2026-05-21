@@ -98,8 +98,8 @@ def traced_chain(name: str = None):
     """Decorator to trace chain/workflow operations.
 
     Usage:
-        @traced_chain("intent_classifier")
-        async def classify_intent(query: str) -> dict:
+        @traced_chain("prompt_builder")
+        async def build_prompt(user_id: int, query: str) -> str:
             ...
     """
 

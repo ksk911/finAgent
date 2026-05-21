@@ -17,6 +17,10 @@ cd finAgent-beta/src
 python3.11 -m venv .venv
 .venv/bin/pip install -e ".[postgres,dev]" --quiet
 
+echo "=== 2b. Install Arth agent config ==="
+cd /home/azureuser/finAgent-beta/src
+.venv/bin/python ../scripts/install_arth_agent.py || echo "⚠️  Agent config install failed (non-fatal)"
+
 echo "=== 3. Create beta .env file ==="
 if [ ! -f /home/azureuser/finAgent-beta/src/.env ]; then
   cat > /home/azureuser/finAgent-beta/src/.env <<'ENVEOF'

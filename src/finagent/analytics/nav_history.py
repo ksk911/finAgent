@@ -273,7 +273,7 @@ class NAVHistoryEngine:
         final_nav = history[-1][1]
         final_value = total_units * final_nav
         # XIRR for SIP
-        from finagent.utils.returns import _xirr_newton
+        from finagent.analytics.returns import _xirr_newton
         cashflows = [(_d, -amt) for _d, amt in investments]
         cashflows.append((history[-1][0], final_value))
         xirr = _xirr_newton(cashflows)
