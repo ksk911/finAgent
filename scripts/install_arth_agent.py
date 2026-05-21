@@ -16,7 +16,6 @@ from __future__ import annotations
 import json
 import os
 import sys
-import tempfile
 from pathlib import Path
 
 
@@ -47,16 +46,6 @@ def _resolve_db_path() -> str:
     """Resolve the absolute path to the production database."""
     src_dir = Path(__file__).resolve().parent.parent / "src"
     return str((src_dir / "data" / "finagent.db").resolve())
-
-
-def _resolve_test_db_path() -> str:
-    """Resolve a temp directory path for the test database.
-
-    Uses a stable temp path so re-runs produce the same config.
-    """
-    tmp_dir = Path(tempfile.gettempdir()) / "arth-test"
-    tmp_dir.mkdir(parents=True, exist_ok=True)
-    return str(tmp_dir / "finagent-test.db")
 
 
 def _build_agent_config(
@@ -196,14 +185,13 @@ def main() -> int:
 
     python_path = _resolve_python_path()
     db_path = _resolve_db_path()
-    test_db_path = _resolve_test_db_path()
 
     # Build production config
     arth_config = _build_agent_config(python_path, db_path)
 
-    # Build test config — same tools/prompts, uses ARTH_DB_PATH at runtime
-    # so it works with the real beta DB when deployed, or temp DB locally
-    arth_test_config = _build_agent_config(python_path, test_db_path)
+    # Build test config — same DB as prod (so dashboard sees the same data),
+    # but can have different tools/prompts for experimentation
+    arth_test_config = _build_agent_config(python_path, db_path)
     arth_test_config["name"] = "arth-test"
     arth_test_config["description"] = "Arth — test/beta agent (same tools, separate DB)"
 
@@ -225,8 +213,7 @@ def main() -> int:
         print(f"  {test_path} — already up to date")
 
     print(f"  Python: {python_path}")
-    print(f"  DB (prod): {db_path}")
-    print(f"  DB (test): {test_db_path}")
+    print(f"  DB: {db_path}")
 
     return 0
 
