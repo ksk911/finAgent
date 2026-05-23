@@ -6,8 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from finagent.models.goal import Goal, GOAL_TEMPLATES
-from finagent.storage import save_goal, load_goals, delete_goal, load_mf_assets, load_assets
+from finagent.storage import save_goal, load_goals, delete_goal, load_mf_assets, load_assets, load_profile
 from finagent.api.deps import get_user_id, require_auth, DEMO_USER_ID
+from finagent.goals.suggestions import generate_and_store_suggestions
 
 log = logging.getLogger("finagent")
 router = APIRouter(tags=["goals"])
@@ -319,6 +320,38 @@ async def goal_detail(goal_id: int, request: Request):
     })
 
 
+@router.post("/goals/suggest")
+async def suggest_goals_endpoint(request: Request, user_id: int = Depends(require_auth)):
+    """Generate and return personalized goal suggestions based on the user's profile.
+
+    Idempotent — if suggestions already exist, returns them without regenerating.
+    Returns empty suggestions if the user has no profile.
+    """
+    profile = load_profile(user_id)
+    if profile is None:
+        return JSONResponse({"suggestions": []})
+
+    try:
+        goals = generate_and_store_suggestions(user_id, profile)
+    except RuntimeError as e:
+        log.error(f"[goals/suggest] Storage failure for user {user_id}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to generate goal suggestions")
+
+    suggestions = [
+        {
+            "id": g.id,
+            "name": g.name,
+            "template": g.template,
+            "target_amount": g.target_amount,
+            "target_date": g.target_date,
+            "why": g.description,
+        }
+        for g in goals
+    ]
+    log.info(f"[goals/suggest] Returning {len(suggestions)} suggestions for user {user_id}")
+    return JSONResponse({"suggestions": suggestions})
+
+
 @router.post("/goals/{goal_id}/accept")
 async def accept_goal(goal_id: int, request: Request, user_id: int = Depends(require_auth)):
     """Accept a suggested goal — sets status to active."""
@@ -329,4 +362,22 @@ async def accept_goal(goal_id: int, request: Request, user_id: int = Depends(req
     goal.status = "active"
     save_goal(goal)
     log.info(f"Goal accepted: {goal.name} (id={goal_id})")
+    return JSONResponse({"status": "ok"})
+
+
+@router.post("/goals/{goal_id}/dismiss")
+async def dismiss_goal(goal_id: int, request: Request, user_id: int = Depends(require_auth)):
+    """Dismiss a suggested goal — sets status to dismissed.
+
+    Requirements: 6.4, 6.5, 6.7
+    """
+    goals = load_goals(user_id)
+    goal = next((g for g in goals if g.id == goal_id), None)
+    if not goal:
+        raise HTTPException(status_code=404, detail="Goal not found")
+    if goal.status != "suggested":
+        raise HTTPException(status_code=400, detail="Only suggested goals can be dismissed")
+    goal.status = "dismissed"
+    save_goal(goal)
+    log.info(f"Goal dismissed: {goal.name} (id={goal_id})")
     return JSONResponse({"status": "ok"})
