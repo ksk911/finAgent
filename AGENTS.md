@@ -60,19 +60,23 @@ arth (finagent)/
 
 ## Testing
 
+**Always use the `src/.venv` Python environment for running tests. Never use the system Python.**
+
 ```bash
 cd src
 
-pytest                    # Unit tests only (~5s)
-pytest -v                 # Verbose output
-pytest -m e2e             # E2E tests (needs LLM CLI)
-pytest -m ""              # Everything (unit + E2E)
-pytest tests/models/      # Specific directory
+.venv/bin/pytest tests/goals/                     # Run tests for a specific module
+.venv/bin/pytest tests/goals/test_suggestions.py  # Run a single test file
+.venv/bin/pytest tests/goals/test_suggestions.py::test_name  # Run a single test
+.venv/bin/pytest -v tests/api/test_goals.py       # Verbose output for a specific file
+.venv/bin/pytest -m e2e tests/specific/           # E2E tests scoped to a directory
 ```
 
+**Rules:**
+- **Always run selective tests** — target the specific file or directory relevant to your change. Do NOT run `pytest` or `pytest tests/` without a path filter.
+- **Always use `src/.venv`** — invoke pytest as `.venv/bin/pytest` from the `src/` directory. Never use a bare `pytest` command or the system Python.
 - Unit tests don't need an LLM — they mock or skip LLM calls.
-- E2E tests call a real LLM (kiro-cli or gemini) and take ~60-90s.
-- Always run `pytest` before pushing to `dev`.
+- E2E tests call a real LLM (kiro-cli or gemini) and take ~60-90s. Only run them when explicitly testing LLM behavior.
 
 ## Current Sprint
 
@@ -99,8 +103,8 @@ pytest tests/models/      # Specific directory
 # 1. Work on dev branch
 git checkout dev
 
-# 2. Make changes, run unit tests
-cd src && python -m pytest tests/
+# 2. Make changes, run selective tests for the files you changed
+cd src && .venv/bin/pytest tests/<relevant_module>/
 
 # 3. Commit (GPG keyring may not persist — use unsigned commits on dev)
 git -c commit.gpgsign=false commit -m "feat: description"
