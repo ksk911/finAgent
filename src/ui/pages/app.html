@@ -85,9 +85,9 @@ function md(src) { return marked.parse(src || '').replace(/<ul>/g, '<ul class="l
 
   <div id="dashboard" class="hidden w-full">
     <div class="bg-white border-b sticky top-0 z-20 px-4 sm:px-6 w-full">
-      <div class="max-w-6xl mx-auto flex gap-6 sm:gap-10">
-        <button onclick="switchTab('overview')" class="tab-btn px-1 py-4 text-xs sm:text-sm font-bold border-b-2 border-emerald-600 text-emerald-600" data-tab="overview">Overview</button>
-        <button onclick="switchTab('funds')" class="tab-btn px-1 py-4 text-xs sm:text-sm font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-600" data-tab="funds">Mutual Funds</button>
+      <div id="tab-bar" class="max-w-6xl mx-auto flex gap-6 sm:gap-10">
+        <button onclick="switchTab('overview')" class="tab-btn px-1 py-4 text-xs sm:text-sm font-bold border-b-2 border-emerald-600 text-emerald-600" data-tab="overview">Home</button>
+        <button onclick="switchTab('funds')" class="tab-btn px-1 py-4 text-xs sm:text-sm font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-600" data-tab="funds">Portfolio</button>
         <button onclick="switchTab('goals')" class="tab-btn px-1 py-4 text-xs sm:text-sm font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-600" data-tab="goals">Goals</button>
         <button onclick="switchTab('profile')" class="tab-btn px-1 py-4 text-xs sm:text-sm font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-600" data-tab="profile">Profile</button>
       </div>
@@ -95,7 +95,7 @@ function md(src) { return marked.parse(src || '').replace(/<ul>/g, '<ul class="l
 
     <div id="tab-overview" class="tab-content w-full overflow-x-hidden flex-1">
       <!-- Section 1: Wealth Snapshot -->
-      <section class="min-h-[calc(100vh-49px)] flex flex-col justify-center w-full">
+      <section data-overview-section="wealth" class="min-h-[calc(100vh-49px)] flex flex-col justify-center w-full">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 w-full">
           <div class="mb-6">
             <h2 class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">Wealth Snapshot</h2>
@@ -106,7 +106,7 @@ function md(src) { return marked.parse(src || '').replace(/<ul>/g, '<ul class="l
       </section>
 
       <!-- Section 2: Financial Planning -->
-      <section class="min-h-[calc(100vh-49px)] flex flex-col max-w-6xl mx-auto px-4 sm:px-6 py-8 pt-16">
+      <section data-overview-section="goals" class="min-h-[calc(100vh-49px)] flex flex-col max-w-6xl mx-auto px-4 sm:px-6 py-8 pt-16">
         <div class="mb-6 flex items-end justify-between">
           <div>
             <h2 class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">Financial Planning</h2>
@@ -126,7 +126,7 @@ function md(src) { return marked.parse(src || '').replace(/<ul>/g, '<ul class="l
       </section>
 
       <!-- Section 3: Monthly Money Flow -->
-      <section id="ov-cashflow-section" class="hidden min-h-[calc(100vh-49px)] flex flex-col justify-center max-w-6xl mx-auto px-4 sm:px-6 py-8">
+      <section id="ov-cashflow-section" data-overview-section="cashflow" class="hidden min-h-[calc(100vh-49px)] flex flex-col justify-center max-w-6xl mx-auto px-4 sm:px-6 py-8">
         <div class="mb-6">
           <h2 class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">Monthly Money Flow</h2>
           <p class="text-sm text-gray-500 mt-1">Where your money goes — and where it could go</p>
@@ -151,7 +151,7 @@ function md(src) { return marked.parse(src || '').replace(/<ul>/g, '<ul class="l
       </section>
 
       <!-- Section 4: What Needs Attention -->
-      <section id="ov-nudges-section" class="hidden min-h-[calc(100vh-49px)] flex flex-col justify-center max-w-6xl mx-auto px-4 sm:px-6 py-8">
+      <section id="ov-nudges-section" data-overview-section="nudges" class="hidden min-h-[calc(100vh-49px)] flex flex-col justify-center max-w-6xl mx-auto px-4 sm:px-6 py-8">
         <div class="mb-6">
           <h2 class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">What Needs Attention</h2>
           <p class="text-sm text-gray-500 mt-1">Personalized nudges to improve your finances</p>
@@ -796,6 +796,99 @@ function switchTab(tab) {
   if (tab === 'profile' && !window._profileLoaded) loadProfileData();
 }
 
+function renderTabs(hasHoldings) {
+  const tabs = hasHoldings
+    ? [
+        {id: 'overview', label: 'Home'},
+        {id: 'funds',    label: 'Portfolio'},
+        {id: 'goals',    label: 'Goals'},
+        {id: 'profile',  label: 'Profile'},
+      ]
+    : [
+        {id: 'overview', label: 'Home'},
+        {id: 'goals',    label: 'Goals'},
+        {id: 'profile',  label: 'Profile'},
+      ];
+
+  // Determine which tab is currently active before re-rendering
+  const activeBtn = document.querySelector('.tab-btn.border-emerald-600');
+  const activeTab = activeBtn ? activeBtn.dataset.tab : 'overview';
+
+  // Re-render tab buttons
+  const tabBar = $('tab-bar');
+  tabBar.innerHTML = tabs.map(t => {
+    const isActive = t.id === activeTab;
+    const activeClasses = isActive
+      ? 'border-emerald-600 text-emerald-600'
+      : 'border-transparent text-gray-400 hover:text-gray-600';
+    return `<button onclick="switchTab('${t.id}')" class="tab-btn px-1 py-4 text-xs sm:text-sm font-bold border-b-2 ${activeClasses}" data-tab="${t.id}">${t.label}</button>`;
+  }).join('');
+
+  // If the previously active tab no longer exists in the new set, fall back to 'overview'
+  const tabIds = tabs.map(t => t.id);
+  if (!tabIds.includes(activeTab)) {
+    switchTab('overview');
+  }
+}
+
+// ── Locked Section Rendering ──
+
+function getPlaceholderContent(key) {
+  if (key === 'wealth') {
+    return `
+      <div class="mb-4">
+        <p class="text-[9px] font-extrabold text-emerald-600 uppercase tracking-widest mb-2">Net Worth</p>
+        <h2 class="text-5xl font-extrabold tracking-tighter text-gray-900">₹XX,XX,XXX</h2>
+      </div>
+      <div class="flex gap-10 mt-4">
+        <div><p class="text-[9px] font-extrabold text-gray-500 uppercase tracking-widest mb-1">Mutual Funds</p><p class="text-xl font-extrabold text-gray-900">₹XX,XXX</p></div>
+        <div><p class="text-[9px] font-extrabold text-gray-500 uppercase tracking-widest mb-1">EPF &amp; PPF</p><p class="text-xl font-extrabold text-gray-900">₹XX,XXX</p></div>
+        <div><p class="text-[9px] font-extrabold text-gray-500 uppercase tracking-widest mb-1">Gold</p><p class="text-xl font-extrabold text-gray-900">₹XX,XXX</p></div>
+      </div>`;
+  }
+  if (key === 'cashflow') {
+    return `
+      <div class="mb-4">
+        <h2 class="text-2xl font-extrabold text-gray-900">Monthly Money Flow</h2>
+        <p class="text-sm text-gray-500 mt-1">Where your money goes</p>
+      </div>
+      <div class="space-y-3 mt-4">
+        <div class="flex items-center gap-3"><div class="w-24 text-xs font-bold text-gray-500">Income</div><div class="flex-1 h-4 bg-emerald-200 rounded-full"></div><div class="w-20 text-right text-xs font-bold text-gray-900">₹XX,XXX</div></div>
+        <div class="flex items-center gap-3"><div class="w-24 text-xs font-bold text-gray-500">Expenses</div><div class="flex-1 h-4 bg-red-200 rounded-full" style="width:60%"></div><div class="w-20 text-right text-xs font-bold text-gray-900">₹XX,XXX</div></div>
+        <div class="flex items-center gap-3"><div class="w-24 text-xs font-bold text-gray-500">Surplus</div><div class="flex-1 h-4 bg-blue-200 rounded-full" style="width:30%"></div><div class="w-20 text-right text-xs font-bold text-gray-900">₹XX,XXX</div></div>
+      </div>`;
+  }
+  return `<div class="h-32 bg-gray-100 rounded-2xl"></div>`;
+}
+
+function renderLockedSection(key, config) {
+  const overviewTab = $('tab-overview');
+  const wrapper = document.createElement('div');
+  wrapper.className = 'max-w-6xl mx-auto px-4 sm:px-6 py-8 w-full';
+  wrapper.setAttribute('data-locked-wrapper', key);
+  wrapper.innerHTML = `
+    <section class="relative overflow-hidden rounded-3xl border border-gray-200 shadow-xl">
+      <!-- Blurred placeholder content (filter + pointer-events applied via style) -->
+      <div style="filter: blur(6px); pointer-events: none;" class="opacity-60 p-8">
+        ${getPlaceholderContent(key)}
+      </div>
+      <!-- Lock overlay -->
+      <div class="absolute inset-0 flex flex-col items-center justify-center bg-white/70 backdrop-blur-[2px]">
+        <div class="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center text-2xl mb-3">🔒</div>
+        <p class="text-sm font-bold text-gray-700 text-center px-6">${esc(config.message)}</p>
+        <button data-locked-cta="${esc(key)}" class="mt-3 bg-emerald-600 text-white px-5 py-2 rounded-xl text-xs font-bold hover:bg-emerald-700 transition-colors">
+          ${esc(config.cta)} →
+        </button>
+      </div>
+    </section>`;
+  // Wire CTA action via addEventListener (avoids stringifying a function in onclick)
+  const btn = wrapper.querySelector('[data-locked-cta]');
+  if (btn && typeof config.action === 'function') {
+    btn.addEventListener('click', config.action);
+  }
+  overviewTab.appendChild(wrapper);
+}
+
 function classifyAsset(cat) {
   if (!cat) return 'Other';
   const c = cat.toLowerCase().replace(/-/g, ' ');
@@ -1158,20 +1251,102 @@ function showPortfolio(holdings, portfolioXirr) {
 function loadOverviewDashboard() {
   const url = isDemo ? '/overview/demo' : '/overview';
   fetch(url).then(safeJson).then(data => {
-    // 1. Summary bar — net worth
-    if (data.net_worth) renderOverviewSummaryBar(data.net_worth);
-    // 2. Goals
-    renderGoalCards(data.goals || []);
-    // 3. Cash flow
-    renderCashFlow(data.cash_flow);
-    // 4. Nudges
-    renderNudges(data.nudges || []);
-    // 5. Data gaps
-    renderDataGaps(data.data_gaps || []);
-    // 6. Chat suggestions from nudges
-    // 8. Scroll-triggered animations
+    // 1. Configure tabs based on holdings state
+    renderTabs(!!data.has_holdings);
+
+    // 2. Determine section state: 'visible', 'locked', or 'hidden'
+    const sections = {
+      wealth:    data.has_holdings ? 'visible' : 'locked',
+      cashflow:  data.has_income   ? 'visible' : 'locked',
+      goals:     data.has_goals    ? 'visible' : 'hidden',
+      suggested: (data.suggested_goals?.length > 0 && !data.has_goals) ? 'visible' : 'hidden',
+      nudges:    data.nudges?.length > 0    ? 'visible' : 'hidden',
+      dataGaps:  data.data_gaps?.length > 0 ? 'visible' : 'hidden',
+    };
+
+    // 3. Lock overlay config — message + CTA for each locked section
+    const lockConfig = {
+      wealth: {
+        message: 'Upload your CAS statement or add investments to see your net worth',
+        cta: 'Upload CAS',
+        action: () => $('upload-modal').classList.remove('hidden'),
+      },
+      cashflow: {
+        message: 'Add your income & expenses to see your monthly cash flow',
+        cta: 'Add income details',
+        action: () => openAndChat('I want to add my income and expense details'),
+      },
+    };
+
+    // 4. Determine section order based on has_holdings
+    const order = data.has_holdings
+      ? ['wealth', 'goals', 'cashflow', 'nudges', 'dataGaps']
+      : ['cashflow', 'suggested', 'wealth', 'nudges', 'dataGaps'];
+
+    // 5. Render sections in order with appropriate state
+    clearOverviewSections();
+    for (const key of order) {
+      const state = sections[key];
+      if (state === 'hidden') continue;
+      if (state === 'locked') {
+        renderLockedSection(key, lockConfig[key]);
+      } else {
+        renderSection(key, data);
+      }
+    }
+
     initScrollAnimations();
   }).catch(e => console.error('Overview load failed:', e));
+}
+
+// Hide all static overview sections and remove any dynamically-added locked sections.
+function clearOverviewSections() {
+  const overviewTab = $('tab-overview');
+  // Hide all static sections (marked with data-overview-section)
+  overviewTab.querySelectorAll('[data-overview-section]').forEach(el => {
+    el.classList.add('hidden');
+  });
+  // Remove any dynamically-added locked section wrappers (added by renderLockedSection)
+  overviewTab.querySelectorAll('[data-locked-wrapper]').forEach(el => el.remove());
+  // Reset sub-elements toggled by render functions
+  const projCard = $('ov-projection-card');
+  if (projCard) projCard.classList.add('hidden');
+  const dataGaps = $('ov-data-gaps');
+  if (dataGaps) dataGaps.classList.add('hidden');
+  window._overviewLoaded = false;
+}
+
+// Dispatch to the appropriate existing render function for each visible section key.
+function renderSection(key, data) {
+  if (key === 'wealth') {
+    const section = document.querySelector('[data-overview-section="wealth"]');
+    if (section) section.classList.remove('hidden');
+    if (data.net_worth) renderOverviewSummaryBar(data.net_worth);
+  } else if (key === 'goals') {
+    const section = document.querySelector('[data-overview-section="goals"]');
+    if (section) section.classList.remove('hidden');
+    renderGoalCards(data.goals || []);
+  } else if (key === 'cashflow') {
+    // renderCashFlow already shows #ov-cashflow-section when data is present
+    renderCashFlow(data.cash_flow);
+  } else if (key === 'suggested') {
+    // Suggested goals preview — rendered inline in the overview tab
+    if (typeof renderSuggestedGoalsPreview === 'function') {
+      renderSuggestedGoalsPreview(data.suggested_goals || []);
+    }
+  } else if (key === 'nudges') {
+    // renderNudges already shows #ov-nudges-section when nudges are present
+    renderNudges(data.nudges || []);
+    // Note: data gaps are rendered separately when 'dataGaps' key is processed
+  } else if (key === 'dataGaps') {
+    // Data gaps are nested inside the nudges section container.
+    // Ensure the nudges section is visible (it may already be shown by renderNudges).
+    const nudgesSection = $('ov-nudges-section');
+    if (nudgesSection && nudgesSection.classList.contains('hidden')) {
+      nudgesSection.classList.remove('hidden');
+    }
+    renderDataGaps(data.data_gaps || []);
+  }
 }
 
 function initScrollAnimations() {
@@ -1797,6 +1972,8 @@ async function _obNext() {
   $('tab-overview').innerHTML = '';
   _profileLoaded = false;
   switchTab('goals');
+  // Re-fetch overview so sections reflect the newly-saved profile data
+  loadOverviewDashboard();
   // Show chat FAB and open chat — agent will reason about what to ask next
   const fab = $('chat-toggle-wrapper'); if (fab) fab.style.display = '';
   if (window.innerWidth >= 768) localStorage.setItem('chatSidebarWidth', '50vw');
@@ -2270,7 +2447,17 @@ $('modal-upload-form').addEventListener('submit', async (e) => {
       trackEvent('file_upload', { file_type: 'cas_statement', holdings_count: data.holdings_count });
       $('modal-status').textContent = '✅ ' + data.holdings_count + ' schemes merged';
       $('modal-status').className = 'text-sm mt-3 text-green-600';
-      setTimeout(() => { $('upload-modal').classList.add('hidden'); location.reload(); }, 1500);
+      setTimeout(() => {
+        $('upload-modal').classList.add('hidden');
+        // Re-fetch holdings and refresh overview to transition locked → visible
+        fetch('/holdings').then(safeJson).then(h => {
+          if (h.count > 0) {
+            _holdings = h.holdings;
+            sortHoldings('value');
+          }
+          loadOverviewDashboard();
+        }).catch(() => loadOverviewDashboard());
+      }, 1500);
     } else {
       $('modal-status').textContent = '❌ ' + data.message;
       $('modal-status').className = 'text-sm mt-3 text-red-600';

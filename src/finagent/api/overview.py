@@ -370,6 +370,18 @@ def _context_actions(net_worth: dict, goals: list, cash_flow: dict | None, profi
     return actions
 
 
+def _suggested_goal_card(g: Goal) -> dict:
+    """Serialize a suggested goal into the API response shape."""
+    return {
+        "id": g.id,
+        "name": g.name,
+        "template": g.template,
+        "target_amount": g.target_amount,
+        "target_date": g.target_date,
+        "why": g.description,
+    }
+
+
 @router.get("/overview/demo")
 async def overview_demo():
     """Demo overview — uses real backend functions with seeded demo data."""
@@ -385,6 +397,9 @@ async def overview_demo():
     gaps = _data_gaps(user_id)
     ctx_actions = _context_actions(nw, goal_cards, cash, profile)
 
+    suggested = [g for g in goals if g.status == "suggested"]
+    active_goals = [g for g in goals if g.status == "active"]
+
     return JSONResponse({
         "net_worth": nw,
         "goals": goal_cards,
@@ -392,8 +407,11 @@ async def overview_demo():
         "nudges": nudge_list,
         "data_gaps": gaps,
         "context_actions": ctx_actions,
+        "suggested_goals": [_suggested_goal_card(g) for g in suggested],
         "has_holdings": len(holdings) > 0,
         "has_profile": profile is not None and profile.onboarding_complete,
+        "has_income": profile is not None and profile.monthly_income > 0,
+        "has_goals": len(active_goals) > 0,
         "user_name": profile.name if profile and profile.name else "",
     })
 
@@ -412,8 +430,10 @@ async def overview(request: Request):
     nudge_list = _nudges(user_id, profile, goals, holdings, nw)
     activity = _recent_activity(user_id)
     gaps = _data_gaps(user_id)
-
     ctx_actions = _context_actions(nw, goal_cards, cash, profile)
+
+    suggested = [g for g in goals if g.status == "suggested"]
+    active_goals = [g for g in goals if g.status == "active"]
 
     return JSONResponse({
         "net_worth": nw,
@@ -423,7 +443,10 @@ async def overview(request: Request):
         "activity": activity,
         "data_gaps": gaps,
         "context_actions": ctx_actions,
+        "suggested_goals": [_suggested_goal_card(g) for g in suggested],
         "has_holdings": len(holdings) > 0,
         "has_profile": profile is not None and profile.onboarding_complete,
+        "has_income": profile is not None and profile.monthly_income > 0,
+        "has_goals": len(active_goals) > 0,
         "user_name": profile.name if profile else None,
     })

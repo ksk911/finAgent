@@ -24,7 +24,7 @@ class Goal:
     target_date: str  # ISO date "2035-01-01"
     linked_folios: list = field(default_factory=list)  # [{"folio": "F1/Scheme", "pct": 60}, ...]
     growth_rate: float = 0.0  # 0 = use template default
-    status: str = "active"  # "active" or "suggested"
+    status: str = "active"  # "active", "suggested", or "dismissed"
     description: str = ""  # human-readable calculation breakdown
     id: int | None = None
     created_at: str = ""
