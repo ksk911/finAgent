@@ -230,6 +230,9 @@ function md(src) { return marked.parse(src || '').replace(/<ul>/g, '<ul class="l
         </div>
       </div>
 
+      <!-- Suggested Goal Cards (full interaction UI) -->
+      <div id="goals-suggestions-section" class="hidden mb-10"></div>
+
       <!-- Goal Cards -->
       <div id="goals-empty" class="hidden text-center py-16">
         <div class="text-5xl mb-4">🎯</div>
@@ -1308,6 +1311,8 @@ function clearOverviewSections() {
   });
   // Remove any dynamically-added locked section wrappers (added by renderLockedSection)
   overviewTab.querySelectorAll('[data-locked-wrapper]').forEach(el => el.remove());
+  // Remove any dynamically-added section wrappers (e.g. suggested goals preview)
+  overviewTab.querySelectorAll('[data-dynamic-section]').forEach(el => el.remove());
   // Reset sub-elements toggled by render functions
   const projCard = $('ov-projection-card');
   if (projCard) projCard.classList.add('hidden');
@@ -1347,6 +1352,59 @@ function renderSection(key, data) {
     }
     renderDataGaps(data.data_gaps || []);
   }
+}
+
+// ── Suggested Goals Preview (Home Screen) ──
+// Renders compact goal suggestion cards on the Home tab.
+// Only called when suggested_goals.length > 0 && !has_goals (enforced by loadOverviewDashboard).
+function renderSuggestedGoalsPreview(suggestions) {
+  if (!suggestions || suggestions.length === 0) return;
+
+  const ICON_MAP = {
+    emergency:  '🛡️',
+    retirement: '🏖️',
+    house:      '🏠',
+    education:  '🎓',
+    travel:     '✈️',
+    car:        '🚗',
+  };
+
+  const cards = suggestions.map(s => {
+    const icon = ICON_MAP[s.template] || '🎯';
+    const amount = INR(s.target_amount);
+    return `
+      <div
+        onclick="switchTab('goals')"
+        class="flex items-center gap-4 bg-gray-50 hover:bg-emerald-50 border border-gray-100 hover:border-emerald-200 rounded-2xl p-4 cursor-pointer transition-all hover:shadow-md group"
+      >
+        <div class="w-11 h-11 rounded-xl bg-white border border-gray-100 flex items-center justify-center text-2xl shrink-0 shadow-sm group-hover:scale-110 transition-transform">
+          ${icon}
+        </div>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-bold text-gray-900 truncate">${esc(s.name)}</p>
+          <p class="text-xs text-gray-500 mt-0.5">${amount}</p>
+        </div>
+        <span class="text-xs font-bold text-emerald-600 shrink-0 group-hover:translate-x-0.5 transition-transform">Review →</span>
+      </div>`;
+  }).join('');
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'max-w-6xl mx-auto px-4 sm:px-6 py-8 w-full';
+  wrapper.setAttribute('data-overview-section', 'suggested');
+  wrapper.setAttribute('data-dynamic-section', 'suggested');
+  wrapper.innerHTML = `
+    <div class="mb-5 flex items-end justify-between">
+      <div>
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">Suggested Goals</h2>
+        <p class="text-sm text-gray-500 mt-1">Personalized goals based on your profile — review and activate them</p>
+      </div>
+      <button onclick="switchTab('goals')" class="text-xs font-bold text-emerald-600 hover:text-emerald-800 whitespace-nowrap">View all →</button>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      ${cards}
+    </div>`;
+
+  $('tab-overview').appendChild(wrapper);
 }
 
 function initScrollAnimations() {
@@ -1966,8 +2024,12 @@ async function _obNext() {
       d.term_cover || d.health_cover ? _post('insurance', { term_cover: d.term_cover||0, health_cover: d.health_cover||0 }) : null,
       _post('meta', { onboarding_complete: true }),
     ].filter(Boolean));
+    // Trigger goal suggestion generation after profile is saved
+    try {
+      await fetch('/goals/suggest', { method: 'POST', headers: {'Content-Type': 'application/json'} });
+    } catch(e) { console.error('Goal suggestion failed (non-blocking)', e); }
   } catch(e) { console.error('Profile save failed', e); }
-  // Restore normal tabs, switch to Goals tab
+  // Restore normal tabs, switch to Goals tab (shows suggestion cards)
   document.querySelectorAll('.tab-btn').forEach(b => b.style.display = '');
   $('tab-overview').innerHTML = '';
   _profileLoaded = false;
@@ -2150,31 +2212,258 @@ async function acceptGoal(id) {
   try { await fetch('/goals/' + id + '/accept', { method: 'POST' }); loadGoals(); } catch(e) { alert('Failed to accept goal'); }
 }
 
+// ── Suggested Goals Full Interaction UI (Goals Tab) ──
+// Renders full accept/edit/dismiss cards for suggested goals.
+// Called from loadGoals() when suggested goals exist.
+
+const _SUGGESTION_ICON_MAP = {
+  emergency:  '🛡️',
+  retirement: '🏖️',
+  house:      '🏠',
+  education:  '🎓',
+  travel:     '✈️',
+  car:        '🚗',
+};
+
+function renderGoalSuggestions(suggestions) {
+  const section = $('goals-suggestions-section');
+  if (!suggestions || suggestions.length === 0) {
+    section.classList.add('hidden');
+    section.innerHTML = '';
+    return;
+  }
+
+  // Compute today and max date (today + 50 years) for validation
+  const todayStr = new Date().toISOString().split('T')[0];
+  const maxDate = new Date();
+  maxDate.setFullYear(maxDate.getFullYear() + 50);
+  const maxDateStr = maxDate.toISOString().split('T')[0];
+
+  const cards = suggestions.map(s => {
+    const icon = _SUGGESTION_ICON_MAP[s.template] || '🎯';
+    const fmtDate = s.target_date
+      ? new Date(s.target_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+      : '—';
+    return `
+      <div id="suggestion-card-${s.id}" class="bg-white rounded-2xl border border-emerald-100 shadow-sm overflow-hidden">
+        <!-- Card header -->
+        <div class="bg-gradient-to-r from-emerald-50 to-teal-50 px-5 py-4 flex items-center gap-3 border-b border-emerald-100">
+          <div class="w-11 h-11 rounded-xl bg-white border border-emerald-100 flex items-center justify-center text-2xl shrink-0 shadow-sm">${icon}</div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h4 class="font-extrabold text-gray-900 text-sm">${esc(s.name)}</h4>
+              <span class="text-[9px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full whitespace-nowrap">✨ Suggested for you</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- View mode -->
+        <div id="suggestion-view-${s.id}" class="px-5 py-4">
+          <div class="grid grid-cols-2 gap-3 mb-3">
+            <div class="bg-gray-50 rounded-xl p-3">
+              <p class="text-[9px] font-bold text-gray-400 uppercase tracking-widest mb-1">Target Amount</p>
+              <p class="text-sm font-bold text-gray-900">${INR(s.target_amount)}</p>
+            </div>
+            <div class="bg-gray-50 rounded-xl p-3">
+              <p class="text-[9px] font-bold text-gray-400 uppercase tracking-widest mb-1">Target Date</p>
+              <p class="text-sm font-bold text-gray-900">${fmtDate}</p>
+            </div>
+          </div>
+          ${s.why ? `<p class="text-xs text-gray-500 mb-4 leading-relaxed">💡 ${esc(s.why)}</p>` : ''}
+          <!-- Action buttons — all three visible simultaneously (Req 6.6) -->
+          <div class="flex gap-2 flex-wrap">
+            <button
+              onclick="acceptSuggestedGoal(${s.id})"
+              class="flex-1 min-w-[80px] bg-emerald-600 text-white text-xs font-bold py-2.5 px-4 rounded-xl hover:bg-emerald-700 transition-colors"
+            >✓ Accept</button>
+            <button
+              onclick="showSuggestionEditMode(${s.id}, ${s.target_amount}, '${s.target_date || ''}')"
+              class="flex-1 min-w-[80px] bg-gray-100 text-gray-700 text-xs font-bold py-2.5 px-4 rounded-xl hover:bg-gray-200 transition-colors"
+            >✏️ Edit</button>
+            <button
+              onclick="dismissSuggestedGoal(${s.id})"
+              class="flex-1 min-w-[80px] bg-white text-red-500 text-xs font-bold py-2.5 px-4 rounded-xl border border-red-100 hover:bg-red-50 hover:border-red-200 transition-colors"
+            >✕ Dismiss</button>
+          </div>
+        </div>
+
+        <!-- Edit mode (hidden by default) -->
+        <div id="suggestion-edit-${s.id}" class="hidden px-5 py-4 bg-gray-50/50 border-t border-gray-100">
+          <p class="text-xs font-bold text-gray-700 mb-3">Edit before accepting</p>
+          <div class="space-y-3 mb-3">
+            <div>
+              <label class="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Target Amount (₹)</label>
+              <input
+                id="suggestion-amount-${s.id}"
+                type="text"
+                inputmode="numeric"
+                value="${s.target_amount.toLocaleString('en-IN')}"
+                oninput="_fmtInrLive(this)"
+                class="w-full border rounded-xl px-4 py-2.5 text-sm mt-1 focus:ring-2 focus:ring-emerald-500 outline-none bg-white"
+                placeholder="e.g. 6,00,000"
+              >
+              <p id="suggestion-amount-err-${s.id}" class="hidden text-[10px] text-red-500 font-bold mt-1">Amount must be at least ₹1</p>
+            </div>
+            <div>
+              <label class="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Target Date</label>
+              <input
+                id="suggestion-date-${s.id}"
+                type="date"
+                value="${s.target_date || ''}"
+                min="${todayStr}"
+                max="${maxDateStr}"
+                class="w-full border rounded-xl px-4 py-2.5 text-sm mt-1 focus:ring-2 focus:ring-emerald-500 outline-none bg-white"
+              >
+              <p id="suggestion-date-err-${s.id}" class="hidden text-[10px] text-red-500 font-bold mt-1">Date must be today or later (max 50 years)</p>
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <button
+              onclick="acceptSuggestedGoalWithEdit(${s.id})"
+              class="flex-1 bg-emerald-600 text-white text-xs font-bold py-2.5 px-4 rounded-xl hover:bg-emerald-700 transition-colors"
+            >✓ Accept with changes</button>
+            <button
+              onclick="hideSuggestionEditMode(${s.id})"
+              class="bg-gray-100 text-gray-600 text-xs font-bold py-2.5 px-4 rounded-xl hover:bg-gray-200 transition-colors"
+            >Cancel</button>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+
+  section.innerHTML = `
+    <div class="mb-5">
+      <h3 class="text-lg font-extrabold text-gray-900">Suggested Goals</h3>
+      <p class="text-xs text-gray-500 mt-1">Personalized recommendations based on your profile — accept, tweak, or dismiss each one</p>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      ${cards}
+    </div>`;
+  section.classList.remove('hidden');
+}
+
+function showSuggestionEditMode(id, amount, date) {
+  $('suggestion-view-' + id).classList.add('hidden');
+  $('suggestion-edit-' + id).classList.remove('hidden');
+}
+
+function hideSuggestionEditMode(id) {
+  // Clear any validation errors
+  $('suggestion-amount-err-' + id).classList.add('hidden');
+  $('suggestion-date-err-' + id).classList.add('hidden');
+  $('suggestion-edit-' + id).classList.add('hidden');
+  $('suggestion-view-' + id).classList.remove('hidden');
+}
+
+async function acceptSuggestedGoal(id) {
+  try {
+    const res = await fetch('/goals/' + id + '/accept', { method: 'POST' }).then(safeJson);
+    if (res && res.detail) { alert(res.detail); return; }
+    loadGoals();
+  } catch(e) { alert('Failed to accept goal'); }
+}
+
+async function dismissSuggestedGoal(id) {
+  try {
+    const res = await fetch('/goals/' + id + '/dismiss', { method: 'POST' }).then(safeJson);
+    if (res && res.detail) { alert(res.detail); return; }
+    // Remove card from view immediately (Req 6.4)
+    const card = $('suggestion-card-' + id);
+    if (card) card.remove();
+    // If no more suggestion cards, hide the section
+    const remaining = $('goals-suggestions-section').querySelectorAll('[id^="suggestion-card-"]');
+    if (remaining.length === 0) {
+      $('goals-suggestions-section').classList.add('hidden');
+      // Show empty state if no active goals either
+      if (!$('goals-grid').innerHTML.trim()) {
+        $('goals-empty').classList.remove('hidden');
+      }
+    }
+  } catch(e) { alert('Failed to dismiss goal'); }
+}
+
+async function acceptSuggestedGoalWithEdit(id) {
+  // Validate inputs (Req 6.2, 6.3)
+  const amountEl = $('suggestion-amount-' + id);
+  const dateEl   = $('suggestion-date-' + id);
+  const amountErrEl = $('suggestion-amount-err-' + id);
+  const dateErrEl   = $('suggestion-date-err-' + id);
+
+  // Parse amount — strip commas/₹ formatting
+  const rawAmount = amountEl.value.replace(/[₹,\s]/g, '');
+  const amount = parseInt(rawAmount, 10);
+
+  const dateVal = dateEl.value;
+  const todayStr = new Date().toISOString().split('T')[0];
+  const maxDate = new Date();
+  maxDate.setFullYear(maxDate.getFullYear() + 50);
+  const maxDateStr = maxDate.toISOString().split('T')[0];
+
+  let valid = true;
+
+  // Validate amount: must be ≥ 1 and ≤ 999,999,999
+  if (!rawAmount || isNaN(amount) || amount < 1 || amount > 999999999) {
+    amountErrEl.classList.remove('hidden');
+    valid = false;
+  } else {
+    amountErrEl.classList.add('hidden');
+  }
+
+  // Validate date: must be ≥ today and ≤ today + 50 years
+  if (!dateVal || dateVal < todayStr || dateVal > maxDateStr) {
+    dateErrEl.classList.remove('hidden');
+    valid = false;
+  } else {
+    dateErrEl.classList.add('hidden');
+  }
+
+  if (!valid) return;
+
+  try {
+    // First update the goal with new values via PUT
+    const putRes = await fetch('/goals/' + id, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target_amount: amount, target_date: dateVal }),
+    }).then(safeJson);
+    if (putRes && putRes.detail) { alert(putRes.detail); return; }
+
+    // Then accept it
+    const acceptRes = await fetch('/goals/' + id + '/accept', { method: 'POST' }).then(safeJson);
+    if (acceptRes && acceptRes.detail) { alert(acceptRes.detail); return; }
+
+    loadGoals();
+  } catch(e) { alert('Failed to save changes: ' + e.message); }
+}
+
 async function loadGoals() {
   try {
     const data = await fetch('/goals').then(safeJson);
     const goals = data.goals || [];
-    if (!goals.length) { $('goals-empty').classList.remove('hidden'); $('goals-grid').innerHTML = ''; return; }
+
+    // Separate suggested from active/other goals
+    const suggested = goals.filter(g => g.status === 'suggested');
+    const activeGoals = goals.filter(g => g.status !== 'suggested');
+
+    // Render suggested goals section (full interaction UI)
+    renderGoalSuggestions(suggested);
+
+    // Render active goals grid
+    if (!activeGoals.length) {
+      $('goals-empty').classList.remove('hidden');
+      $('goals-grid').innerHTML = '';
+      // Only show empty state if there are also no suggestions
+      if (suggested.length > 0) $('goals-empty').classList.add('hidden');
+      return;
+    }
     $('goals-empty').classList.add('hidden');
-    // Sort: suggested goals first
-    goals.sort((a, b) => (a.status === 'suggested' ? -1 : 1) - (b.status === 'suggested' ? -1 : 1));
-    $('goals-grid').innerHTML = goals.map(g => {
-      const isSuggested = g.status === 'suggested';
+    $('goals-grid').innerHTML = activeGoals.map(g => {
       const statusColor = g.on_track ? 'emerald' : 'amber';
       const statusText = g.on_track ? 'On Track' : 'Behind';
       const statusIcon = g.on_track ? '✅' : '⚠️';
       const tmpl = _goalTemplates[g.template] || {};
       const emoji = (tmpl.label || '🎯').split(' ')[0];
       const progressWidth = Math.min(g.progress_pct, 100);
-      if (isSuggested) return `<div class="bg-white/60 rounded-2xl border-2 border-dashed border-teal-300 p-6 shadow-sm relative">
-        <div class="absolute top-3 right-3"><span class="text-[9px] font-bold text-teal-600 bg-teal-50 px-2 py-1 rounded-lg">💡 Arth recommends</span></div>
-        <div class="flex items-center gap-3 mb-3"><span class="text-2xl">${emoji}</span><div><h4 class="font-bold text-gray-700 text-sm">${esc(g.name)}</h4><p class="text-[10px] text-gray-400">Target: ${INR(g.target_amount)} (6 months of expenses)</p></div></div>
-        <p class="text-xs text-gray-500 mb-4">Every financial plan starts with an emergency cushion. Link your FDs, liquid funds, or savings to track progress.</p>
-        <div class="flex gap-2">
-          <button onclick="acceptGoal(${g.id})" class="flex-1 bg-teal-600 text-white text-xs font-bold py-2 px-4 rounded-xl hover:bg-teal-700 transition-colors">✓ Accept Goal</button>
-          <button onclick="deleteGoal(${g.id})" class="text-xs font-bold text-gray-400 hover:text-red-500 py-2 px-4 rounded-xl border border-gray-200 hover:border-red-200 transition-colors">Dismiss</button>
-        </div>
-      </div>`;
       return `<div onclick="openGoalDetail(${g.id})" class="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm hover:shadow-md transition-all cursor-pointer">
         <div class="flex items-start justify-between mb-4">
           <div class="flex items-center gap-3"><span class="text-2xl">${emoji}</span><div><h4 class="font-bold text-gray-900 text-sm">${esc(g.name)}</h4><p class="text-[10px] text-gray-400 font-bold uppercase tracking-widest">${esc(g.target_date)}</p></div></div>
