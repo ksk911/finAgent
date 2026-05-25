@@ -12,8 +12,8 @@ fi
 source .venv/bin/activate
 pip install -e . --quiet
 
-# Install/update agent config
-python ../scripts/install_arth_agent.py || echo "⚠️  Agent config install failed (non-fatal)"
+# Install/update agent config (beta runs arth-test)
+python ../scripts/install_arth_agent.py arth-test || echo "⚠️  Agent config install failed (non-fatal)"
 
 # Kill any stale process holding port 8001 (prevents restart failures)
 sudo fuser -k 8001/tcp 2>/dev/null || true

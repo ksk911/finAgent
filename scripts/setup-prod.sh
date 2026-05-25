@@ -26,6 +26,11 @@ source .venv/bin/activate
 pip install -r requirements.lock
 echo "✅ Python dependencies installed."
 
+# ─── Step 1b: Install Arth agent config ───────────────────────────────────────
+echo ""
+echo "🤖 Step 1b: Installing Arth agent config..."
+python ../scripts/install_arth_agent.py arth || echo "⚠️  Agent config install failed (non-fatal)"
+
 # ─── Step 2: Systemd service ──────────────────────────────────────────────────
 echo ""
 echo "⚙️  Step 2: Creating systemd service..."

@@ -12,5 +12,8 @@ fi
 source .venv/bin/activate
 pip install -r requirements.lock --quiet
 
+# Install/update agent config (prod runs arth)
+python ../scripts/install_arth_agent.py arth || echo "⚠️  Agent config install failed (non-fatal)"
+
 sudo systemctl restart arth
 echo "Prod updated and restarted ✅"
