@@ -138,6 +138,20 @@ class ACPManager:
         self._max_sessions = max_sessions
         self._idle_timeout_s = idle_timeout_s
 
+        # Log resolved agent_name at construction time so we can verify which
+        # agent the FastAPI worker is configured to spawn before any request
+        # actually triggers the lazy spawn in ensure_started().
+        log.info(
+            "ACPManager constructed: agent_name=%r (arg=%r, env ARTH_AGENT_NAME=%r), "
+            "cwd=%r (arg=%r, env ARTH_ACP_CWD=%r)",
+            self._agent_name,
+            agent_name,
+            os.environ.get("ARTH_AGENT_NAME"),
+            self._cwd,
+            cwd,
+            os.environ.get("ARTH_ACP_CWD"),
+        )
+
         # Subprocess handles
         self._proc: asyncio.subprocess.Process | None = None
         self._started = False
@@ -463,23 +477,59 @@ class ACPManager:
         env = os.environ.copy()
         env.update(self._extra_env)
 
-        log.info(
-            "Spawning kiro-cli acp --agent %s (cwd=%s)",
-            self._agent_name,
-            self._cwd,
-        )
+        # Pre-flight: log everything that affects which agent kiro-cli will load.
+        # If kiro-cli silently falls back to a default agent (e.g. session file
+        # ends up tagged "kiro_default"), this is the data we need to diagnose.
+        from pathlib import Path
+        import shutil
 
-        self._proc = await asyncio.create_subprocess_exec(
+        agent_file = Path(env.get("HOME", os.path.expanduser("~"))) / ".kiro" / "agents" / f"{self._agent_name}.json"
+        agent_file_exists = agent_file.exists()
+        agent_file_size = agent_file.stat().st_size if agent_file_exists else 0
+        kiro_cli_path = shutil.which("kiro-cli", path=env.get("PATH"))
+
+        argv = [
             "kiro-cli",
             "acp",
             "--agent",
             self._agent_name,
             "--trust-all-tools",
+        ]
+
+        log.info(
+            "Spawning kiro-cli: argv=%r cwd=%s HOME=%s PATH=%s "
+            "kiro_cli_resolved=%s agent_file=%s exists=%s size=%d",
+            argv,
+            self._cwd,
+            env.get("HOME"),
+            env.get("PATH"),
+            kiro_cli_path,
+            agent_file,
+            agent_file_exists,
+            agent_file_size,
+        )
+
+        if not agent_file_exists:
+            log.error(
+                "Agent config file is MISSING at %s — kiro-cli will fall back "
+                "to its built-in default agent (no MCP tools). Run "
+                "scripts/install_arth_agent.py to create it.",
+                agent_file,
+            )
+
+        self._proc = await asyncio.create_subprocess_exec(
+            *argv,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=self._cwd,
             env=env,
+        )
+
+        log.info(
+            "kiro-cli subprocess spawned: pid=%s agent=%s",
+            self._proc.pid,
+            self._agent_name,
         )
 
         # Reset state
@@ -519,8 +569,15 @@ class ACPManager:
 
         result = response.get("result", {})
         can_load_session = result.get("agentCapabilities", {}).get("loadSession", False)
-        log.info("ACPManager initialized (protocol version %s, loadSession=%s)",
-                 result.get("protocolVersion", "?"), can_load_session)
+        agent_info = result.get("agentInfo") or result.get("serverInfo") or {}
+        log.info(
+            "ACPManager initialized (protocol version %s, loadSession=%s, agentInfo=%r, "
+            "agentCapabilities=%r)",
+            result.get("protocolVersion", "?"),
+            can_load_session,
+            agent_info,
+            result.get("agentCapabilities"),
+        )
 
         self._started = True
 
