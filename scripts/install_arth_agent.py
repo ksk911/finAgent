@@ -14,15 +14,17 @@ Where ``<agent-name>`` is one of: ``arth``, ``arth-test``.
 Source layout::
 
     agent/<name>/
-    ├── agent.json              # template with sentinel values
-    ├── customInstructions.md   # full prose, embedded as a string
-    └── skills/                 # SKILL.md folders (resources glob — added later)
+    ├── agent.json       # template with sentinel values
+    ├── soul.md          # full prose, embedded as the customInstructions string
+    ├── steering/        # always-included markdown context (file:// resources)
+    └── skills/          # SKILL.md folders (skill:// resources, loaded on match)
 
 Install-time substitutions:
 
-    __FROM_FILE__       → contents of customInstructions.md
+    __FROM_FILE__       → contents of soul.md
     __PYTHON_PATH__     → absolute path to the Python interpreter
     __DB_PATH__         → absolute path to the local SQLite DB
+    __AGENT_DIR__       → absolute path to agent/<name>/
 
 Validates: Requirement 13.1, 13.2, 13.3, 13.4
 """
@@ -92,15 +94,15 @@ def _load_template(agent_name: str) -> dict[str, Any]:
 
 
 def _load_custom_instructions(agent_name: str) -> str:
-    """Read agent/<name>/customInstructions.md and return its text.
+    """Read agent/<name>/soul.md and return its text.
 
     A trailing newline (if any) is stripped so the embedded string matches
     the form that was previously inlined in Python.
     """
-    instr_path = _AGENT_SRC_ROOT / agent_name / "customInstructions.md"
+    instr_path = _AGENT_SRC_ROOT / agent_name / "soul.md"
     if not instr_path.exists():
         print(
-            f"ERROR: customInstructions.md not found: {instr_path}",
+            f"ERROR: soul.md not found: {instr_path}",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -113,18 +115,25 @@ def _load_custom_instructions(agent_name: str) -> str:
 def _substitute(template: dict[str, Any], substitutions: dict[str, str]) -> dict[str, Any]:
     """Recursively replace sentinel strings in the template.
 
-    Walks the nested dict/list structure and swaps any string value that
-    matches a key in ``substitutions`` with the corresponding value.
-    Substitutions are applied as exact-match string equality, not text
-    interpolation — sentinels stand alone in their JSON slot.
+    Walks the nested dict/list structure. For every string value, applies
+    ``str.replace`` for each sentinel → value pair. This handles both
+    "string is exactly the sentinel" and "sentinel is embedded in a longer
+    string" (e.g. ``"file://__AGENT_DIR__/steering/**/*.md"``).
+
+    Sentinels are deliberately written as bare uppercase tokens with double
+    underscores (e.g. ``__AGENT_DIR__``) so they're unlikely to appear in
+    legitimate content.
     """
     def _walk(node: Any) -> Any:
         if isinstance(node, dict):
             return {k: _walk(v) for k, v in node.items()}
         if isinstance(node, list):
             return [_walk(v) for v in node]
-        if isinstance(node, str) and node in substitutions:
-            return substitutions[node]
+        if isinstance(node, str):
+            for sentinel, replacement in substitutions.items():
+                if sentinel in node:
+                    node = node.replace(sentinel, replacement)
+            return node
         return node
 
     return _walk(template)
@@ -133,17 +142,18 @@ def _substitute(template: dict[str, Any], substitutions: dict[str, str]) -> dict
 def _build_agent_config(agent_name: str) -> dict[str, Any]:
     """Materialize the agent config for ``agent_name``.
 
-    Reads the template and customInstructions from ``agent/<name>/``, applies
-    install-time substitutions, and returns the final config dict ready to
-    write.
+    Reads the template and soul.md from ``agent/<name>/``, applies install-time
+    substitutions, and returns the final config dict ready to write.
     """
     template = _load_template(agent_name)
     instructions = _load_custom_instructions(agent_name)
+    agent_dir = (_AGENT_SRC_ROOT / agent_name).resolve()
 
     substitutions = {
         "__FROM_FILE__": instructions,
         "__PYTHON_PATH__": _resolve_python_path(),
         "__DB_PATH__": _resolve_db_path(),
+        "__AGENT_DIR__": str(agent_dir),
     }
     return _substitute(template, substitutions)
 

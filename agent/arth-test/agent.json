@@ -17,6 +17,10 @@
   },
   "tools": ["@arth-tools", "web_search", "web_fetch"],
   "allowedTools": ["@arth-tools", "web_search", "web_fetch"],
+  "resources": [
+    "file://__AGENT_DIR__/steering/**/*.md",
+    "skill://__AGENT_DIR__/skills/*/SKILL.md"
+  ],
   "toolsSettings": {
     "web_fetch": {
       "trusted": [

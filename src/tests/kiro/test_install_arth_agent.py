@@ -64,14 +64,17 @@ def agents_dir(fake_home: Path) -> Path:
 def fake_agent_src(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Create a fake agent/ source tree with arth and arth-test subdirs.
 
-    Both subdirs get a minimal agent.json template plus a customInstructions.md.
-    Tests can mutate the contents to exercise specific substitution and diff
-    behavior without touching the real agent/ directory.
+    Both subdirs get a minimal agent.json template plus a soul.md and empty
+    skills/ + steering/ folders. Tests can mutate the contents to exercise
+    specific substitution and diff behavior without touching the real agent/
+    directory.
     """
     src_root = tmp_path / "agent"
     for name in ("arth", "arth-test"):
         agent_dir = src_root / name
         agent_dir.mkdir(parents=True)
+        (agent_dir / "skills").mkdir()
+        (agent_dir / "steering").mkdir()
         (agent_dir / "agent.json").write_text(json.dumps({
             "name": name,
             "description": f"{name} test agent",
@@ -84,8 +87,12 @@ def fake_agent_src(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
                     "env": {"ARTH_DB_PATH": "__DB_PATH__"},
                 },
             },
+            "resources": [
+                "file://__AGENT_DIR__/steering/**/*.md",
+                "skill://__AGENT_DIR__/skills/*/SKILL.md",
+            ],
         }, indent=2))
-        (agent_dir / "customInstructions.md").write_text(
+        (agent_dir / "soul.md").write_text(
             f"Hello, I am {name}.\n"
         )
 
@@ -135,7 +142,7 @@ class TestBuildAgentConfig:
         self, fake_agent_src: Path, deterministic_paths: None
     ) -> None:
         # File has trailing \n by default; ensure it's stripped.
-        instr = (fake_agent_src / "arth" / "customInstructions.md").read_text()
+        instr = (fake_agent_src / "arth" / "soul.md").read_text()
         assert instr.endswith("\n")
         config = _build_agent_config("arth")
         assert not config["customInstructions"].endswith("\n")
@@ -157,6 +164,29 @@ class TestBuildAgentConfig:
         assert config["name"] == "arth-test"
         assert config["customInstructions"] == "Hello, I am arth-test."
 
+    def test_substitutes_agent_dir_in_resources(
+        self, fake_agent_src: Path, deterministic_paths: None
+    ) -> None:
+        config = _build_agent_config("arth")
+        agent_dir = str((fake_agent_src / "arth").resolve())
+
+        assert config["resources"] == [
+            f"file://{agent_dir}/steering/**/*.md",
+            f"skill://{agent_dir}/skills/*/SKILL.md",
+        ]
+
+    def test_agent_dir_is_absolute(
+        self, fake_agent_src: Path, deterministic_paths: None
+    ) -> None:
+        """resources globs must use absolute paths so kiro-cli resolves them
+        regardless of cwd."""
+        config = _build_agent_config("arth")
+        for resource in config["resources"]:
+            scheme, _, rest = resource.partition("://")
+            assert rest.startswith("/"), (
+                f"resource path is not absolute: {resource}"
+            )
+
     def test_missing_template_exits_with_error(
         self, fake_agent_src: Path, deterministic_paths: None
     ) -> None:
@@ -168,7 +198,7 @@ class TestBuildAgentConfig:
     def test_missing_instructions_exits_with_error(
         self, fake_agent_src: Path, deterministic_paths: None
     ) -> None:
-        (fake_agent_src / "arth" / "customInstructions.md").unlink()
+        (fake_agent_src / "arth" / "soul.md").unlink()
         with pytest.raises(SystemExit) as exc_info:
             _build_agent_config("arth")
         assert exc_info.value.code == 1
@@ -284,8 +314,8 @@ class TestRewriteStaleConfig:
     ) -> None:
         assert main(["arth"]) == 0
 
-        # Simulate a customInstructions.md edit between deploys
-        (fake_agent_src / "arth" / "customInstructions.md").write_text(
+        # Simulate a soul.md edit between deploys
+        (fake_agent_src / "arth" / "soul.md").write_text(
             "Updated instructions.\n"
         )
         assert main(["arth"]) == 0
