@@ -16,9 +16,6 @@ _DATA_DIR = _UI_DIR / "data"
 
 @router.get("/", response_class=HTMLResponse)
 async def landing():
-    from finagent.api.deps import _DEV_MODE
-    if _DEV_MODE:
-        return RedirectResponse(url="/dev/login")
     f = _PAGES_DIR / "landing.html"
     return f.read_text() if f.exists() else "<h1>Arth</h1>"
 
