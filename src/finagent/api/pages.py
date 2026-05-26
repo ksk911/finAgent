@@ -4,7 +4,7 @@ from datetime import date
 from pathlib import Path
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 
 router = APIRouter(tags=["pages"])
 
@@ -16,6 +16,9 @@ _DATA_DIR = _UI_DIR / "data"
 
 @router.get("/", response_class=HTMLResponse)
 async def landing():
+    from finagent.api.deps import _DEV_MODE
+    if _DEV_MODE:
+        return RedirectResponse(url="/dev/login")
     f = _PAGES_DIR / "landing.html"
     return f.read_text() if f.exists() else "<h1>Arth</h1>"
 

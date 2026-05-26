@@ -119,3 +119,13 @@ def touch_conversation(conversation_id: int) -> None:
         conv.last_message_at = datetime.now(timezone.utc)
         db.commit()
 
+
+
+def set_context_hash(conversation_id: int, context_hash: str) -> None:
+    """Persist the SHA1 hash of the last primed context block for a conversation."""
+    with get_session() as db:
+        conv = db.get(Conversation, conversation_id)
+        if conv is None:
+            raise ValueError(f"Conversation {conversation_id} not found")
+        conv.context_hash = context_hash
+        db.commit()

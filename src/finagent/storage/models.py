@@ -131,6 +131,7 @@ class Conversation(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     acp_session_id = Column(String, nullable=True)  # kiro-cli sessionId; NULL until first turn
     title = Column(String, nullable=True)
+    context_hash = Column(String, nullable=True)    # SHA1 of last primed context; NULL = never primed
     created_at = Column(DateTime, default=func.now())
     last_message_at = Column(DateTime, nullable=True)
     archived_at = Column(DateTime, nullable=True)  # soft delete

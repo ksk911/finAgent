@@ -145,7 +145,7 @@ def _handle_create(ctx: CallContext, params: dict) -> dict:
 
     if calc_result and "error" not in calc_result:
         target_amount = calc_result["target_amount"]
-        target_date = calc_result.get("target_date", params.get("target_date", ""))
+        target_date = calc_result.get("target_date") or params.get("target_date") or ""
         breakdown = calc_result.get("breakdown")
         description = calc_result.get("description", "")
     else:
@@ -154,6 +154,11 @@ def _handle_create(ctx: CallContext, params: dict) -> dict:
         target_date = params.get("target_date") or ""
         breakdown = None
         description = ""
+
+    # Ensure target_date is never empty — DB has NOT NULL constraint
+    if not target_date:
+        from datetime import date, timedelta
+        target_date = (date.today() + timedelta(days=365)).strftime("%Y-%m-%d")
 
     if target_amount <= 0:
         return {

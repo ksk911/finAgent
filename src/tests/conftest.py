@@ -12,6 +12,29 @@ TEST_USER_ID = 888
 
 
 @pytest.fixture(autouse=True)
+def reset_acp_manager():
+    """Reset the ACPManager singleton between tests.
+
+    Each test gets a fresh DB, so ACP sessions from prior tests are invalid.
+    Resetting forces a new subprocess + session on the next test that needs it.
+    """
+    yield
+    import finagent.api.chat as _chat
+    if _chat._acp_manager is not None:
+        import asyncio
+        try:
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                loop.create_task(_chat._acp_manager.shutdown())
+            else:
+                loop.run_until_complete(_chat._acp_manager.shutdown())
+        except Exception:
+            pass
+    _chat._acp_manager = None
+    _chat._conversation_router = None
+
+
+@pytest.fixture(autouse=True)
 def test_db(tmp_path, monkeypatch):
     """Use a fresh SQLite database for each test.
 

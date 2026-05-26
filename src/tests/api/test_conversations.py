@@ -215,8 +215,7 @@ class TestACPChatStream:
 
     def test_acp_path_is_only_path(self, client, dev_cookies, seed_user):
         """After Milestone D cutover, ACP is the only chat path (no legacy fallback)."""
-        # Mock the ACP turn to verify it's always used
-        async def mock_acp_turn(user_id, query):
+        async def mock_acp_turn(user_id, query, conversation_id=None):
             yield "ACP response"
             yield "[DONE]"
 
@@ -231,8 +230,7 @@ class TestACPChatStream:
 
     def test_acp_path_streams_events(self, client, dev_cookies, seed_user):
         """The ACP path runs and streams SSE events."""
-        # Mock the ACP turn to yield some events
-        async def mock_acp_turn(user_id, query):
+        async def mock_acp_turn(user_id, query, conversation_id=None):
             yield "[ACTION_STATUS] Analyzing..."
             yield "Here is my response about your query."
             yield "[DONE]"
@@ -251,7 +249,7 @@ class TestACPChatStream:
 
     def test_acp_chat_non_stream(self, client, dev_cookies, seed_user, monkeypatch):
         """POST /chat collects text and returns JSON via ACP path."""
-        async def mock_acp_turn(user_id, query):
+        async def mock_acp_turn(user_id, query, conversation_id=None):
             yield "Hello "
             yield "world!"
             yield "[DONE]"

@@ -168,8 +168,10 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
         # Step 2: Persist user message (R3.1 — clean text, not wrapped form)
         save_message(conversation_id, "user", query)
 
-        # Step 3: Build wrapped prompt (R4.1, R4.2)
-        wrapped_prompt = prompt_builder.build(user_id, conversation_id, query)
+        # Step 3: Build per-turn prompt — just the user text.
+        # System + context was sent once at session creation (see ConversationRouter).
+        # On session-loss recovery, earlier_turns_context is prepended below.
+        wrapped_prompt = f"User: {query}"
 
         # Step 4: Get-or-create ACP session via ConversationRouter (R2.3, R2.4)
         # ensure_started is called internally by the router now
@@ -182,6 +184,19 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
         # If there's earlier_turns context from recovery, prepend it to the prompt
         if session_result.earlier_turns_context:
             wrapped_prompt = session_result.earlier_turns_context + "\n\n" + wrapped_prompt
+
+        # Context freshness check — if profile/goals/holdings changed since last
+        # priming, prepend a fresh context block so the agent sees updated data.
+        # KV cache still hits on turns where nothing changed (the majority).
+        if not session_result.recovery_occurred:
+            import hashlib
+            from finagent.storage.conversation_ops import set_context_hash, get_conversation
+            fresh_context = prompt_builder.build_context(user_id)
+            fresh_hash = hashlib.sha1(fresh_context.encode()).hexdigest()
+            conv = get_conversation(conversation_id)
+            if conv and conv.context_hash != fresh_hash:
+                wrapped_prompt = fresh_context + "\n\n" + wrapped_prompt
+                set_context_hash(conversation_id, fresh_hash)
 
         # Step 5 & 6: Stream ACP events and translate to SSE (R7.1)
         translator = EventTranslator()

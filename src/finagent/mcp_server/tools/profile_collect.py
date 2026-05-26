@@ -44,7 +44,7 @@ def _profile_collect_impl(
     extractions: dict = {}
 
     # Merge profile_fields (scalar fields + nested lists like mf_sips, fds, etc.)
-    if profile_fields and isinstance(profile_fields, dict):
+    if profile_fields is not None and isinstance(profile_fields, dict):
         extractions.update(profile_fields)
 
     # Merge loans if provided separately
@@ -81,7 +81,7 @@ def _profile_collect_impl(
         }
 
     # General extraction mode: apply all structured fields
-    if not extractions:
+    if not extractions and not assets and not loans:
         return {
             "error": True,
             "error_type": "validation_error",
