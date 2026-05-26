@@ -33,6 +33,76 @@ arth (finagent)/
 | `DESIGN_PLAN.md` | Implementation plan — LLM strategy, build order, success criteria |
 | `ROADMAP.md` | 4-phase timeline with weekly targets |
 | `README.md` | User-facing: what is Arth + quick start |
+| `agent/README.md` | Agent definition layout — soul / steering / skills |
+
+## Agent Configuration
+
+> **The runtime agent is defined entirely under `agent/`. The installer is plumbing only — never put instructions, prompts, or tool config in `scripts/install_arth_agent.py`.**
+
+`scripts/install_arth_agent.py` reads from `agent/<name>/`, applies install-time substitutions for paths, and writes the result to `~/.kiro/agents/<name>.json`. It carries no agent content. Editing it to add instructions, change the model, or modify the trusted domain list is the wrong layer.
+
+### Where to put each kind of change
+
+| Change | Where it goes | Loaded |
+|--------|---------------|--------|
+| Identity, formatting rules, hard guardrails | `agent/<name>/soul.md` | Always (sent as `customInstructions`) |
+| Persistent product knowledge / conventions | `agent/<name>/steering/<topic>.md` | Always (`file://` resource) |
+| Per-intent workflow (recommend funds, analyze a holding) | `agent/<name>/skills/<skill-name>/SKILL.md` | On description match (`skill://` resource) |
+| Model name, MCP server, tools list, trusted web_fetch domains | `agent/<name>/agent.json` | Structural template |
+| Path-resolution logic, idempotent write | `scripts/install_arth_agent.py` | Pure plumbing — rarely changes |
+
+### Layout
+
+```
+agent/
+├── arth/                       # production (installed on prod)
+│   ├── agent.json              # template; sentinels resolved at install
+│   ├── soul.md                 # identity + style + guardrails
+│   ├── steering/               # always-loaded markdown
+│   └── skills/<name>/SKILL.md  # YAML frontmatter + body, loaded on demand
+└── arth-test/                  # beta (installed on beta) — same shape
+```
+
+The two trees are intentionally separate. Beta runs `arth-test`; prod runs `arth`. Test changes on beta first, then mirror to `arth/`.
+
+### Installer contract
+
+```bash
+python scripts/install_arth_agent.py arth         # → ~/.kiro/agents/arth.json
+python scripts/install_arth_agent.py arth-test    # → ~/.kiro/agents/arth-test.json
+```
+
+Idempotent. Reads `agent/<name>/agent.json` as a template, substitutes:
+
+| Sentinel | Resolved to |
+|----------|-------------|
+| `__FROM_FILE__` | Contents of `agent/<name>/soul.md` |
+| `__PYTHON_PATH__` | Absolute path to the Python interpreter |
+| `__DB_PATH__` | Absolute path to the local SQLite DB |
+| `__AGENT_DIR__` | Absolute path to `agent/<name>/` |
+
+Then writes to `~/.kiro/agents/<name>.json` only if the content changed.
+
+### Workflow for changing the agent
+
+1. **Decide which layer** — soul, steering, skill, or agent.json (see table above). If unsure, default to steering for product conventions and a skill for an intent-specific workflow.
+2. **Edit the source file under `agent/<name>/`.** Always pick the `arth-test/` tree first when shipping to beta.
+3. **Run the installer** to refresh the home file:
+   ```bash
+   python scripts/install_arth_agent.py arth-test
+   ```
+4. **Verify locally** with a probe or a real chat turn. Skill bodies load via the `read` tool when their description matches the user's request.
+5. **Commit and push to `dev`** to deploy on beta. Mirror to `agent/arth/` only after beta validation.
+
+### What does NOT go in the installer
+
+- Prompt strings, instructions, soul content
+- Tool routing rules, response style guidance
+- Trusted domain lists for `web_fetch` (those live in `agent/<name>/agent.json`)
+- Skill or steering content
+- Hardcoded MCP server env values that vary per deploy (those come from `.env`)
+
+If you find yourself adding any of these to `scripts/install_arth_agent.py`, stop and put it in `agent/<name>/` instead. The installer should be a small, boring script.
 
 ## Architecture Decisions (Do Not Revisit)
 

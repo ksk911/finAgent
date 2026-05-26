@@ -32,6 +32,12 @@ Each layer has a different load model. Pick the right one for what you're writin
 
 Tools (MCP tool descriptions) and the per-turn payload (identity context) are separate layers handled outside this directory.
 
+### How skill bodies load
+
+The Kiro docs phrase it as "metadata loaded at startup, full content loaded on demand." The mechanism is the built-in `read` tool. When kiro-cli's matcher sees a skill description fit the user's request, it prompts the agent to read that skill's body. Our `agent.json` grants `read` and scopes its `allowedPaths` to `__AGENT_DIR__/**`, so the agent can pull SKILL.md files but cannot browse the rest of the user's filesystem.
+
+If you ever drop the `read` tool from `tools` / `allowedTools`, skills will silently stop working — kiro-cli will know they exist by name, the agent will see the file path, but no tool can load the body. The visible failure mode is the agent trying `web_fetch` on a local path.
+
 ## Install-time substitutions
 
 `agent.json` carries sentinel values for environment-specific fields. The installer resolves them:
@@ -41,7 +47,7 @@ Tools (MCP tool descriptions) and the per-turn payload (identity context) are se
 | `__FROM_FILE__` (in `customInstructions`) | Contents of `soul.md` |
 | `__PYTHON_PATH__` | Absolute path to the Python interpreter (project venv preferred) |
 | `__DB_PATH__` | Absolute path to the local SQLite DB (overridden by `DATABASE_URL` at runtime) |
-| `__AGENT_DIR__` | Absolute path to `agent/<name>/` (used inside `resources` globs) |
+| `__AGENT_DIR__` | Absolute path to `agent/<name>/` (used inside `resources` globs and `read.allowedPaths`) |
 
 ## Adding a skill
 
@@ -70,3 +76,17 @@ python scripts/install_arth_agent.py arth-test    # → ~/.kiro/agents/arth-test
 ```
 
 The installer is idempotent — re-running with no changes exits zero without writing.
+
+## What does NOT go in the installer
+
+`scripts/install_arth_agent.py` is plumbing. It reads from `agent/<name>/` and writes to `~/.kiro/agents/`. It carries no agent content.
+
+If you find yourself adding any of the following to the installer, stop and put it in `agent/<name>/` instead:
+
+- Prompt strings, instructions, soul content
+- Tool routing rules, response style guidance
+- Trusted domain lists for `web_fetch`
+- Skill or steering content
+- Hardcoded model names, MCP server commands, or environment values that vary per deploy
+
+The reason: when content lives in the installer, you have to re-run the installer to change anything, and edits become Python-string acrobatics. When it lives in `agent/<name>/`, the file is the change — diffs are clean, reviewers see exactly what's in the agent's head.
