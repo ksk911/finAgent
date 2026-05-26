@@ -45,7 +45,7 @@ arth (finagent)/
 
 | Change | Where it goes | Loaded |
 |--------|---------------|--------|
-| Identity, formatting rules, hard guardrails | `agent/<name>/soul.md` | Always (sent as `customInstructions`) |
+| Identity, formatting rules, hard guardrails | `agent/<name>/soul.md` | Always (sent as `prompt`) |
 | Persistent product knowledge / conventions | `agent/<name>/steering/<topic>.md` | Always (`file://` resource) |
 | Per-intent workflow (recommend funds, analyze a holding) | `agent/<name>/skills/<skill-name>/SKILL.md` | On description match (`skill://` resource) |
 | Model name, MCP server, tools list, trusted web_fetch domains | `agent/<name>/agent.json` | Structural template |

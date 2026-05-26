@@ -1,7 +1,7 @@
 """Unit tests for scripts/install_arth_agent.py.
 
 Covers:
-- Reads template + customInstructions from agent/<name>/.
+- Reads template + prompt from agent/<name>/.
 - Substitutes sentinels (__FROM_FILE__, __PYTHON_PATH__, __DB_PATH__).
 - Writes a fresh ~/.kiro/agents/<name>.json when none exists.
 - Leaves an already-correct file untouched (idempotent).
@@ -79,7 +79,7 @@ def fake_agent_src(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
             "name": name,
             "description": f"{name} test agent",
             "model": "claude-sonnet-4.6",
-            "customInstructions": "__FROM_FILE__",
+            "prompt": "__FROM_FILE__",
             "mcpServers": {
                 "arth-tools": {
                     "command": "__PYTHON_PATH__",
@@ -132,11 +132,11 @@ class TestBuildAgentConfig:
         env = config["mcpServers"]["arth-tools"]["env"]
         assert env["ARTH_DB_PATH"] == "/data/finagent.db"
 
-    def test_embeds_custom_instructions_from_file(
+    def test_embeds_prompt_from_file(
         self, fake_agent_src: Path, deterministic_paths: None
     ) -> None:
         config = _build_agent_config("arth")
-        assert config["customInstructions"] == "Hello, I am arth."
+        assert config["prompt"] == "Hello, I am arth."
 
     def test_strips_trailing_newline_from_instructions(
         self, fake_agent_src: Path, deterministic_paths: None
@@ -145,7 +145,7 @@ class TestBuildAgentConfig:
         instr = (fake_agent_src / "arth" / "soul.md").read_text()
         assert instr.endswith("\n")
         config = _build_agent_config("arth")
-        assert not config["customInstructions"].endswith("\n")
+        assert not config["prompt"].endswith("\n")
 
     def test_preserves_other_fields_unchanged(
         self, fake_agent_src: Path, deterministic_paths: None
@@ -162,7 +162,7 @@ class TestBuildAgentConfig:
     ) -> None:
         config = _build_agent_config("arth-test")
         assert config["name"] == "arth-test"
-        assert config["customInstructions"] == "Hello, I am arth-test."
+        assert config["prompt"] == "Hello, I am arth-test."
 
     def test_substitutes_agent_dir_in_resources(
         self, fake_agent_src: Path, deterministic_paths: None
@@ -322,7 +322,7 @@ class TestRewriteStaleConfig:
 
         out_path = fake_home / ".kiro" / "agents" / "arth.json"
         written = json.loads(out_path.read_text())
-        assert written["customInstructions"] == "Updated instructions."
+        assert written["prompt"] == "Updated instructions."
 
     def test_overwrites_corrupt_json(
         self,

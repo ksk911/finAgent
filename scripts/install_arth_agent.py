@@ -15,7 +15,7 @@ Source layout::
 
     agent/<name>/
     ├── agent.json       # template with sentinel values
-    ├── soul.md          # full prose, embedded as the customInstructions string
+    ├── soul.md          # full prose, embedded as the prompt string
     ├── steering/        # always-included markdown context (file:// resources)
     └── skills/          # SKILL.md folders (skill:// resources, loaded on match)
 

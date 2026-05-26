@@ -2,7 +2,7 @@
   "name": "arth",
   "description": "Arth — Indian financial advisor",
   "model": null,
-  "customInstructions": "__FROM_FILE__",
+  "prompt": "__FROM_FILE__",
   "mcpServers": {
     "arth-tools": {
       "command": "__PYTHON_PATH__",

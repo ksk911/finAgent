@@ -26,7 +26,7 @@ Each layer has a different load model. Pick the right one for what you're writin
 
 | Layer | Always in context? | Holds |
 |---|---|---|
-| `soul.md` | Yes (kiro `customInstructions`) | Identity, formatting, hard guardrails |
+| `soul.md` | Yes (kiro `prompt`) | Identity, formatting, hard guardrails |
 | `steering/*.md` | Yes (kiro `file://` resources) | Persistent product knowledge, conventions |
 | `skills/<name>/SKILL.md` | Only when description matches | Per-intent workflows, slash-command shortcuts |
 
@@ -44,7 +44,7 @@ If you ever drop the `read` tool from `tools` / `allowedTools`, skills will sile
 
 | Sentinel | Replaced with |
 |----------|---------------|
-| `__FROM_FILE__` (in `customInstructions`) | Contents of `soul.md` |
+| `__FROM_FILE__` (in `prompt`) | Contents of `soul.md` |
 | `__PYTHON_PATH__` | Absolute path to the Python interpreter (project venv preferred) |
 | `__DB_PATH__` | Absolute path to the local SQLite DB (overridden by `DATABASE_URL` at runtime) |
 | `__AGENT_DIR__` | Absolute path to `agent/<name>/` (used inside `resources` globs and `read.allowedPaths`) |
