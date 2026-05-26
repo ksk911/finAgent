@@ -1,7 +1,7 @@
 {
   "name": "arth",
   "description": "Arth — Indian financial advisor",
-  "model": "claude-sonnet-4.6",
+  "model": null,
   "customInstructions": "__FROM_FILE__",
   "mcpServers": {
     "arth-tools": {

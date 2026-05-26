@@ -1,7 +1,7 @@
 {
   "name": "arth-test",
   "description": "Arth — test/beta agent (same tools, separate DB)",
-  "model": "claude-sonnet-4.6",
+  "model": null,
   "customInstructions": "__FROM_FILE__",
   "mcpServers": {
     "arth-tools": {
