@@ -1,6 +1,6 @@
 ---
 name: research-guide
-description: Guide for researching Indian financial data — mutual funds, regulations, tax rules, insurance, brokers, market instruments. Use when the user asks about fund data, expense ratios, NAV, returns, regulatory rules, tax rates, broker comparisons, or any Indian finance topic that requires fetching live or authoritative data from external sources.
+description: Use when researching any Indian financial topic that requires fetching live, authoritative data — fund expense ratios, NAV history, returns, SEBI regulations, tax rules, broker comparisons, insurance products, market instruments (EGR, SGBs, NPS, etc.). Defines which sources to trust, how to cross-verify numbers, and citation standards. Always read sources_india.md before fetching data.
 ---
 
 # Research Guide — Indian Finance
