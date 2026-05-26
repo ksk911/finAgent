@@ -168,6 +168,13 @@ class ACPManager:
         # Active prompt streams: JSON-RPC id -> session_id mapping
         self._prompt_request_sessions: dict[int, str] = {}
 
+        # In-flight tool calls: tool_call_id -> dict with title/input/start_ts.
+        # Lets tool_call_update logs reference the original input + duration
+        # without the operator having to grep across multiple lines by id.
+        # Bounded implicitly by ACP's per-turn lifecycle; cleaned on terminal
+        # status (completed / failed / canceled).
+        self._inflight_tool_calls: dict[str, dict] = {}
+
         # Session registry
         self._sessions: dict[str, _SessionEntry] = {}
 
@@ -817,49 +824,37 @@ class ACPManager:
         if session_update_kind == "tool_call":
             title = update.get("title", "?")
             tool_call_id = update.get("toolCallId", "?")
-            tool_input = update.get("input") or update.get("arguments") or update.get("params")
-            log.info("🔧 [ACP] tool_call: %s (id=%s)", title, tool_call_id)
+            tool_input = (
+                update.get("input")
+                or update.get("arguments")
+                or update.get("params")
+            )
+
+            # Stash for correlation with the tool_call_update that follows.
+            self._inflight_tool_calls[tool_call_id] = {
+                "title": title,
+                "input": tool_input,
+                "started_at": time.monotonic(),
+            }
+
+            # One concise line carrying everything an operator needs at INFO.
+            input_preview = ""
             if tool_input:
-                # Log the input arguments so we can see what was passed to the tool
                 try:
-                    input_str = json.dumps(tool_input, ensure_ascii=False) if not isinstance(tool_input, str) else tool_input
-                    log.info("🔧 [ACP] tool_call input: %s → %s", title, input_str[:500])
+                    input_str = (
+                        json.dumps(tool_input, ensure_ascii=False)
+                        if not isinstance(tool_input, str)
+                        else tool_input
+                    )
                 except (TypeError, ValueError):
-                    log.info("🔧 [ACP] tool_call input: %s → %r", title, tool_input)
+                    input_str = repr(tool_input)
+                input_preview = f" input={input_str[:300]}"
+            log.info(
+                "🔧 [ACP] tool_call START: %s (id=%s)%s",
+                title, tool_call_id, input_preview,
+            )
         elif session_update_kind == "tool_call_update":
-            status = update.get("status", "?")
-            tool_call_id = update.get("toolCallId", "?")
-            raw_output = update.get("rawOutput")
-            error = update.get("error") or update.get("errorMessage")
-            title = update.get("title", "?")
-            summary = ""
-            if raw_output:
-                try:
-                    parsed = json.loads(raw_output) if isinstance(raw_output, str) else raw_output
-                    if isinstance(parsed, dict):
-                        summary = parsed.get("agent_summary", "")[:100]
-                        # Log error fields from the tool result
-                        tool_error = parsed.get("error") or parsed.get("errorMessage") or parsed.get("message")
-                        if tool_error:
-                            log.warning("🔧 [ACP] tool_call RESULT ERROR: %s (id=%s) → %s",
-                                        title, tool_call_id, str(tool_error)[:300])
-                        # Log status code if present (e.g. HTTP status from API calls)
-                        status_code = parsed.get("status_code") or parsed.get("statusCode") or parsed.get("code")
-                        if status_code:
-                            log.info("🔧 [ACP] tool_call result status_code: %s (id=%s) → %s",
-                                     title, tool_call_id, status_code)
-                except (json.JSONDecodeError, TypeError):
-                    pass
-                # Always log the full rawOutput at DEBUG level for post-mortem analysis
-                raw_str = raw_output if isinstance(raw_output, str) else json.dumps(raw_output, ensure_ascii=False, default=str)
-                log.debug("🔧 [ACP] tool_call rawOutput: %s (id=%s) → %s",
-                          title, tool_call_id, raw_str[:1000])
-            # Log explicit error field on the update itself
-            if error:
-                log.warning("🔧 [ACP] tool_call_update ERROR: %s (id=%s) status=%s → %s",
-                            title, tool_call_id, status, str(error)[:300])
-            log.info("🔧 [ACP] tool_call_update: status=%s id=%s %s",
-                     status, tool_call_id, f"→ {summary}" if summary else "")
+            self._log_tool_call_update(update)
         elif session_update_kind == "tool_call_chunk":
             title = update.get("title", "?")
             log.debug("🔧 [ACP] tool_call_chunk: %s", title)
@@ -898,6 +893,137 @@ class ACPManager:
             session_id=session_id,
         )
         entry.event_queue.put_nowait(event)
+
+    # ----- Tool-call observability ------------------------------------------
+
+    # Status values that indicate the tool call has finished, one way or
+    # another. After a terminal status, the inflight entry can be released.
+    _TERMINAL_STATUSES = frozenset({"completed", "failed", "canceled", "cancelled"})
+
+    def _log_tool_call_update(self, update: dict) -> None:
+        """Log a tool_call_update notification with full context.
+
+        Correlates against the tool_call we saw earlier (by toolCallId) to
+        emit a single line that includes title, duration, and — on failure —
+        the original input and any error message kiro-cli or the tool body
+        produced. Releases the inflight entry on terminal statuses to keep
+        the tracking dict bounded.
+        """
+        status = update.get("status", "?")
+        tool_call_id = update.get("toolCallId", "?")
+        title_from_update = update.get("title")
+        raw_output = update.get("rawOutput")
+        explicit_error = update.get("error") or update.get("errorMessage")
+
+        inflight = self._inflight_tool_calls.get(tool_call_id) or {}
+        title = title_from_update or inflight.get("title") or "?"
+        original_input = inflight.get("input")
+        started_at = inflight.get("started_at")
+        duration_ms = (
+            int((time.monotonic() - started_at) * 1000) if started_at else None
+        )
+
+        # Pull a short error message out of common places — different tools
+        # report errors differently and we want one line to look at.
+        tool_error_msg: str | None = None
+        result_summary: str | None = None
+        content_text: str | None = None
+
+        if raw_output:
+            try:
+                parsed = (
+                    json.loads(raw_output) if isinstance(raw_output, str) else raw_output
+                )
+            except (json.JSONDecodeError, TypeError):
+                parsed = None
+            if isinstance(parsed, dict):
+                # Our MCP tool error envelope
+                tool_error_msg = (
+                    parsed.get("error_message")
+                    or parsed.get("errorMessage")
+                    or (parsed.get("message") if parsed.get("error") else None)
+                )
+                summary = parsed.get("agent_summary")
+                if isinstance(summary, str):
+                    result_summary = summary[:120]
+                # kiro-cli's web_fetch / web_search style: a list of "items"
+                # each with text/json content. The first text item is often
+                # the error description on failure.
+                items = parsed.get("items") or parsed.get("content")
+                if isinstance(items, list) and items:
+                    first = items[0] if isinstance(items[0], dict) else None
+                    if first:
+                        text = first.get("Text") or first.get("text")
+                        if isinstance(text, str):
+                            content_text = text[:300]
+            # Always keep the rawOutput at DEBUG for post-mortem.
+            try:
+                raw_str = (
+                    raw_output if isinstance(raw_output, str)
+                    else json.dumps(raw_output, ensure_ascii=False, default=str)
+                )
+            except (TypeError, ValueError):
+                raw_str = repr(raw_output)
+            log.debug(
+                "🔧 [ACP] tool_call rawOutput: %s (id=%s) status=%s → %s",
+                title, tool_call_id, status, raw_str[:1500],
+            )
+
+        # Render the original input compactly so it can ride on the same
+        # log line as the failure — no more grepping by id across rows.
+        input_preview = ""
+        if original_input is not None:
+            try:
+                input_str = (
+                    json.dumps(original_input, ensure_ascii=False)
+                    if not isinstance(original_input, str)
+                    else original_input
+                )
+            except (TypeError, ValueError):
+                input_str = repr(original_input)
+            input_preview = f" input={input_str[:300]}"
+
+        duration_part = f" duration={duration_ms}ms" if duration_ms is not None else ""
+
+        if status in ("failed", "canceled", "cancelled"):
+            # Promote to WARNING so it surfaces in journalctl filters.
+            err = (
+                tool_error_msg
+                or content_text
+                or explicit_error
+                or "(no error message provided)"
+            )
+            log.warning(
+                "🔧 [ACP] tool_call FAILED: %s (id=%s) status=%s%s%s → %s",
+                title, tool_call_id, status, duration_part, input_preview,
+                str(err)[:400],
+            )
+        elif status == "completed":
+            # Tool body returned its own error envelope despite a "completed"
+            # transport-level status — that's still worth a WARN.
+            if tool_error_msg:
+                log.warning(
+                    "🔧 [ACP] tool_call returned error: %s (id=%s)%s%s → %s",
+                    title, tool_call_id, duration_part, input_preview,
+                    str(tool_error_msg)[:300],
+                )
+            else:
+                tail = f" → {result_summary}" if result_summary else ""
+                log.info(
+                    "🔧 [ACP] tool_call OK: %s (id=%s)%s%s",
+                    title, tool_call_id, duration_part, tail,
+                )
+        else:
+            # Non-terminal status (e.g. "running" with progress). Leave at INFO.
+            log.info(
+                "🔧 [ACP] tool_call status=%s id=%s title=%s",
+                status, tool_call_id, title,
+            )
+
+        # Release the inflight entry on terminal status. Do this last so any
+        # logging above can still reference the original input.
+        if status in self._TERMINAL_STATUSES:
+            self._inflight_tool_calls.pop(tool_call_id, None)
 
     def _dispatch_metadata(self, msg: dict) -> None:
         """Route _kiro.dev/metadata to the active prompt session."""

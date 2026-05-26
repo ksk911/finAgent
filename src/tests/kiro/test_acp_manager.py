@@ -828,3 +828,246 @@ class TestEviction:
             assert "sess-ok" in mgr._sessions
 
         await mgr.shutdown()
+
+
+# ---------------------------------------------------------------------------
+# Tool-call observability — log content + correlation
+# ---------------------------------------------------------------------------
+
+
+class TestToolCallObservability:
+    """The dispatch path emits actionable single-line logs that correlate
+    each tool_call_update with its originating tool_call (by toolCallId).
+
+    These tests target ``_dispatch_session_update`` and ``_log_tool_call_update``
+    directly so they don't need a live subprocess.
+    """
+
+    def _msg(self, session_id: str, update: dict) -> dict:
+        return {
+            "method": "session/update",
+            "params": {"sessionId": session_id, "update": update},
+        }
+
+    def _start_call(self, mgr, *, tool_call_id: str, title: str, tool_input: dict) -> None:
+        mgr._dispatch_session_update(
+            self._msg(
+                "sess-x",
+                {
+                    "sessionUpdate": "tool_call",
+                    "toolCallId": tool_call_id,
+                    "title": title,
+                    "input": tool_input,
+                },
+            )
+        )
+
+    def test_tool_call_start_records_inflight_with_input(self, manager: ACPManager) -> None:
+        self._start_call(
+            manager,
+            tool_call_id="tc-1",
+            title="@arth-tools/mf_search",
+            tool_input={"query": "liquid", "direct_only": True},
+        )
+
+        entry = manager._inflight_tool_calls["tc-1"]
+        assert entry["title"] == "@arth-tools/mf_search"
+        assert entry["input"] == {"query": "liquid", "direct_only": True}
+        assert entry["started_at"] is not None
+
+    def test_failed_status_logs_warning_with_input(
+        self, manager: ACPManager, caplog
+    ) -> None:
+        """Failed tool calls log at WARNING with the input that caused the failure."""
+        self._start_call(
+            manager,
+            tool_call_id="tc-2",
+            title="Fetching web content",
+            tool_input={"url": "https://example.com/bad"},
+        )
+
+        with caplog.at_level("WARNING", logger="finagent.kiro.acp_manager"):
+            manager._dispatch_session_update(
+                self._msg(
+                    "sess-x",
+                    {
+                        "sessionUpdate": "tool_call_update",
+                        "toolCallId": "tc-2",
+                        "status": "failed",
+                    },
+                )
+            )
+
+        warnings = [r for r in caplog.records if r.levelname == "WARNING"]
+        assert any("FAILED" in r.message for r in warnings), (
+            f"expected a FAILED warning, got: {[r.message for r in warnings]}"
+        )
+        # Input must be on the same line so operators don't have to grep
+        # across rows by toolCallId.
+        assert any("https://example.com/bad" in r.message for r in warnings)
+
+    def test_failed_status_includes_error_text_from_content_items(
+        self, manager: ACPManager, caplog
+    ) -> None:
+        """When kiro-cli returns its error inside items[].Text, surface it."""
+        self._start_call(
+            manager,
+            tool_call_id="tc-3",
+            title="Fetching web content",
+            tool_input={"url": "https://x"},
+        )
+
+        raw_output = json.dumps(
+            {"items": [{"Text": "URL is not in the trusted list."}]}
+        )
+
+        with caplog.at_level("WARNING", logger="finagent.kiro.acp_manager"):
+            manager._dispatch_session_update(
+                self._msg(
+                    "sess-x",
+                    {
+                        "sessionUpdate": "tool_call_update",
+                        "toolCallId": "tc-3",
+                        "status": "failed",
+                        "rawOutput": raw_output,
+                    },
+                )
+            )
+
+        msgs = [r.message for r in caplog.records if r.levelname == "WARNING"]
+        assert any("URL is not in the trusted list" in m for m in msgs)
+
+    def test_completed_status_logs_info_with_summary(
+        self, manager: ACPManager, caplog
+    ) -> None:
+        self._start_call(
+            manager,
+            tool_call_id="tc-4",
+            title="@arth-tools/mf_search",
+            tool_input={"query": "liquid"},
+        )
+
+        raw_output = json.dumps({"agent_summary": "Found 5 funds matching 'liquid'"})
+
+        with caplog.at_level("INFO", logger="finagent.kiro.acp_manager"):
+            manager._dispatch_session_update(
+                self._msg(
+                    "sess-x",
+                    {
+                        "sessionUpdate": "tool_call_update",
+                        "toolCallId": "tc-4",
+                        "status": "completed",
+                        "rawOutput": raw_output,
+                    },
+                )
+            )
+
+        infos = [r.message for r in caplog.records if r.levelname == "INFO"]
+        assert any("tool_call OK" in m for m in infos), (
+            f"expected an OK info line, got: {infos}"
+        )
+        assert any("Found 5 funds" in m for m in infos)
+
+    def test_completed_with_tool_error_envelope_is_warning(
+        self, manager: ACPManager, caplog
+    ) -> None:
+        """A 'completed' transport status with an in-payload error envelope
+        is still surfaced at WARNING — the tool body reported a problem."""
+        self._start_call(
+            manager,
+            tool_call_id="tc-5",
+            title="@arth-tools/mf_search",
+            tool_input={"query": "xyz"},
+        )
+
+        raw_output = json.dumps({
+            "error": True,
+            "error_type": "not_found",
+            "message": "No mutual funds found matching 'xyz'.",
+        })
+
+        with caplog.at_level("WARNING", logger="finagent.kiro.acp_manager"):
+            manager._dispatch_session_update(
+                self._msg(
+                    "sess-x",
+                    {
+                        "sessionUpdate": "tool_call_update",
+                        "toolCallId": "tc-5",
+                        "status": "completed",
+                        "rawOutput": raw_output,
+                    },
+                )
+            )
+
+        warnings = [r.message for r in caplog.records if r.levelname == "WARNING"]
+        assert any("returned error" in m for m in warnings)
+        assert any("No mutual funds found" in m for m in warnings)
+
+    def test_terminal_status_releases_inflight_entry(
+        self, manager: ACPManager
+    ) -> None:
+        self._start_call(
+            manager,
+            tool_call_id="tc-6",
+            title="t",
+            tool_input={},
+        )
+        assert "tc-6" in manager._inflight_tool_calls
+
+        manager._dispatch_session_update(
+            self._msg(
+                "sess-x",
+                {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "tc-6",
+                    "status": "completed",
+                },
+            )
+        )
+        assert "tc-6" not in manager._inflight_tool_calls
+
+    def test_non_terminal_status_keeps_inflight_entry(
+        self, manager: ACPManager
+    ) -> None:
+        """A 'running' update should not release the entry — more updates
+        will follow."""
+        self._start_call(
+            manager,
+            tool_call_id="tc-7",
+            title="t",
+            tool_input={},
+        )
+
+        manager._dispatch_session_update(
+            self._msg(
+                "sess-x",
+                {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "tc-7",
+                    "status": "running",
+                },
+            )
+        )
+        assert "tc-7" in manager._inflight_tool_calls
+
+    def test_update_without_matching_start_does_not_crash(
+        self, manager: ACPManager, caplog
+    ) -> None:
+        """An update for a toolCallId we never saw a start for shouldn't
+        raise — it should still log something the operator can read."""
+        with caplog.at_level("WARNING", logger="finagent.kiro.acp_manager"):
+            manager._dispatch_session_update(
+                self._msg(
+                    "sess-x",
+                    {
+                        "sessionUpdate": "tool_call_update",
+                        "toolCallId": "ghost",
+                        "status": "failed",
+                    },
+                )
+            )
+
+        # No exception is the main assertion; just confirm we still logged
+        # something that mentions the id.
+        warnings = [r.message for r in caplog.records if r.levelname == "WARNING"]
+        assert any("ghost" in m for m in warnings)
