@@ -82,8 +82,6 @@ class TestFirstTurn:
         with (
             patch("finagent.kiro.conversation.get_conversation", return_value=conv),
             patch("finagent.kiro.conversation.set_acp_session_id") as mock_set,
-            patch("finagent.kiro.prompt_builder.build_context", return_value="<context/>"),
-            patch("finagent.kiro.conversation.set_context_hash"),
         ):
             result = await router.get_or_create_session(
                 conversation_id=42, user_id=10
@@ -105,7 +103,6 @@ class TestFirstTurn:
         with (
             patch("finagent.kiro.conversation.get_conversation", return_value=conv),
             patch("finagent.kiro.conversation.set_acp_session_id"),
-            patch("finagent.kiro.prompt_builder.build_context", return_value="<context/>"),
         ):
             await router.get_or_create_session(conversation_id=1, user_id=10)
 
@@ -312,8 +309,6 @@ class TestOwnershipCheck:
         with (
             patch("finagent.kiro.conversation.get_conversation", return_value=conv),
             patch("finagent.kiro.conversation.set_acp_session_id"),
-            patch("finagent.kiro.prompt_builder.build_context", return_value="<context/>"),
-            patch("finagent.kiro.conversation.set_context_hash"),
         ):
             result = await router.get_or_create_session(
                 conversation_id=5, user_id=10

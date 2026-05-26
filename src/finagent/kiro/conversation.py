@@ -11,7 +11,7 @@ import logging
 from dataclasses import dataclass
 
 from finagent.kiro.acp_manager import ACPManager, ACPSessionLostError
-from finagent.storage.conversation_ops import get_conversation, set_acp_session_id, set_context_hash
+from finagent.storage.conversation_ops import get_conversation, set_acp_session_id
 from finagent.storage.message_ops import last_messages_for_user
 
 log = logging.getLogger("finagent.kiro.conversation")
@@ -152,15 +152,6 @@ class ConversationRouter:
                 "First turn: created session %s for conversation %d (user %d)",
                 session_id, conversation_id, user_id,
             )
-            # Prime the session with system+context so the model can cache the
-            # prefix. Subsequent turns only send "User: {text}".
-            from finagent.kiro import prompt_builder
-            context_block = prompt_builder.build_context(user_id)
-            async for _ in self._acp.prompt(session_id, context_block):
-                pass  # drain — we don't need the response, just the cache warm-up
-            # Store the hash so chat.py knows this context was already sent
-            import hashlib
-            set_context_hash(conversation_id, hashlib.sha1(context_block.encode()).hexdigest())
             return SessionResult(session_id=session_id)
 
         # Step 4: Session exists — try to load it via ensure_started (R2.4)
