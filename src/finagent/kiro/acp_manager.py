@@ -824,8 +824,11 @@ class ACPManager:
         if session_update_kind == "tool_call":
             title = update.get("title", "?")
             tool_call_id = update.get("toolCallId", "?")
+            # Field-name lottery: ACP standard is `rawInput`, but different
+            # tools/clients have shipped variations over time. Try them all.
             tool_input = (
-                update.get("input")
+                update.get("rawInput")
+                or update.get("input")
                 or update.get("arguments")
                 or update.get("params")
             )
@@ -849,9 +852,26 @@ class ACPManager:
                 except (TypeError, ValueError):
                     input_str = repr(tool_input)
                 input_preview = f" input={input_str[:300]}"
+            else:
+                # If we couldn't find the input under any known field, leave
+                # a breadcrumb so the next debugging session knows where to
+                # look — the full payload follows at DEBUG.
+                input_preview = " input=<not extracted; see DEBUG payload>"
+
             log.info(
                 "🔧 [ACP] tool_call START: %s (id=%s)%s",
                 title, tool_call_id, input_preview,
+            )
+
+            # Always dump the full payload at DEBUG so we can audit field
+            # names when the extraction misses something.
+            try:
+                full_payload = json.dumps(update, ensure_ascii=False, default=str)
+            except (TypeError, ValueError):
+                full_payload = repr(update)
+            log.debug(
+                "🔧 [ACP] tool_call full payload (id=%s): %s",
+                tool_call_id, full_payload[:2000],
             )
         elif session_update_kind == "tool_call_update":
             self._log_tool_call_update(update)
@@ -917,7 +937,15 @@ class ACPManager:
 
         inflight = self._inflight_tool_calls.get(tool_call_id) or {}
         title = title_from_update or inflight.get("title") or "?"
-        original_input = inflight.get("input")
+        # kiro-cli echoes rawInput on the update frame too. Prefer the
+        # inflight copy (captured at start) but fall back to the update so
+        # we still have input on lines we missed an inflight entry for.
+        original_input = (
+            inflight.get("input")
+            or update.get("rawInput")
+            or update.get("input")
+            or update.get("arguments")
+        )
         started_at = inflight.get("started_at")
         duration_ms = (
             int((time.monotonic() - started_at) * 1000) if started_at else None
@@ -951,11 +979,7 @@ class ACPManager:
                 # the error description on failure.
                 items = parsed.get("items") or parsed.get("content")
                 if isinstance(items, list) and items:
-                    first = items[0] if isinstance(items[0], dict) else None
-                    if first:
-                        text = first.get("Text") or first.get("text")
-                        if isinstance(text, str):
-                            content_text = text[:300]
+                    content_text = self._extract_first_text(items)
             # Always keep the rawOutput at DEBUG for post-mortem.
             try:
                 raw_str = (
@@ -968,6 +992,15 @@ class ACPManager:
                 "🔧 [ACP] tool_call rawOutput: %s (id=%s) status=%s → %s",
                 title, tool_call_id, status, raw_str[:1500],
             )
+
+        # The update itself sometimes carries a content array (kiro-cli's
+        # web_fetch failure path puts the URL-not-trusted message here).
+        if not content_text:
+            update_content = update.get("content")
+            if isinstance(update_content, list):
+                content_text = self._extract_first_text(update_content)
+            elif isinstance(update_content, dict):
+                content_text = self._extract_first_text([update_content])
 
         # Render the original input compactly so it can ride on the same
         # log line as the failure — no more grepping by id across rows.
@@ -987,16 +1020,46 @@ class ACPManager:
 
         if status in ("failed", "canceled", "cancelled"):
             # Promote to WARNING so it surfaces in journalctl filters.
+            #
+            # Empirical note: kiro-cli's web_fetch failure path sends a
+            # tool_call_update with status=failed and NO rawOutput / error /
+            # errorMessage / content. The reason (e.g. URL not in trusted
+            # list) is delivered later as agent_message_chunk text, not on
+            # the update itself. Synthesize a useful hint when nothing else
+            # is available so operators don't have to read the agent's
+            # subsequent prose to know what happened.
             err = (
                 tool_error_msg
                 or content_text
                 or explicit_error
-                or "(no error message provided)"
             )
+            if not err and title in ("Fetching web content", "web_fetch"):
+                # kiro-cli's web_fetch failure path sends a tool_call_update
+                # with status=failed and no error string. Common causes when
+                # the agent runs with --trust-all-tools (so the trusted-domain
+                # check is bypassed): upstream HTTP error / Cloudflare or bot
+                # protection / kiro-cli's internal fetch timeout (~3s).
+                # The exact reason is sometimes in the agent's next message
+                # chunk; the FAILED full update line below has everything
+                # kiro-cli sent us.
+                err = "(no error from kiro-cli; likely upstream HTTP error, bot protection, or fetch timeout)"
+            err = err or "(no error message provided by kiro-cli)"
+
             log.warning(
                 "🔧 [ACP] tool_call FAILED: %s (id=%s) status=%s%s%s → %s",
                 title, tool_call_id, status, duration_part, input_preview,
                 str(err)[:400],
+            )
+            # On failure, always dump the whole update payload at WARNING.
+            # If we still can't tell what went wrong from the line above,
+            # this gives the operator everything kiro-cli sent us.
+            try:
+                full_update = json.dumps(update, ensure_ascii=False, default=str)
+            except (TypeError, ValueError):
+                full_update = repr(update)
+            log.warning(
+                "🔧 [ACP] tool_call FAILED full update (id=%s): %s",
+                tool_call_id, full_update[:2000],
             )
         elif status == "completed":
             # Tool body returned its own error envelope despite a "completed"
@@ -1024,6 +1087,25 @@ class ACPManager:
         # logging above can still reference the original input.
         if status in self._TERMINAL_STATUSES:
             self._inflight_tool_calls.pop(tool_call_id, None)
+
+    @staticmethod
+    def _extract_first_text(items: list) -> str | None:
+        """Best-effort grab of the first human-readable text from a content
+        list. Handles ACP-shaped variants like ``[{"Text": "..."}]``,
+        ``[{"text": "..."}]``, and ``[{"type": "text", "text": "..."}]``."""
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            text = item.get("Text") or item.get("text")
+            if isinstance(text, str) and text:
+                return text[:300]
+            # Sometimes content nests another list (e.g. items[].content[])
+            nested = item.get("content")
+            if isinstance(nested, list):
+                inner = ACPManager._extract_first_text(nested)
+                if inner:
+                    return inner
+        return None
 
     def _dispatch_metadata(self, msg: dict) -> None:
         """Route _kiro.dev/metadata to the active prompt session."""
