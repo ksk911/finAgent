@@ -15,13 +15,16 @@
       }
     }
   },
-  "tools": ["@arth-tools", "web_search", "web_fetch"],
-  "allowedTools": ["@arth-tools", "web_search", "web_fetch"],
+  "tools": ["@arth-tools", "web_search", "web_fetch", "read"],
+  "allowedTools": ["@arth-tools", "web_search", "web_fetch", "read"],
   "resources": [
     "file://__AGENT_DIR__/steering/**/*.md",
     "skill://__AGENT_DIR__/skills/*/SKILL.md"
   ],
   "toolsSettings": {
+    "read": {
+      "allowedPaths": ["__AGENT_DIR__/**"]
+    },
     "web_fetch": {
       "trusted": [
         ".*amfiindia\\.com.*",
