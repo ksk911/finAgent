@@ -148,61 +148,66 @@ Set via `DEV_MODE=1` environment variable in the beta systemd service.
 
 ## Adding a Blog from Marketing Repo
 
-Blog drafts live in the external marketing repo (`arth-marketing/content/seo/<slug>/draft.md`). To publish one here:
+Blog drafts live in the external marketing repo (`arth-marketing/content/seo/<topic>/draft.md`). Use the `publish_blog.py` script for deterministic work, and handle creative metadata yourself.
 
-### 1. Add entry to `src/ui/data/blogs.json`
+### Workflow
 
-Each blog is a JSON object keyed by a short code (5 chars, e.g. `rd2dm`):
+#### Step 1: Read the markdown draft and decide metadata
+
+Read the draft file. Based on the content, decide:
+- **slug** — short, keyword-rich, URL-friendly (e.g. `tax-saving-1-5-2cr-salaried-india`)
+- **code** — 5-char alphanumeric identifier (e.g. `txs15`)
+- **meta_description** — SEO description, ~155 chars, includes primary keyword
+- **faqs** — 3–5 question/answer pairs suitable for JSON-LD rich snippets
+- **date** — publish date (usually today, `YYYY-MM-DD`)
+
+#### Step 2: Run the script with your metadata
+
+```bash
+src/.venv/bin/python3 scripts/publish_blog.py /path/to/draft.md \
+    --slug "tax-saving-1-5-2cr-salaried-india" \
+    --code "txs15" \
+    --meta-description "Earning ₹1.5–2 Cr salary? Your effective rate is ~39%. Here are the verified legal options." \
+    --faqs-json '[["Q1?","A1"],["Q2?","A2"]]' \
+    --date "2026-05-28"
+```
+
+The script handles:
+- ✅ Markdown → single-line HTML conversion (body field)
+- ✅ Image path rewriting (`charts/*.png` → `/static/img/blog/{slug}/...`)
+- ✅ Copying chart images to `src/ui/static/img/blog/{slug}/`
+- ✅ Read time calculation
+- ✅ Title extraction from H1
+- ✅ Writing the entry to `blogs.json` (inserted at top = newest)
+
+Use `--dry-run` to preview without writing.
+
+#### Step 3: Verify
+
+After publishing, check:
+- Blog index: `http://localhost:8000/blogs` (new article should be featured)
+- Article page: `http://localhost:8000/blogs/{code}/{slug}`
+- View source: confirm `<link rel="canonical">`, `<meta name="description">`, and FAQ JSON-LD
+
+### blogs.json Schema Reference
 
 ```json
 {
-  "rd2dm": {
-    "slug": "switch-regular-to-direct-mutual-fund",
-    "title": "How to Switch from Regular to Direct Mutual Fund (2026 Guide)",
-    "meta_description": "One-line SEO description, ~155 chars max.",
-    "image": "https://images.unsplash.com/photo-...",
+  "code5": {
+    "slug": "url-friendly-title",
+    "title": "Full Article Title",
+    "meta_description": "SEO description, ~155 chars.",
+    "image": "/static/img/blog/{slug}/hero.png",
     "read_time": "9 min read",
-    "published": "2026-05-18",
+    "published": "2026-05-28",
     "status": "published",
-    "faqs": [
-      ["Question text?", "Answer text."],
-      ["Another question?", "Another answer."]
-    ],
-    "body": "<p>HTML body content...</p>"
+    "faqs": [["Question?", "Answer."]],
+    "body": "<p>Single-line HTML...</p>"
   }
 }
 ```
 
-**Fields:**
-- `slug` — URL-friendly title (used in `/blogs/{code}/{slug}`)
-- `meta_description` — explicit SEO description (falls back to first 160 chars of body if omitted)
-- `image` — hero image (Unsplash URL or `/static/img/blog/{slug}/...`)
-- `published` — date string `YYYY-MM-DD` (null for drafts)
-- `status` — `"published"` or `"draft"` (only published articles appear on the site)
-- `faqs` — optional array of `[question, answer]` pairs → generates JSON-LD FAQ schema for rich snippets
-- `body` — full article as inline HTML (convert markdown → HTML, no newlines)
-
-### 2. Convert markdown to HTML body
-
-The `body` field is a single-line HTML string. Convert the draft markdown:
-- Headings → `<h2>`, `<h3>`
-- Paragraphs → `<p>`
-- Lists → `<ul><li>`
-- Tables → `<table><thead><tbody>`
-- Images → `<img src="/static/img/blog/{slug}/filename.png" alt="...">`
-- Separators → `<hr>`
-- Bold/italic → `<strong>`, `<em>`
-
-### 3. Copy chart images
-
-```bash
-cp /path/to/arth-marketing/content/seo/<slug>/charts/*.png \
-   src/ui/static/img/blog/<slug>/
-```
-
-Image paths in the body should reference `/static/img/blog/<slug>/filename.png`.
-
-### 4. SEO checklist
+### SEO Checklist
 
 - [x] `meta_description` set (155 chars, includes primary keyword)
 - [x] `faqs` array populated (if article has FAQ section)
@@ -210,13 +215,6 @@ Image paths in the body should reference `/static/img/blog/<slug>/filename.png`.
 - [x] H1 rendered from `title` field in template
 - [x] OG/Twitter meta tags auto-populated
 
-### 5. Ordering
+### Ordering
 
 The `/api/blogs` endpoint returns published articles sorted by `published` date descending. The newest article is featured (large card) on the blog index page.
-
-### 6. Verify
-
-After adding, restart the server and check:
-- Blog index: `http://localhost:8000/blogs` (new article should be featured)
-- Article page: `http://localhost:8000/blogs/{code}/{slug}`
-- View source: confirm `<link rel="canonical">`, `<meta name="description">`, and FAQ JSON-LD are present
