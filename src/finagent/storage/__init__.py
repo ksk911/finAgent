@@ -48,13 +48,7 @@ from finagent.storage.conversation_ops import (
 # Message operations (new conversation-keyed API)
 from finagent.storage.message_ops import (
     save_message, load_messages, last_messages_for_user,
-    get_active_conversation, clear_messages,
-)
-
-# Legacy aliases — these delegate to the new message_ops functions via the
-# active-conversation helper so existing callers keep working until Milestone D.
-from finagent.storage._legacy_compat import (
-    save_message_legacy, load_conversation, clear_conversation,
+    get_active_conversation, clear_messages, clear_conversations,
 )
 
 __all__ = [
@@ -84,7 +78,5 @@ __all__ = [
     "set_acp_session_id", "archive_conversation", "touch_conversation",
     # Messages (new API — conversation-keyed)
     "save_message", "load_messages", "last_messages_for_user",
-    "get_active_conversation", "clear_messages",
-    # Legacy compat (deprecated — removed in Milestone D)
-    "save_message_legacy", "load_conversation", "clear_conversation",
+    "get_active_conversation", "clear_messages", "clear_conversations",
 ]

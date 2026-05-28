@@ -147,3 +147,13 @@ def clear_messages(user_id: int) -> None:
     with get_session() as db:
         db.execute(sa_delete(Message).where(Message.user_id == user_id))
         db.commit()
+
+
+def clear_conversations(user_id: int) -> None:
+    """Delete all messages and conversations for a user."""
+    from sqlalchemy import delete as sa_delete
+
+    with get_session() as db:
+        db.execute(sa_delete(Message).where(Message.user_id == user_id))
+        db.execute(sa_delete(Conversation).where(Conversation.user_id == user_id))
+        db.commit()

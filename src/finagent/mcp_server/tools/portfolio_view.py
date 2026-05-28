@@ -265,6 +265,13 @@ def _portfolio_view_impl(
         sections = {}
         total_value = 0
 
+        # Profile data (personal, income, expenses) — non-investment context
+        profile_context = {}
+        for ptype in ("personal", "income", "expenses"):
+            assets_data = load_assets(ctx.user_id, asset_type=ptype)
+            if assets_data:
+                profile_context[ptype] = assets_data[0] if len(assets_data) == 1 else assets_data
+
         # MF
         holdings = load_mf_assets(ctx.user_id)
         if holdings:
@@ -290,7 +297,7 @@ def _portfolio_view_impl(
                     "total_value": type_value,
                 }
 
-        if not sections:
+        if not sections and not profile_context:
             return _make_error_response(
                 "no_data",
                 "No portfolio data found. Upload a CAS PDF or add holdings via chat.",
@@ -301,13 +308,43 @@ def _portfolio_view_impl(
             label = atype.replace("_", " ").title()
             summary_parts.append(f"  • {label}: {info['count']} holding(s), ₹{info['total_value']:,.0f}")
 
-        return {
+        if profile_context:
+            summary_parts.append("\nProfile:")
+            if "personal" in profile_context:
+                p = profile_context["personal"]
+                parts = []
+                if p.get("name"): parts.append(f"Name: {p['name']}")
+                if p.get("age"): parts.append(f"Age: {p['age']}")
+                if p.get("occupation"): parts.append(f"Occupation: {p['occupation']}")
+                if p.get("location"): parts.append(f"Location: {p['location']}")
+                if p.get("marital_status"): parts.append(f"Marital status: {p['marital_status']}")
+                if p.get("kids"): parts.append(f"Kids: {p['kids']}")
+                if p.get("risk_tolerance"): parts.append(f"Risk tolerance: {p['risk_tolerance']}")
+                if parts:
+                    summary_parts.append(f"  • Personal: {', '.join(parts)}")
+            if "income" in profile_context:
+                inc = profile_context["income"]
+                if inc.get("monthly_income"):
+                    summary_parts.append(f"  • Monthly income: ₹{inc['monthly_income']:,.0f}")
+            if "expenses" in profile_context:
+                exp = profile_context["expenses"]
+                parts = []
+                if exp.get("total_monthly_expenses"): parts.append(f"₹{exp['total_monthly_expenses']:,.0f}/mo")
+                if exp.get("emis"): parts.append(f"EMIs: ₹{exp['emis']:,.0f}")
+                if parts:
+                    summary_parts.append(f"  • Expenses: {', '.join(parts)}")
+
+        result = {
             "agent_summary": "\n".join(summary_parts),
             "mode": "all_assets",
             "total_value": total_value,
             "sections": sections,
             "ui_component": "portfolio_overview_card",
         }
+        if profile_context:
+            result["profile"] = profile_context
+
+        return result
 
     # --- Other specific asset types ---
     return _generic_assets_view(ctx, asset_type)

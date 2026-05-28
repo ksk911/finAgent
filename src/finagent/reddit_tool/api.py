@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from finagent.storage import (
-    load_profile, save_profile, load_conversation,
+    load_profile, save_profile,
 )
 from finagent.models.profile import UserProfile
 

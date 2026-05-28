@@ -14,7 +14,7 @@ from finagent.connectors.cams import CAMSConnector
 from finagent.connectors.amfi import enrich_holdings, fetch_category_peers
 from finagent.storage import (
     reconcile_and_save, load_mf_assets, clear_mf_assets, save_goal, load_goals,
-    clear_goals, clear_profile, clear_conversation, clear_snapshots, clear_assets,
+    clear_goals, clear_profile, clear_conversations, clear_snapshots, clear_assets,
     save_assets,
 )
 from finagent.models.goal import Goal
@@ -223,7 +223,7 @@ async def clear(request: Request):
     clear_goals(user_id)
     clear_profile(user_id)
     clear_assets(user_id)
-    clear_conversation(user_id)
+    clear_conversations(user_id)
     clear_snapshots(user_id)
     if user_id != DEMO_USER_ID:
         clear_mf_assets(DEMO_USER_ID)

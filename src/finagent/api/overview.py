@@ -11,7 +11,7 @@ from finagent.api.goals import _compute_goal_progress, _asset_value, ASSET_VALUE
 from finagent.models.goal import Goal
 from finagent.models.profile import UserProfile
 from finagent.storage import (
-    load_mf_assets, load_goals, load_assets, load_profile, load_conversation,
+    load_mf_assets, load_goals, load_assets, load_profile,
 )
 
 log = logging.getLogger(__name__)

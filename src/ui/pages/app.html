@@ -699,6 +699,7 @@ function md(src) { return marked.parse(src || '').replace(/<ul>/g, '<ul class="l
 <script>
 let charts = {};
 const COLORS = ['#10b981','#3b82f6','#f59e0b','#ef4444','#8b5cf6','#ec4899','#06b6d4','#84cc16','#f97316','#6366f1'];
+const ONBOARDING_FIRST_MESSAGE = "I just set up my profile. Can you review my finances and tell me how I'm doing?";
 
 function esc(s) {
   if (!s) return '';
@@ -1785,7 +1786,7 @@ $('chat-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const q = $('chat-input').value.trim(); if (!q) return;
   if (isDemo) { addMsg(q, 'user'); addMsg('Please **Sign In** to chat with AI about your own portfolio. Demo mode is view-only.', 'agent'); $('chat-input').value = ''; return; }
-  $('chat-input').value = ''; $('chat-input').style.height = 'auto'; if (!q.startsWith('__')) addMsg(q, 'user');
+  $('chat-input').value = ''; $('chat-input').style.height = 'auto'; addMsg(q, 'user');
   trackEvent('chat_message', { query_length: q.length });
   // Create structured message with 3 zones: status, chat text, action results
   const msgWrap = document.createElement('div'); msgWrap.className = 'flex gap-2 items-start';
@@ -2039,13 +2040,7 @@ async function _obNext() {
   // Show chat FAB and open chat — agent will reason about what to ask next
   const fab = $('chat-toggle-wrapper'); if (fab) fab.style.display = '';
   if (window.innerWidth >= 768) localStorage.setItem('chatSidebarWidth', '50vw');
-  setTimeout(() => { toggleChat(); sendChat('__onboarding_init__'); }, 600);
-}
-
-function sendOnboardingStart() {
-  // Legacy — kept for backward compat but cards handle onboarding now
-  addMsg("Hey! I'm Arth 👋 Let's talk about your goals and priorities.", 'agent');
-  fetch('/chat', { method: 'POST', body: new URLSearchParams({ query: '__onboarding_init__' }) }).catch(() => {});
+  setTimeout(() => { toggleChat(); sendChat(ONBOARDING_FIRST_MESSAGE); }, 600);
 }
 initApp();
 
