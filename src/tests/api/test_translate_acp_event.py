@@ -80,6 +80,50 @@ class TestToolCallTranslation:
         assert result == ["[ACTION_STATUS] Searching mutual funds..."]
 
     @pytest.mark.asyncio
+    async def test_contextual_with_query(self, translator):
+        """ACP sends rawInput with query → contextual status."""
+        event = ACPEvent(
+            kind="tool_call",
+            data={
+                "title": "mf_search",
+                "status": "Running: @arth-tools/mf_search",
+                "rawInput": {"query": "large cap direct"},
+            },
+            session_id="s1",
+        )
+        result = await _collect(_translate_acp_event(translator, event))
+        assert result == ["[ACTION_STATUS] Searching mutual funds: 'large cap direct'..."]
+
+    @pytest.mark.asyncio
+    async def test_contextual_goal_manage(self, translator):
+        """goal_manage with action and name → contextual status."""
+        event = ACPEvent(
+            kind="tool_call",
+            data={
+                "title": "goal_manage",
+                "status": "Running: @arth-tools/goal_manage",
+                "rawInput": {"action": "create", "goal_name": "Retirement"},
+            },
+            session_id="s1",
+        )
+        result = await _collect(_translate_acp_event(translator, event))
+        assert result == ["[ACTION_STATUS] Updating your goals: 'create 'Retirement''..."]
+
+    @pytest.mark.asyncio
+    async def test_contextual_mf_analyze(self, translator):
+        """mf_analyze with scheme_name → contextual status."""
+        event = ACPEvent(
+            kind="tool_call",
+            data={
+                "title": "mf_analyze",
+                "rawInput": '{"scheme_name": "Parag Parikh Flexi Cap", "amfi_code": "122639"}',
+            },
+            session_id="s1",
+        )
+        result = await _collect(_translate_acp_event(translator, event))
+        assert result == ["[ACTION_STATUS] Analyzing fund performance: 'Parag Parikh Flexi Cap'..."]
+
+    @pytest.mark.asyncio
     async def test_title_only_no_status(self, translator):
         """ACP sends title only → resolve title."""
         event = ACPEvent(

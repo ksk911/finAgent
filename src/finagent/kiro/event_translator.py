@@ -56,6 +56,55 @@ def _is_internal_event(text: str) -> bool:
     return any(p in text for p in _INTERNAL_PATTERNS)
 
 
+def _contextual_status(tool_name: str, tool_input: dict | str | None) -> str | None:
+    """Build a contextual status message using the tool's input arguments.
+
+    Returns a human-friendly string like "Searching for 'large cap direct'" or
+    falls back to the generic friendly title if no useful context is available.
+    """
+    base = _TOOL_FRIENDLY_TITLES.get(tool_name)
+    if not base:
+        return None
+
+    if not tool_input:
+        return base
+
+    # Parse input if it's a JSON string
+    if isinstance(tool_input, str):
+        try:
+            import json
+            tool_input = json.loads(tool_input)
+        except (json.JSONDecodeError, ValueError):
+            return base
+
+    if not isinstance(tool_input, dict):
+        return base
+
+    # Extract contextual hint based on tool type
+    hint = None
+    if tool_name == "mf_search":
+        hint = tool_input.get("query")
+    elif tool_name == "mf_analyze":
+        hint = tool_input.get("scheme_name")
+    elif tool_name == "portfolio_view":
+        hint = tool_input.get("match")
+    elif tool_name == "goal_manage":
+        action = tool_input.get("action", "")
+        name = tool_input.get("goal_name", "")
+        if action and name:
+            hint = f"{action} '{name}'"
+        elif action:
+            hint = action
+    elif tool_name == "profile_collect":
+        # No useful hint for profile saves
+        pass
+
+    if hint and isinstance(hint, str) and len(hint) <= 60:
+        return f"{base}: '{hint}'"
+
+    return base
+
+
 def _friendly_title(raw_title: str | None) -> str | None:
     """Resolve a raw tool title/name to a user-friendly status string.
 

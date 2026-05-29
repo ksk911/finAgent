@@ -302,10 +302,29 @@ async def _translate_acp_event(translator: EventTranslator, event: ACPEvent):
     if event.kind == "tool_call":
         title = event.data.get("title")
         status = event.data.get("status")
-        # Use status if available, fall back to title
-        friendly = _friendly_title(status or title)
-        if friendly:
-            yield f"[ACTION_STATUS] {friendly}..."
+        # Extract tool input for contextual status
+        tool_input = (
+            event.data.get("rawInput")
+            or event.data.get("input")
+            or event.data.get("arguments")
+            or event.data.get("params")
+        )
+        # Resolve tool name from status or title
+        raw = status or title
+        if not raw:
+            return
+        from finagent.kiro.event_translator import _extract_tool_name, _is_internal_event, _contextual_status
+        if _is_internal_event(raw):
+            return
+        tool_name = _extract_tool_name(raw)
+        # Try contextual status with input args, fall back to generic friendly
+        contextual = _contextual_status(tool_name, tool_input)
+        if contextual:
+            yield f"[ACTION_STATUS] {contextual}..."
+        else:
+            friendly = _friendly_title(raw)
+            if friendly:
+                yield f"[ACTION_STATUS] {friendly}..."
         return
 
     if event.kind == "tool_call_update":
