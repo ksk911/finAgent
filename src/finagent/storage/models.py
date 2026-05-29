@@ -2,7 +2,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
-    Column, Integer, String, Float, Text, DateTime, JSON, ForeignKey, Index, UniqueConstraint
+    Column, Integer, String, Float, Text, DateTime, JSON, ForeignKey, Index, UniqueConstraint, desc
 )
 from sqlalchemy.orm import declarative_base, relationship
 from sqlalchemy.sql import func
@@ -26,6 +26,7 @@ class User(Base):
     goals = relationship("Goal", back_populates="user")
     assets = relationship("UserAsset", back_populates="user")
     conversations = relationship("Conversation", back_populates="user")
+    messages = relationship("Message", back_populates="user")
     snapshots = relationship("UserSnapshot", back_populates="user")
     profile = relationship("UserProfile", back_populates="user", uselist=False)
 
@@ -118,20 +119,65 @@ class UserProfile(Base):
 
 
 class Conversation(Base):
-    """Chat conversation history."""
+    """A chat thread between a user and the agent.
+
+    One user can have many conversations. Each conversation is backed by exactly
+    one ACP session over its lifetime; ``acp_session_id`` is NULL until the first
+    turn lands and Kiro_CLI returns a session id.
+    """
     __tablename__ = "conversations"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    acp_session_id = Column(String, nullable=True)  # kiro-cli sessionId; NULL until first turn
+    title = Column(String, nullable=True)
+    context_hash = Column(String, nullable=True)    # SHA1 of last primed context; NULL = never primed
+    created_at = Column(DateTime, default=func.now())
+    last_message_at = Column(DateTime, nullable=True)
+    archived_at = Column(DateTime, nullable=True)  # soft delete
+
+    user = relationship("User", back_populates="conversations")
+    messages = relationship(
+        "Message", back_populates="conversation", order_by="Message.created_at"
+    )
+
+    __table_args__ = (
+        # last_message_at DESC matches the design: most recent threads first.
+        Index(
+            "idx_conversations_user",
+            "user_id",
+            "archived_at",
+            desc("last_message_at"),
+        ),
+    )
+
+
+class Message(Base):
+    """A single turn in a Conversation (user, assistant, or tool record).
+
+    Renamed from the legacy ``Conversation`` ORM (which was actually a messages
+    table). The physical table is now ``messages`` and rows carry a
+    ``conversation_id`` foreign key.
+    """
+    __tablename__ = "messages"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    # NOTE: conversation_id is declared nullable here to keep the ORM importable
+    # during the migration window (Task 2 backfills existing rows and then
+    # alters the column to NOT NULL at the SQL level). Once the migration ships
+    # and rows are backfilled, a follow-up flips ``nullable`` to False here.
+    conversation_id = Column(Integer, ForeignKey("conversations.id"), nullable=True)
     role = Column(String, nullable=False)
     content = Column(Text, nullable=False)
     meta = Column("metadata", JSON, default=dict)
     created_at = Column(DateTime, default=func.now())
 
-    user = relationship("User", back_populates="conversations")
+    user = relationship("User", back_populates="messages")
+    conversation = relationship("Conversation", back_populates="messages")
 
     __table_args__ = (
-        Index("idx_conv_user", "user_id", "created_at"),
+        Index("idx_messages_conversation", "conversation_id", "created_at"),
     )
 
 

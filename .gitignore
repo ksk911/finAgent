@@ -13,6 +13,7 @@ src/config.toml
 # IDE
 .vscode/
 .idea/
+.kiro/
 
 # OS
 .DS_Store

@@ -182,7 +182,7 @@ class TestExtractionToStorage(unittest.TestCase):
         return UserProfile(user_id=self.uid)
 
     def test_epf_extraction_saves_to_assets(self):
-        from finagent.agents.onboarding import apply_extractions
+        from finagent.storage import apply_extractions_to_profile as apply_extractions
         p = self._profile()
         apply_extractions(p, {"epf_balance": 850000, "epf_contribution": 15000})
         loaded = load_assets(self.uid, "epf_ppf")
@@ -191,7 +191,7 @@ class TestExtractionToStorage(unittest.TestCase):
         self.assertEqual(loaded[0]["epf_contribution"], 15000)
 
     def test_mf_sip_extraction_saves_to_assets(self):
-        from finagent.agents.onboarding import apply_extractions
+        from finagent.storage import apply_extractions_to_profile as apply_extractions
         p = self._profile()
         apply_extractions(p, {"mf_sips": [
             {"scheme": "PPFAS Flexi Cap", "monthly_sip": 10000, "current_value": 250000}
@@ -202,7 +202,7 @@ class TestExtractionToStorage(unittest.TestCase):
         self.assertEqual(loaded[0]["monthly_sip"], 10000)
 
     def test_fd_extraction_saves_to_assets(self):
-        from finagent.agents.onboarding import apply_extractions
+        from finagent.storage import apply_extractions_to_profile as apply_extractions
         p = self._profile()
         apply_extractions(p, {"fds": [
             {"bank": "SBI", "amount": 500000, "rate": 7.1, "maturity": "2027-06"}
@@ -213,7 +213,7 @@ class TestExtractionToStorage(unittest.TestCase):
         self.assertEqual(loaded[0]["amount"], 500000)
 
     def test_gold_extraction_saves_to_assets(self):
-        from finagent.agents.onboarding import apply_extractions
+        from finagent.storage import apply_extractions_to_profile as apply_extractions
         p = self._profile()
         apply_extractions(p, {"gold": [
             {"type": "sgb", "current_value": 300000, "weight_grams": 50}
@@ -224,7 +224,7 @@ class TestExtractionToStorage(unittest.TestCase):
         self.assertEqual(loaded[0].get("value", loaded[0].get("current_value")), 300000)
 
     def test_realestate_extraction_saves_to_assets(self):
-        from finagent.agents.onboarding import apply_extractions
+        from finagent.storage import apply_extractions_to_profile as apply_extractions
         p = self._profile()
         apply_extractions(p, {"real_estate": [
             {"type": "self_occupied", "location": "Bangalore",
@@ -235,7 +235,7 @@ class TestExtractionToStorage(unittest.TestCase):
         self.assertEqual(loaded[0]["current_value"], 8000000)
 
     def test_esop_extraction_saves_to_assets(self):
-        from finagent.agents.onboarding import apply_extractions
+        from finagent.storage import apply_extractions_to_profile as apply_extractions
         p = self._profile()
         apply_extractions(p, {"esop_company": "Amazon", "esop_vested": 5000000,
                               "esop_unvested": 3000000})
@@ -246,7 +246,7 @@ class TestExtractionToStorage(unittest.TestCase):
 
     def test_profile_fields_saved_to_profile(self):
         """Profile fields (income, expenses) go to profile, not assets."""
-        from finagent.agents.onboarding import apply_extractions
+        from finagent.storage import apply_extractions_to_profile as apply_extractions
         p = self._profile()
         apply_extractions(p, {"monthly_income": 150000, "age": 30, "name": "Suraj"})
         self.assertEqual(p.monthly_income, 150000)
@@ -255,7 +255,7 @@ class TestExtractionToStorage(unittest.TestCase):
 
     def test_loan_extraction_saves_to_profile(self):
         """Loans are stored on the profile object, not in user_assets."""
-        from finagent.agents.onboarding import apply_extractions
+        from finagent.storage import apply_extractions_to_profile as apply_extractions
         p = self._profile()
         apply_extractions(p, {"loans": [
             {"type": "home", "principal": 5000000, "emi": 45000, "rate": 8.5}
@@ -266,7 +266,7 @@ class TestExtractionToStorage(unittest.TestCase):
 
     def test_update_existing_asset_merges(self):
         """Second extraction for same asset type should merge, not duplicate."""
-        from finagent.agents.onboarding import apply_extractions
+        from finagent.storage import apply_extractions_to_profile as apply_extractions
         p = self._profile()
         apply_extractions(p, {"epf_balance": 500000})
         apply_extractions(p, {"epf_contribution": 15000})
@@ -277,7 +277,7 @@ class TestExtractionToStorage(unittest.TestCase):
 
     def test_pending_items_not_saved(self):
         """Incomplete mentions (pending) should NOT create asset rows."""
-        from finagent.agents.onboarding import apply_extractions
+        from finagent.storage import apply_extractions_to_profile as apply_extractions
         p = self._profile()
         apply_extractions(p, {"mf_sips": [{"scheme": "ICICI Small Cap"}],
                               "_pending": ["ICICI Small Cap: no amount provided"]})

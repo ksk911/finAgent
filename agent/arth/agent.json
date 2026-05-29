@@ -1,0 +1,52 @@
+{
+  "name": "arth",
+  "description": "Arth — Indian financial advisor",
+  "model": null,
+  "prompt": "__FROM_FILE__",
+  "mcpServers": {
+    "arth-tools": {
+      "command": "__PYTHON_PATH__",
+      "args": ["-m", "finagent.mcp_server"],
+      "env": {
+        "ARTH_DB_PATH": "__DB_PATH__",
+        "PHOENIX_ENABLED": "0",
+        "PHOENIX_ENDPOINT": "http://localhost:6006/v1/traces",
+        "PHOENIX_PROJECT_NAME": "finagent"
+      }
+    }
+  },
+  "tools": ["@arth-tools", "web_search", "web_fetch", "read"],
+  "allowedTools": ["@arth-tools", "web_search", "web_fetch", "read"],
+  "resources": [
+    "file://__AGENT_DIR__/steering/**/*.md",
+    "skill://__AGENT_DIR__/skills/*/SKILL.md"
+  ],
+  "toolsSettings": {
+    "read": {
+      "allowedPaths": ["__AGENT_DIR__/**"]
+    },
+    "web_fetch": {
+      "trusted": [
+        ".*amfiindia\\.com.*",
+        ".*moneycontrol\\.com.*",
+        ".*valueresearchonline\\.com.*",
+        ".*morningstar\\.in.*",
+        ".*groww\\.in.*",
+        ".*kuvera\\.in.*",
+        ".*mfdata\\.in.*",
+        ".*economictimes\\.indiatimes\\.com.*",
+        ".*livemint\\.com.*",
+        ".*freefincal\\.com.*",
+        ".*sebi\\.gov\\.in.*",
+        ".*rbi\\.org\\.in.*",
+        ".*irdai\\.gov\\.in.*",
+        ".*incometax\\.gov\\.in.*",
+        ".*policybazaar\\.com.*",
+        ".*etmoney\\.com.*",
+        ".*tickertape\\.in.*",
+        ".*cleartax\\.in.*"
+      ]
+    }
+  },
+  "useLegacyMcpJson": false
+}

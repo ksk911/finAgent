@@ -37,9 +37,13 @@ def _mock_casparser_data():
 
 class TestChatPipeline:
     def test_chat_with_no_data(self, client):
-        with patch("finagent.orchestrator.engine.classify_intent", new_callable=AsyncMock,
-                   return_value={"domain": "mf", "mode": "analyze"}):
+        # Mock the ACP path to return a simple text response.
+        async def _fake_acp_chat(user_id, query):
+            return "I can help you with expense ratios once you upload your portfolio."
+
+        with patch("finagent.api.chat._acp_chat", new_callable=AsyncMock,
+                   side_effect=_fake_acp_chat):
             resp = client.post("/chat", data={"query": "What are my expense ratios?"})
         data = resp.json()
         assert data["status"] == "ok"
-        assert len(data["response"]) > 0  # advisor responds (no longer routes to MF agent)
+        assert len(data["response"]) > 0  # ACP agent responds

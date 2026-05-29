@@ -1,6 +1,6 @@
 """Tests for goal calculator — realistic target amounts."""
 import pytest
-from finagent.models.goal_calculator import (
+from finagent.analytics.goal_calculator import (
     retirement, emergency_fund, education, house, car, marriage, calculate_goal,
 )
 

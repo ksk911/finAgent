@@ -85,9 +85,9 @@ function md(src) { return marked.parse(src || '').replace(/<ul>/g, '<ul class="l
 
   <div id="dashboard" class="hidden w-full">
     <div class="bg-white border-b sticky top-0 z-20 px-4 sm:px-6 w-full">
-      <div class="max-w-6xl mx-auto flex gap-6 sm:gap-10">
-        <button onclick="switchTab('overview')" class="tab-btn px-1 py-4 text-xs sm:text-sm font-bold border-b-2 border-emerald-600 text-emerald-600" data-tab="overview">Overview</button>
-        <button onclick="switchTab('funds')" class="tab-btn px-1 py-4 text-xs sm:text-sm font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-600" data-tab="funds">Mutual Funds</button>
+      <div id="tab-bar" class="max-w-6xl mx-auto flex gap-6 sm:gap-10">
+        <button onclick="switchTab('overview')" class="tab-btn px-1 py-4 text-xs sm:text-sm font-bold border-b-2 border-emerald-600 text-emerald-600" data-tab="overview">Home</button>
+        <button onclick="switchTab('funds')" class="tab-btn px-1 py-4 text-xs sm:text-sm font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-600" data-tab="funds">Portfolio</button>
         <button onclick="switchTab('goals')" class="tab-btn px-1 py-4 text-xs sm:text-sm font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-600" data-tab="goals">Goals</button>
         <button onclick="switchTab('profile')" class="tab-btn px-1 py-4 text-xs sm:text-sm font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-600" data-tab="profile">Profile</button>
       </div>
@@ -95,7 +95,7 @@ function md(src) { return marked.parse(src || '').replace(/<ul>/g, '<ul class="l
 
     <div id="tab-overview" class="tab-content w-full overflow-x-hidden flex-1">
       <!-- Section 1: Wealth Snapshot -->
-      <section class="min-h-[calc(100vh-49px)] flex flex-col justify-center w-full">
+      <section data-overview-section="wealth" class="min-h-[calc(100vh-49px)] flex flex-col justify-center w-full">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 w-full">
           <div class="mb-6">
             <h2 class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">Wealth Snapshot</h2>
@@ -106,7 +106,7 @@ function md(src) { return marked.parse(src || '').replace(/<ul>/g, '<ul class="l
       </section>
 
       <!-- Section 2: Financial Planning -->
-      <section class="min-h-[calc(100vh-49px)] flex flex-col max-w-6xl mx-auto px-4 sm:px-6 py-8 pt-16">
+      <section data-overview-section="goals" class="min-h-[calc(100vh-49px)] flex flex-col max-w-6xl mx-auto px-4 sm:px-6 py-8 pt-16">
         <div class="mb-6 flex items-end justify-between">
           <div>
             <h2 class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">Financial Planning</h2>
@@ -126,7 +126,7 @@ function md(src) { return marked.parse(src || '').replace(/<ul>/g, '<ul class="l
       </section>
 
       <!-- Section 3: Monthly Money Flow -->
-      <section id="ov-cashflow-section" class="hidden min-h-[calc(100vh-49px)] flex flex-col justify-center max-w-6xl mx-auto px-4 sm:px-6 py-8">
+      <section id="ov-cashflow-section" data-overview-section="cashflow" class="hidden min-h-[calc(100vh-49px)] flex flex-col justify-center max-w-6xl mx-auto px-4 sm:px-6 py-8">
         <div class="mb-6">
           <h2 class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">Monthly Money Flow</h2>
           <p class="text-sm text-gray-500 mt-1">Where your money goes — and where it could go</p>
@@ -151,7 +151,7 @@ function md(src) { return marked.parse(src || '').replace(/<ul>/g, '<ul class="l
       </section>
 
       <!-- Section 4: What Needs Attention -->
-      <section id="ov-nudges-section" class="hidden min-h-[calc(100vh-49px)] flex flex-col justify-center max-w-6xl mx-auto px-4 sm:px-6 py-8">
+      <section id="ov-nudges-section" data-overview-section="nudges" class="hidden min-h-[calc(100vh-49px)] flex flex-col justify-center max-w-6xl mx-auto px-4 sm:px-6 py-8">
         <div class="mb-6">
           <h2 class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">What Needs Attention</h2>
           <p class="text-sm text-gray-500 mt-1">Personalized nudges to improve your finances</p>
@@ -229,6 +229,9 @@ function md(src) { return marked.parse(src || '').replace(/<ul>/g, '<ul class="l
           </div>
         </div>
       </div>
+
+      <!-- Suggested Goal Cards (full interaction UI) -->
+      <div id="goals-suggestions-section" class="hidden mb-10"></div>
 
       <!-- Goal Cards -->
       <div id="goals-empty" class="hidden text-center py-16">
@@ -678,7 +681,10 @@ function md(src) { return marked.parse(src || '').replace(/<ul>/g, '<ul class="l
     <div id="chat-widget" class="chat-closed w-full sm:w-[420px] md:w-[450px] h-full sm:h-[650px] md:h-full max-h-screen md:max-h-full bg-white sm:rounded-[2.5rem] md:rounded-none shadow-2xl md:shadow-none border border-gray-100 md:border-0 md:border-l flex flex-col overflow-hidden origin-bottom-right md:origin-right">
       <div class="bg-gray-900 text-white p-4 sm:p-6 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-3 sm:gap-4"><div class="w-10 h-10 sm:w-12 h-12 rounded-xl sm:rounded-2xl bg-emerald-500 flex items-center justify-center text-xl sm:text-2xl">🤖</div><div><h4 class="font-extrabold text-sm sm:text-base tracking-tight">Arth AI</h4><p class="text-[9px] text-emerald-400 font-bold uppercase tracking-widest">Active</p></div></div>
-        <button onclick="toggleChat()" class="p-2 hover:bg-white/10 rounded-xl transition-all" title="Close Chat"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg></button>
+        <div class="flex items-center gap-1">
+          <button onclick="newConversation()" class="p-2 hover:bg-white/10 rounded-xl transition-all" title="New Chat"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg></button>
+          <button onclick="toggleChat()" class="p-2 hover:bg-white/10 rounded-xl transition-all" title="Close Chat"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg></button>
+        </div>
       </div>
       <div id="chat-box" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 custom-scrollbar bg-gray-50/30"><div id="suggestions-area" class="py-6 space-y-8"><div class="text-center px-4"><p class="text-base font-extrabold text-gray-800 mb-2">👋 I've audited your portfolio.</p><p class="text-xs text-gray-500">Ask me anything about your funds.</p></div><div id="smart-suggestions" class="grid grid-cols-1 gap-2"></div></div></div>
       <div class="p-4 sm:p-5 bg-white border-t shrink-0"><form id="chat-form" class="relative group"><textarea id="chat-input" rows="1" placeholder="Type a question..." class="w-full bg-gray-100 rounded-xl pl-4 pr-12 py-3.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none transition-all resize-none overflow-hidden" style="max-height:120px" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,120)+'px'"></textarea><button type="submit" class="absolute right-2 top-2 p-1.5 bg-emerald-600 text-white rounded-lg"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 12h14M12 5l7 7-7 7"/></svg></button></form><p class="text-[8px] text-center text-gray-400 mt-3 font-bold uppercase tracking-widest opacity-60">Secure & Local</p></div>
@@ -693,6 +699,7 @@ function md(src) { return marked.parse(src || '').replace(/<ul>/g, '<ul class="l
 <script>
 let charts = {};
 const COLORS = ['#10b981','#3b82f6','#f59e0b','#ef4444','#8b5cf6','#ec4899','#06b6d4','#84cc16','#f97316','#6366f1'];
+const ONBOARDING_FIRST_MESSAGE = "I just set up my profile. Can you review my finances and tell me how I'm doing?";
 
 function esc(s) {
   if (!s) return '';
@@ -727,6 +734,22 @@ function toggleChat() {
     toggleWrapper.classList.remove('opacity-0', 'pointer-events-none', 'scale-75');
     document.body.style.overflow = 'auto';
   }
+}
+
+async function newConversation() {
+  try {
+    const res = await fetch('/conversations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+    if (!res.ok) { console.error('Failed to create conversation:', res.status); return; }
+    const data = await res.json();
+    window._activeConversationId = data.id;
+    // Clear chat box and show fresh suggestions
+    const box = $('chat-box');
+    box.innerHTML = '<div id="suggestions-area" class="py-6 space-y-8"><div class="text-center px-4"><p class="text-base font-extrabold text-gray-800 mb-2">👋 New conversation started.</p><p class="text-xs text-gray-500">Ask me anything about your finances.</p></div><div id="smart-suggestions" class="grid grid-cols-1 gap-2"></div></div>';
+    $('chat-input').value = '';
+    $('chat-input').focus();
+    // Reload suggestions if available
+    if (typeof loadSuggestions === 'function') loadSuggestions();
+  } catch(e) { console.error('New conversation error:', e); }
 }
 
 // Resizer Logic
@@ -775,6 +798,99 @@ function switchTab(tab) {
   btn.classList.remove('border-transparent','text-gray-400');
   window.scrollTo({top: 0, behavior: 'smooth'});
   if (tab === 'profile' && !window._profileLoaded) loadProfileData();
+}
+
+function renderTabs(hasHoldings) {
+  const tabs = hasHoldings
+    ? [
+        {id: 'overview', label: 'Home'},
+        {id: 'funds',    label: 'Portfolio'},
+        {id: 'goals',    label: 'Goals'},
+        {id: 'profile',  label: 'Profile'},
+      ]
+    : [
+        {id: 'overview', label: 'Home'},
+        {id: 'goals',    label: 'Goals'},
+        {id: 'profile',  label: 'Profile'},
+      ];
+
+  // Determine which tab is currently active before re-rendering
+  const activeBtn = document.querySelector('.tab-btn.border-emerald-600');
+  const activeTab = activeBtn ? activeBtn.dataset.tab : 'overview';
+
+  // Re-render tab buttons
+  const tabBar = $('tab-bar');
+  tabBar.innerHTML = tabs.map(t => {
+    const isActive = t.id === activeTab;
+    const activeClasses = isActive
+      ? 'border-emerald-600 text-emerald-600'
+      : 'border-transparent text-gray-400 hover:text-gray-600';
+    return `<button onclick="switchTab('${t.id}')" class="tab-btn px-1 py-4 text-xs sm:text-sm font-bold border-b-2 ${activeClasses}" data-tab="${t.id}">${t.label}</button>`;
+  }).join('');
+
+  // If the previously active tab no longer exists in the new set, fall back to 'overview'
+  const tabIds = tabs.map(t => t.id);
+  if (!tabIds.includes(activeTab)) {
+    switchTab('overview');
+  }
+}
+
+// ── Locked Section Rendering ──
+
+function getPlaceholderContent(key) {
+  if (key === 'wealth') {
+    return `
+      <div class="mb-4">
+        <p class="text-[9px] font-extrabold text-emerald-600 uppercase tracking-widest mb-2">Net Worth</p>
+        <h2 class="text-5xl font-extrabold tracking-tighter text-gray-900">₹XX,XX,XXX</h2>
+      </div>
+      <div class="flex gap-10 mt-4">
+        <div><p class="text-[9px] font-extrabold text-gray-500 uppercase tracking-widest mb-1">Mutual Funds</p><p class="text-xl font-extrabold text-gray-900">₹XX,XXX</p></div>
+        <div><p class="text-[9px] font-extrabold text-gray-500 uppercase tracking-widest mb-1">EPF &amp; PPF</p><p class="text-xl font-extrabold text-gray-900">₹XX,XXX</p></div>
+        <div><p class="text-[9px] font-extrabold text-gray-500 uppercase tracking-widest mb-1">Gold</p><p class="text-xl font-extrabold text-gray-900">₹XX,XXX</p></div>
+      </div>`;
+  }
+  if (key === 'cashflow') {
+    return `
+      <div class="mb-4">
+        <h2 class="text-2xl font-extrabold text-gray-900">Monthly Money Flow</h2>
+        <p class="text-sm text-gray-500 mt-1">Where your money goes</p>
+      </div>
+      <div class="space-y-3 mt-4">
+        <div class="flex items-center gap-3"><div class="w-24 text-xs font-bold text-gray-500">Income</div><div class="flex-1 h-4 bg-emerald-200 rounded-full"></div><div class="w-20 text-right text-xs font-bold text-gray-900">₹XX,XXX</div></div>
+        <div class="flex items-center gap-3"><div class="w-24 text-xs font-bold text-gray-500">Expenses</div><div class="flex-1 h-4 bg-red-200 rounded-full" style="width:60%"></div><div class="w-20 text-right text-xs font-bold text-gray-900">₹XX,XXX</div></div>
+        <div class="flex items-center gap-3"><div class="w-24 text-xs font-bold text-gray-500">Surplus</div><div class="flex-1 h-4 bg-blue-200 rounded-full" style="width:30%"></div><div class="w-20 text-right text-xs font-bold text-gray-900">₹XX,XXX</div></div>
+      </div>`;
+  }
+  return `<div class="h-32 bg-gray-100 rounded-2xl"></div>`;
+}
+
+function renderLockedSection(key, config) {
+  const overviewTab = $('tab-overview');
+  const wrapper = document.createElement('div');
+  wrapper.className = 'max-w-6xl mx-auto px-4 sm:px-6 py-8 w-full';
+  wrapper.setAttribute('data-locked-wrapper', key);
+  wrapper.innerHTML = `
+    <section class="relative overflow-hidden rounded-3xl border border-gray-200 shadow-xl">
+      <!-- Blurred placeholder content (filter + pointer-events applied via style) -->
+      <div style="filter: blur(6px); pointer-events: none;" class="opacity-60 p-8">
+        ${getPlaceholderContent(key)}
+      </div>
+      <!-- Lock overlay -->
+      <div class="absolute inset-0 flex flex-col items-center justify-center bg-white/70 backdrop-blur-[2px]">
+        <div class="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center text-2xl mb-3">🔒</div>
+        <p class="text-sm font-bold text-gray-700 text-center px-6">${esc(config.message)}</p>
+        <button data-locked-cta="${esc(key)}" class="mt-3 bg-emerald-600 text-white px-5 py-2 rounded-xl text-xs font-bold hover:bg-emerald-700 transition-colors">
+          ${esc(config.cta)} →
+        </button>
+      </div>
+    </section>`;
+  // Wire CTA action via addEventListener (avoids stringifying a function in onclick)
+  const btn = wrapper.querySelector('[data-locked-cta]');
+  if (btn && typeof config.action === 'function') {
+    btn.addEventListener('click', config.action);
+  }
+  overviewTab.appendChild(wrapper);
 }
 
 function classifyAsset(cat) {
@@ -1139,20 +1255,157 @@ function showPortfolio(holdings, portfolioXirr) {
 function loadOverviewDashboard() {
   const url = isDemo ? '/overview/demo' : '/overview';
   fetch(url).then(safeJson).then(data => {
-    // 1. Summary bar — net worth
-    if (data.net_worth) renderOverviewSummaryBar(data.net_worth);
-    // 2. Goals
-    renderGoalCards(data.goals || []);
-    // 3. Cash flow
-    renderCashFlow(data.cash_flow);
-    // 4. Nudges
-    renderNudges(data.nudges || []);
-    // 5. Data gaps
-    renderDataGaps(data.data_gaps || []);
-    // 6. Chat suggestions from nudges
-    // 8. Scroll-triggered animations
+    // 1. Configure tabs based on holdings state
+    renderTabs(!!data.has_holdings);
+
+    // 2. Determine section state: 'visible', 'locked', or 'hidden'
+    const sections = {
+      wealth:    data.has_holdings ? 'visible' : 'locked',
+      cashflow:  data.has_income   ? 'visible' : 'locked',
+      goals:     data.has_goals    ? 'visible' : 'hidden',
+      suggested: (data.suggested_goals?.length > 0 && !data.has_goals) ? 'visible' : 'hidden',
+      nudges:    data.nudges?.length > 0    ? 'visible' : 'hidden',
+      dataGaps:  data.data_gaps?.length > 0 ? 'visible' : 'hidden',
+    };
+
+    // 3. Lock overlay config — message + CTA for each locked section
+    const lockConfig = {
+      wealth: {
+        message: 'Upload your CAS statement or add investments to see your net worth',
+        cta: 'Upload CAS',
+        action: () => $('upload-modal').classList.remove('hidden'),
+      },
+      cashflow: {
+        message: 'Add your income & expenses to see your monthly cash flow',
+        cta: 'Add income details',
+        action: () => openAndChat('I want to add my income and expense details'),
+      },
+    };
+
+    // 4. Determine section order based on has_holdings
+    const order = data.has_holdings
+      ? ['wealth', 'goals', 'cashflow', 'nudges', 'dataGaps']
+      : ['cashflow', 'suggested', 'wealth', 'nudges', 'dataGaps'];
+
+    // 5. Render sections in order with appropriate state
+    clearOverviewSections();
+    for (const key of order) {
+      const state = sections[key];
+      if (state === 'hidden') continue;
+      if (state === 'locked') {
+        renderLockedSection(key, lockConfig[key]);
+      } else {
+        renderSection(key, data);
+      }
+    }
+
     initScrollAnimations();
   }).catch(e => console.error('Overview load failed:', e));
+}
+
+// Hide all static overview sections and remove any dynamically-added locked sections.
+function clearOverviewSections() {
+  const overviewTab = $('tab-overview');
+  // Hide all static sections (marked with data-overview-section)
+  overviewTab.querySelectorAll('[data-overview-section]').forEach(el => {
+    el.classList.add('hidden');
+  });
+  // Remove any dynamically-added locked section wrappers (added by renderLockedSection)
+  overviewTab.querySelectorAll('[data-locked-wrapper]').forEach(el => el.remove());
+  // Remove any dynamically-added section wrappers (e.g. suggested goals preview)
+  overviewTab.querySelectorAll('[data-dynamic-section]').forEach(el => el.remove());
+  // Reset sub-elements toggled by render functions
+  const projCard = $('ov-projection-card');
+  if (projCard) projCard.classList.add('hidden');
+  const dataGaps = $('ov-data-gaps');
+  if (dataGaps) dataGaps.classList.add('hidden');
+  window._overviewLoaded = false;
+}
+
+// Dispatch to the appropriate existing render function for each visible section key.
+function renderSection(key, data) {
+  if (key === 'wealth') {
+    const section = document.querySelector('[data-overview-section="wealth"]');
+    if (section) section.classList.remove('hidden');
+    if (data.net_worth) renderOverviewSummaryBar(data.net_worth);
+  } else if (key === 'goals') {
+    const section = document.querySelector('[data-overview-section="goals"]');
+    if (section) section.classList.remove('hidden');
+    renderGoalCards(data.goals || []);
+  } else if (key === 'cashflow') {
+    // renderCashFlow already shows #ov-cashflow-section when data is present
+    renderCashFlow(data.cash_flow);
+  } else if (key === 'suggested') {
+    // Suggested goals preview — rendered inline in the overview tab
+    if (typeof renderSuggestedGoalsPreview === 'function') {
+      renderSuggestedGoalsPreview(data.suggested_goals || []);
+    }
+  } else if (key === 'nudges') {
+    // renderNudges already shows #ov-nudges-section when nudges are present
+    renderNudges(data.nudges || []);
+    // Note: data gaps are rendered separately when 'dataGaps' key is processed
+  } else if (key === 'dataGaps') {
+    // Data gaps are nested inside the nudges section container.
+    // Ensure the nudges section is visible (it may already be shown by renderNudges).
+    const nudgesSection = $('ov-nudges-section');
+    if (nudgesSection && nudgesSection.classList.contains('hidden')) {
+      nudgesSection.classList.remove('hidden');
+    }
+    renderDataGaps(data.data_gaps || []);
+  }
+}
+
+// ── Suggested Goals Preview (Home Screen) ──
+// Renders compact goal suggestion cards on the Home tab.
+// Only called when suggested_goals.length > 0 && !has_goals (enforced by loadOverviewDashboard).
+function renderSuggestedGoalsPreview(suggestions) {
+  if (!suggestions || suggestions.length === 0) return;
+
+  const ICON_MAP = {
+    emergency:  '🛡️',
+    retirement: '🏖️',
+    house:      '🏠',
+    education:  '🎓',
+    travel:     '✈️',
+    car:        '🚗',
+  };
+
+  const cards = suggestions.map(s => {
+    const icon = ICON_MAP[s.template] || '🎯';
+    const amount = INR(s.target_amount);
+    return `
+      <div
+        onclick="switchTab('goals')"
+        class="flex items-center gap-4 bg-gray-50 hover:bg-emerald-50 border border-gray-100 hover:border-emerald-200 rounded-2xl p-4 cursor-pointer transition-all hover:shadow-md group"
+      >
+        <div class="w-11 h-11 rounded-xl bg-white border border-gray-100 flex items-center justify-center text-2xl shrink-0 shadow-sm group-hover:scale-110 transition-transform">
+          ${icon}
+        </div>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-bold text-gray-900 truncate">${esc(s.name)}</p>
+          <p class="text-xs text-gray-500 mt-0.5">${amount}</p>
+        </div>
+        <span class="text-xs font-bold text-emerald-600 shrink-0 group-hover:translate-x-0.5 transition-transform">Review →</span>
+      </div>`;
+  }).join('');
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'max-w-6xl mx-auto px-4 sm:px-6 py-8 w-full';
+  wrapper.setAttribute('data-overview-section', 'suggested');
+  wrapper.setAttribute('data-dynamic-section', 'suggested');
+  wrapper.innerHTML = `
+    <div class="mb-5 flex items-end justify-between">
+      <div>
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">Suggested Goals</h2>
+        <p class="text-sm text-gray-500 mt-1">Personalized goals based on your profile — review and activate them</p>
+      </div>
+      <button onclick="switchTab('goals')" class="text-xs font-bold text-emerald-600 hover:text-emerald-800 whitespace-nowrap">View all →</button>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      ${cards}
+    </div>`;
+
+  $('tab-overview').appendChild(wrapper);
 }
 
 function initScrollAnimations() {
@@ -1533,7 +1786,7 @@ $('chat-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const q = $('chat-input').value.trim(); if (!q) return;
   if (isDemo) { addMsg(q, 'user'); addMsg('Please **Sign In** to chat with AI about your own portfolio. Demo mode is view-only.', 'agent'); $('chat-input').value = ''; return; }
-  $('chat-input').value = ''; $('chat-input').style.height = 'auto'; if (!q.startsWith('__')) addMsg(q, 'user');
+  $('chat-input').value = ''; $('chat-input').style.height = 'auto'; addMsg(q, 'user');
   trackEvent('chat_message', { query_length: q.length });
   // Create structured message with 3 zones: status, chat text, action results
   const msgWrap = document.createElement('div'); msgWrap.className = 'flex gap-2 items-start';
@@ -1549,40 +1802,49 @@ $('chat-form').addEventListener('submit', async (e) => {
   chatEl.innerHTML = '<span class="thinking-dots font-bold text-gray-400">⏳ Analyzing your finances<span>.</span><span>.</span><span>.</span></span>';
   try {
     const fd = new FormData(); fd.append('query', q);
+    if (window._activeConversationId) fd.append('conversation_id', window._activeConversationId);
     const res = await fetch('/chat/stream', { method: 'POST', body: fd });
-    const reader = res.body.getReader(); const decoder = new TextDecoder(); let full = '';
+    const reader = res.body.getReader(); const decoder = new TextDecoder(); let full = ''; let _sseBuf = [];
     while (true) {
       const {done, value} = await reader.read(); if (done) break;
       const text = decoder.decode(value);
-      for (const line of text.split('\n')) {
-        if (!line.trim()) continue;
-        if (!line.startsWith('data: ')) continue;
-        const d = line.slice(6); if (d === '[DONE]') break;
-        if (d === '[ONBOARDING_COMPLETE]') { if (window.innerWidth > 640) setTimeout(() => switchTab('goals'), 3000); continue; }
-        if (d.startsWith('[STATUS] ')) { chatEl.innerHTML = `<span class="thinking-dots font-bold text-emerald-600">⏳ ${esc(d.slice(9))}<span>.</span><span>.</span><span>.</span></span>`; continue; }
-        if (d.startsWith('[ACTION_STATUS] ')) { statusEl.innerHTML = `<span class="thinking-dots text-xs font-bold text-blue-400">${esc(d.slice(16))}<span>.</span><span>.</span><span>.</span></span>`; statusEl.classList.remove('hidden'); continue; }
-        if (d.startsWith('[ACTION:')) {
-          const m = d.match(/^\[ACTION:(\w+)\]\s*(.+)$/);
-          if (m) { statusEl.classList.add('hidden'); renderActionComponent(m[1], JSON.parse(m[2]), actionsEl); }
+      const lines = text.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        // SSE: blank line = end of event, join buffered data lines with \n
+        if (!line.trim()) {
+          if (_sseBuf.length === 0) continue;
+          const d = _sseBuf.join('\n'); _sseBuf = [];
+          if (d === '[DONE]') break;
+          if (d === '[ONBOARDING_COMPLETE]') { if (window.innerWidth > 640) setTimeout(() => switchTab('goals'), 3000); continue; }
+          if (d.startsWith('[STATUS] ')) { chatEl.innerHTML = `<span class="thinking-dots font-bold text-emerald-600">⏳ ${esc(d.slice(9))}<span>.</span><span>.</span><span>.</span></span>`; continue; }
+          if (d.startsWith('[ACTION_STATUS] ')) { statusEl.innerHTML = `<span class="thinking-dots text-xs font-bold text-blue-400">${esc(d.slice(16))}<span>.</span><span>.</span><span>.</span></span>`; statusEl.classList.remove('hidden'); continue; }
+          if (d.startsWith('[ACTION:')) {
+            const m = d.match(/^\[ACTION:(\w+)\]\s*(.+)$/s);
+            if (m) { statusEl.classList.add('hidden'); renderActionComponent(m[1], JSON.parse(m[2]), actionsEl); }
+            continue;
+          }
+          if (d.startsWith('[OPTIONS] ')) {
+            try {
+              const opts = JSON.parse(d.slice(10));
+              const chipWrap = document.createElement('div');
+              chipWrap.className = 'flex flex-wrap gap-2 mt-3';
+              opts.forEach(o => {
+                const btn = document.createElement('button');
+                btn.className = 'text-xs font-semibold px-3 py-1.5 rounded-full border border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-colors';
+                btn.textContent = o;
+                btn.onclick = () => { chipWrap.remove(); sendChat(o); };
+                chipWrap.appendChild(btn);
+              });
+              msgBody.appendChild(chipWrap);
+            } catch(e) {}
+            continue;
+          }
+          full += d; chatEl.innerHTML = md(full.replace(/\[OPTIONS:.*?\]/g, '')); $('chat-box').scrollTop = $('chat-box').scrollHeight;
           continue;
         }
-        if (d.startsWith('[OPTIONS] ')) {
-          try {
-            const opts = JSON.parse(d.slice(10));
-            const chipWrap = document.createElement('div');
-            chipWrap.className = 'flex flex-wrap gap-2 mt-3';
-            opts.forEach(o => {
-              const btn = document.createElement('button');
-              btn.className = 'text-xs font-semibold px-3 py-1.5 rounded-full border border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-colors';
-              btn.textContent = o;
-              btn.onclick = () => { chipWrap.remove(); sendChat(o); };
-              chipWrap.appendChild(btn);
-            });
-            msgBody.appendChild(chipWrap);
-          } catch(e) {}
-          continue;
-        }
-        full += d + '\n'; chatEl.innerHTML = md(full.replace(/\[OPTIONS:.*?\]/g, '')); $('chat-box').scrollTop = $('chat-box').scrollHeight;
+        if (line.startsWith('data: ')) { _sseBuf.push(line.slice(6)); }
+        else if (line.startsWith('data:')) { _sseBuf.push(line.slice(5)); }
       }
     }
   } catch(err) { chatEl.innerHTML = '<span class="text-red-500 font-bold uppercase text-[9px]">⚠️ Error. Try again.</span>'; }
@@ -1763,22 +2025,22 @@ async function _obNext() {
       d.term_cover || d.health_cover ? _post('insurance', { term_cover: d.term_cover||0, health_cover: d.health_cover||0 }) : null,
       _post('meta', { onboarding_complete: true }),
     ].filter(Boolean));
+    // Trigger goal suggestion generation after profile is saved
+    try {
+      await fetch('/goals/suggest', { method: 'POST', headers: {'Content-Type': 'application/json'} });
+    } catch(e) { console.error('Goal suggestion failed (non-blocking)', e); }
   } catch(e) { console.error('Profile save failed', e); }
-  // Restore normal tabs, switch to Goals tab
+  // Restore normal tabs, switch to Goals tab (shows suggestion cards)
   document.querySelectorAll('.tab-btn').forEach(b => b.style.display = '');
   $('tab-overview').innerHTML = '';
   _profileLoaded = false;
   switchTab('goals');
+  // Re-fetch overview so sections reflect the newly-saved profile data
+  loadOverviewDashboard();
   // Show chat FAB and open chat — agent will reason about what to ask next
   const fab = $('chat-toggle-wrapper'); if (fab) fab.style.display = '';
   if (window.innerWidth >= 768) localStorage.setItem('chatSidebarWidth', '50vw');
-  setTimeout(() => { toggleChat(); sendChat('__onboarding_init__'); }, 600);
-}
-
-function sendOnboardingStart() {
-  // Legacy — kept for backward compat but cards handle onboarding now
-  addMsg("Hey! I'm Arth 👋 Let's talk about your goals and priorities.", 'agent');
-  fetch('/chat', { method: 'POST', body: new URLSearchParams({ query: '__onboarding_init__' }) }).catch(() => {});
+  setTimeout(() => { toggleChat(); sendChat(ONBOARDING_FIRST_MESSAGE); }, 600);
 }
 initApp();
 
@@ -1945,31 +2207,258 @@ async function acceptGoal(id) {
   try { await fetch('/goals/' + id + '/accept', { method: 'POST' }); loadGoals(); } catch(e) { alert('Failed to accept goal'); }
 }
 
+// ── Suggested Goals Full Interaction UI (Goals Tab) ──
+// Renders full accept/edit/dismiss cards for suggested goals.
+// Called from loadGoals() when suggested goals exist.
+
+const _SUGGESTION_ICON_MAP = {
+  emergency:  '🛡️',
+  retirement: '🏖️',
+  house:      '🏠',
+  education:  '🎓',
+  travel:     '✈️',
+  car:        '🚗',
+};
+
+function renderGoalSuggestions(suggestions) {
+  const section = $('goals-suggestions-section');
+  if (!suggestions || suggestions.length === 0) {
+    section.classList.add('hidden');
+    section.innerHTML = '';
+    return;
+  }
+
+  // Compute today and max date (today + 50 years) for validation
+  const todayStr = new Date().toISOString().split('T')[0];
+  const maxDate = new Date();
+  maxDate.setFullYear(maxDate.getFullYear() + 50);
+  const maxDateStr = maxDate.toISOString().split('T')[0];
+
+  const cards = suggestions.map(s => {
+    const icon = _SUGGESTION_ICON_MAP[s.template] || '🎯';
+    const fmtDate = s.target_date
+      ? new Date(s.target_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+      : '—';
+    return `
+      <div id="suggestion-card-${s.id}" class="bg-white rounded-2xl border border-emerald-100 shadow-sm overflow-hidden">
+        <!-- Card header -->
+        <div class="bg-gradient-to-r from-emerald-50 to-teal-50 px-5 py-4 flex items-center gap-3 border-b border-emerald-100">
+          <div class="w-11 h-11 rounded-xl bg-white border border-emerald-100 flex items-center justify-center text-2xl shrink-0 shadow-sm">${icon}</div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h4 class="font-extrabold text-gray-900 text-sm">${esc(s.name)}</h4>
+              <span class="text-[9px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full whitespace-nowrap">✨ Suggested for you</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- View mode -->
+        <div id="suggestion-view-${s.id}" class="px-5 py-4">
+          <div class="grid grid-cols-2 gap-3 mb-3">
+            <div class="bg-gray-50 rounded-xl p-3">
+              <p class="text-[9px] font-bold text-gray-400 uppercase tracking-widest mb-1">Target Amount</p>
+              <p class="text-sm font-bold text-gray-900">${INR(s.target_amount)}</p>
+            </div>
+            <div class="bg-gray-50 rounded-xl p-3">
+              <p class="text-[9px] font-bold text-gray-400 uppercase tracking-widest mb-1">Target Date</p>
+              <p class="text-sm font-bold text-gray-900">${fmtDate}</p>
+            </div>
+          </div>
+          ${s.why ? `<p class="text-xs text-gray-500 mb-4 leading-relaxed">💡 ${esc(s.why)}</p>` : ''}
+          <!-- Action buttons — all three visible simultaneously (Req 6.6) -->
+          <div class="flex gap-2 flex-wrap">
+            <button
+              onclick="acceptSuggestedGoal(${s.id})"
+              class="flex-1 min-w-[80px] bg-emerald-600 text-white text-xs font-bold py-2.5 px-4 rounded-xl hover:bg-emerald-700 transition-colors"
+            >✓ Accept</button>
+            <button
+              onclick="showSuggestionEditMode(${s.id}, ${s.target_amount}, '${s.target_date || ''}')"
+              class="flex-1 min-w-[80px] bg-gray-100 text-gray-700 text-xs font-bold py-2.5 px-4 rounded-xl hover:bg-gray-200 transition-colors"
+            >✏️ Edit</button>
+            <button
+              onclick="dismissSuggestedGoal(${s.id})"
+              class="flex-1 min-w-[80px] bg-white text-red-500 text-xs font-bold py-2.5 px-4 rounded-xl border border-red-100 hover:bg-red-50 hover:border-red-200 transition-colors"
+            >✕ Dismiss</button>
+          </div>
+        </div>
+
+        <!-- Edit mode (hidden by default) -->
+        <div id="suggestion-edit-${s.id}" class="hidden px-5 py-4 bg-gray-50/50 border-t border-gray-100">
+          <p class="text-xs font-bold text-gray-700 mb-3">Edit before accepting</p>
+          <div class="space-y-3 mb-3">
+            <div>
+              <label class="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Target Amount (₹)</label>
+              <input
+                id="suggestion-amount-${s.id}"
+                type="text"
+                inputmode="numeric"
+                value="${s.target_amount.toLocaleString('en-IN')}"
+                oninput="_fmtInrLive(this)"
+                class="w-full border rounded-xl px-4 py-2.5 text-sm mt-1 focus:ring-2 focus:ring-emerald-500 outline-none bg-white"
+                placeholder="e.g. 6,00,000"
+              >
+              <p id="suggestion-amount-err-${s.id}" class="hidden text-[10px] text-red-500 font-bold mt-1">Amount must be at least ₹1</p>
+            </div>
+            <div>
+              <label class="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Target Date</label>
+              <input
+                id="suggestion-date-${s.id}"
+                type="date"
+                value="${s.target_date || ''}"
+                min="${todayStr}"
+                max="${maxDateStr}"
+                class="w-full border rounded-xl px-4 py-2.5 text-sm mt-1 focus:ring-2 focus:ring-emerald-500 outline-none bg-white"
+              >
+              <p id="suggestion-date-err-${s.id}" class="hidden text-[10px] text-red-500 font-bold mt-1">Date must be today or later (max 50 years)</p>
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <button
+              onclick="acceptSuggestedGoalWithEdit(${s.id})"
+              class="flex-1 bg-emerald-600 text-white text-xs font-bold py-2.5 px-4 rounded-xl hover:bg-emerald-700 transition-colors"
+            >✓ Accept with changes</button>
+            <button
+              onclick="hideSuggestionEditMode(${s.id})"
+              class="bg-gray-100 text-gray-600 text-xs font-bold py-2.5 px-4 rounded-xl hover:bg-gray-200 transition-colors"
+            >Cancel</button>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+
+  section.innerHTML = `
+    <div class="mb-5">
+      <h3 class="text-lg font-extrabold text-gray-900">Suggested Goals</h3>
+      <p class="text-xs text-gray-500 mt-1">Personalized recommendations based on your profile — accept, tweak, or dismiss each one</p>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      ${cards}
+    </div>`;
+  section.classList.remove('hidden');
+}
+
+function showSuggestionEditMode(id, amount, date) {
+  $('suggestion-view-' + id).classList.add('hidden');
+  $('suggestion-edit-' + id).classList.remove('hidden');
+}
+
+function hideSuggestionEditMode(id) {
+  // Clear any validation errors
+  $('suggestion-amount-err-' + id).classList.add('hidden');
+  $('suggestion-date-err-' + id).classList.add('hidden');
+  $('suggestion-edit-' + id).classList.add('hidden');
+  $('suggestion-view-' + id).classList.remove('hidden');
+}
+
+async function acceptSuggestedGoal(id) {
+  try {
+    const res = await fetch('/goals/' + id + '/accept', { method: 'POST' }).then(safeJson);
+    if (res && res.detail) { alert(res.detail); return; }
+    loadGoals();
+  } catch(e) { alert('Failed to accept goal'); }
+}
+
+async function dismissSuggestedGoal(id) {
+  try {
+    const res = await fetch('/goals/' + id + '/dismiss', { method: 'POST' }).then(safeJson);
+    if (res && res.detail) { alert(res.detail); return; }
+    // Remove card from view immediately (Req 6.4)
+    const card = $('suggestion-card-' + id);
+    if (card) card.remove();
+    // If no more suggestion cards, hide the section
+    const remaining = $('goals-suggestions-section').querySelectorAll('[id^="suggestion-card-"]');
+    if (remaining.length === 0) {
+      $('goals-suggestions-section').classList.add('hidden');
+      // Show empty state if no active goals either
+      if (!$('goals-grid').innerHTML.trim()) {
+        $('goals-empty').classList.remove('hidden');
+      }
+    }
+  } catch(e) { alert('Failed to dismiss goal'); }
+}
+
+async function acceptSuggestedGoalWithEdit(id) {
+  // Validate inputs (Req 6.2, 6.3)
+  const amountEl = $('suggestion-amount-' + id);
+  const dateEl   = $('suggestion-date-' + id);
+  const amountErrEl = $('suggestion-amount-err-' + id);
+  const dateErrEl   = $('suggestion-date-err-' + id);
+
+  // Parse amount — strip commas/₹ formatting
+  const rawAmount = amountEl.value.replace(/[₹,\s]/g, '');
+  const amount = parseInt(rawAmount, 10);
+
+  const dateVal = dateEl.value;
+  const todayStr = new Date().toISOString().split('T')[0];
+  const maxDate = new Date();
+  maxDate.setFullYear(maxDate.getFullYear() + 50);
+  const maxDateStr = maxDate.toISOString().split('T')[0];
+
+  let valid = true;
+
+  // Validate amount: must be ≥ 1 and ≤ 999,999,999
+  if (!rawAmount || isNaN(amount) || amount < 1 || amount > 999999999) {
+    amountErrEl.classList.remove('hidden');
+    valid = false;
+  } else {
+    amountErrEl.classList.add('hidden');
+  }
+
+  // Validate date: must be ≥ today and ≤ today + 50 years
+  if (!dateVal || dateVal < todayStr || dateVal > maxDateStr) {
+    dateErrEl.classList.remove('hidden');
+    valid = false;
+  } else {
+    dateErrEl.classList.add('hidden');
+  }
+
+  if (!valid) return;
+
+  try {
+    // First update the goal with new values via PUT
+    const putRes = await fetch('/goals/' + id, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target_amount: amount, target_date: dateVal }),
+    }).then(safeJson);
+    if (putRes && putRes.detail) { alert(putRes.detail); return; }
+
+    // Then accept it
+    const acceptRes = await fetch('/goals/' + id + '/accept', { method: 'POST' }).then(safeJson);
+    if (acceptRes && acceptRes.detail) { alert(acceptRes.detail); return; }
+
+    loadGoals();
+  } catch(e) { alert('Failed to save changes: ' + e.message); }
+}
+
 async function loadGoals() {
   try {
     const data = await fetch('/goals').then(safeJson);
     const goals = data.goals || [];
-    if (!goals.length) { $('goals-empty').classList.remove('hidden'); $('goals-grid').innerHTML = ''; return; }
+
+    // Separate suggested from active/other goals
+    const suggested = goals.filter(g => g.status === 'suggested');
+    const activeGoals = goals.filter(g => g.status !== 'suggested');
+
+    // Render suggested goals section (full interaction UI)
+    renderGoalSuggestions(suggested);
+
+    // Render active goals grid
+    if (!activeGoals.length) {
+      $('goals-empty').classList.remove('hidden');
+      $('goals-grid').innerHTML = '';
+      // Only show empty state if there are also no suggestions
+      if (suggested.length > 0) $('goals-empty').classList.add('hidden');
+      return;
+    }
     $('goals-empty').classList.add('hidden');
-    // Sort: suggested goals first
-    goals.sort((a, b) => (a.status === 'suggested' ? -1 : 1) - (b.status === 'suggested' ? -1 : 1));
-    $('goals-grid').innerHTML = goals.map(g => {
-      const isSuggested = g.status === 'suggested';
+    $('goals-grid').innerHTML = activeGoals.map(g => {
       const statusColor = g.on_track ? 'emerald' : 'amber';
       const statusText = g.on_track ? 'On Track' : 'Behind';
       const statusIcon = g.on_track ? '✅' : '⚠️';
       const tmpl = _goalTemplates[g.template] || {};
       const emoji = (tmpl.label || '🎯').split(' ')[0];
       const progressWidth = Math.min(g.progress_pct, 100);
-      if (isSuggested) return `<div class="bg-white/60 rounded-2xl border-2 border-dashed border-teal-300 p-6 shadow-sm relative">
-        <div class="absolute top-3 right-3"><span class="text-[9px] font-bold text-teal-600 bg-teal-50 px-2 py-1 rounded-lg">💡 Arth recommends</span></div>
-        <div class="flex items-center gap-3 mb-3"><span class="text-2xl">${emoji}</span><div><h4 class="font-bold text-gray-700 text-sm">${esc(g.name)}</h4><p class="text-[10px] text-gray-400">Target: ${INR(g.target_amount)} (6 months of expenses)</p></div></div>
-        <p class="text-xs text-gray-500 mb-4">Every financial plan starts with an emergency cushion. Link your FDs, liquid funds, or savings to track progress.</p>
-        <div class="flex gap-2">
-          <button onclick="acceptGoal(${g.id})" class="flex-1 bg-teal-600 text-white text-xs font-bold py-2 px-4 rounded-xl hover:bg-teal-700 transition-colors">✓ Accept Goal</button>
-          <button onclick="deleteGoal(${g.id})" class="text-xs font-bold text-gray-400 hover:text-red-500 py-2 px-4 rounded-xl border border-gray-200 hover:border-red-200 transition-colors">Dismiss</button>
-        </div>
-      </div>`;
       return `<div onclick="openGoalDetail(${g.id})" class="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm hover:shadow-md transition-all cursor-pointer">
         <div class="flex items-start justify-between mb-4">
           <div class="flex items-center gap-3"><span class="text-2xl">${emoji}</span><div><h4 class="font-bold text-gray-900 text-sm">${esc(g.name)}</h4><p class="text-[10px] text-gray-400 font-bold uppercase tracking-widest">${esc(g.target_date)}</p></div></div>
@@ -2239,9 +2728,20 @@ $('modal-upload-form').addEventListener('submit', async (e) => {
     const res = await fetch('/upload', { method: 'POST', body: fd });
     const data = await safeJson(res);
     if(data.status === 'ok') {
+      trackEvent('file_upload', { file_type: 'cas_statement', holdings_count: data.holdings_count });
       $('modal-status').textContent = '✅ ' + data.holdings_count + ' schemes merged';
       $('modal-status').className = 'text-sm mt-3 text-green-600';
-      setTimeout(() => { $('upload-modal').classList.add('hidden'); location.reload(); }, 1500);
+      setTimeout(() => {
+        $('upload-modal').classList.add('hidden');
+        // Re-fetch holdings and refresh overview to transition locked → visible
+        fetch('/holdings').then(safeJson).then(h => {
+          if (h.count > 0) {
+            _holdings = h.holdings;
+            sortHoldings('value');
+          }
+          loadOverviewDashboard();
+        }).catch(() => loadOverviewDashboard());
+      }, 1500);
     } else {
       $('modal-status').textContent = '❌ ' + data.message;
       $('modal-status').className = 'text-sm mt-3 text-red-600';

@@ -2,14 +2,24 @@
 import logging
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from finagent.models.goal import Goal
 from finagent.storage import reconcile_and_save, clear_mf_assets, save_goal, clear_goals
-from finagent.api.deps import _DEV_MODE, _get_dev_user_id, DEMO_USER_ID
+from finagent.api.deps import _DEV_MODE, _DEV_TOKEN, _get_dev_user_id, DEMO_USER_ID
 
 log = logging.getLogger("finagent")
 router = APIRouter(tags=["dev"])
+
+
+@router.get("/dev/login")
+async def dev_login():
+    """Set the dev session cookie and redirect to /app. DEV_MODE only."""
+    if not _DEV_MODE:
+        raise HTTPException(status_code=404)
+    resp = RedirectResponse(url="/app")
+    resp.set_cookie("session", _DEV_TOKEN, max_age=7 * 86400, httponly=False, samesite="lax")
+    return resp
 
 
 @router.post("/dev/seed")

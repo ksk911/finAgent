@@ -4,7 +4,7 @@ from datetime import date
 from pathlib import Path
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 
 router = APIRouter(tags=["pages"])
 
@@ -62,7 +62,7 @@ JOBS = {
 
 @router.get("/careers", response_class=HTMLResponse)
 async def careers():
-    f = _UI_DIR / "careers.html"
+    f = _UI_DIR / "pages" / "careers.html"
     return f.read_text() if f.exists() else "<h1>Careers</h1>"
 
 
@@ -70,7 +70,7 @@ async def careers():
 async def careers_job_detail(job_id: str):
     if job_id not in JOBS:
         return HTMLResponse("<h1>Job not found</h1>", status_code=404)
-    f = _UI_DIR / "job-detail.html"
+    f = _UI_DIR / "pages" / "job-detail.html"
     return f.read_text() if f.exists() else "<h1>Job Details</h1>"
 
 
