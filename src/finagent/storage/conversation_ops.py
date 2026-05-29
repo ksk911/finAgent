@@ -12,7 +12,7 @@ All functions go through get_session() and SQLAlchemy ORM. No raw SQL.
 """
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import case, select
 
 from finagent.storage.database import get_session
 from finagent.storage.models import Conversation
@@ -55,7 +55,8 @@ def list_conversations(
         # Order: most recently active first; fall back to created_at for new
         # conversations that haven't received a message yet.
         stmt = stmt.order_by(
-            Conversation.last_message_at.desc().nulls_last(),
+            case((Conversation.last_message_at.is_(None), 1), else_=0),
+            Conversation.last_message_at.desc(),
             Conversation.created_at.desc(),
         )
 
