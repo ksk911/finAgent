@@ -1,6 +1,7 @@
 """Chat routes — sync, streaming, history."""
 from __future__ import annotations
 
+import json
 import logging
 import re
 import traceback
@@ -187,6 +188,8 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
         translator = EventTranslator()
         assistant_text_chunks: list[str] = []
         tool_calls: list[dict] = []
+        thinking_steps: list[str] = []
+        actions: list[dict] = []
 
         async for event in mgr.prompt(session_result.session_id, wrapped_prompt):
             # Translate the event to SSE strings
@@ -211,13 +214,41 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
                         "kind": event.data.get("kind"),
                     })
 
+                # Track thinking steps (ACTION_STATUS) for persistence
+                if sse_event.startswith("[ACTION_STATUS] "):
+                    step_text = sse_event[16:]
+                    # Don't store the trailing "..." or "✅ Done" as separate steps
+                    if step_text.endswith("..."):
+                        step_text = step_text[:-3]
+                    if step_text and step_text != "✅ Done":
+                        # Deduplicate consecutive identical steps
+                        if not thinking_steps or thinking_steps[-1] != step_text:
+                            thinking_steps.append(step_text)
+
+                # Track UI actions for persistence
+                if sse_event.startswith("[ACTION:"):
+                    m = re.match(r'^\[ACTION:(\w+)\]\s*(.+)$', sse_event, re.DOTALL)
+                    if m:
+                        try:
+                            actions.append({"type": m.group(1), "data": json.loads(m.group(2))})
+                        except (json.JSONDecodeError, ValueError):
+                            pass
+
                 yield sse_event
 
             # Step 7: On end_turn, persist assistant message and tool calls (R3.2)
             if event.kind == "end_turn":
                 assistant_text = "".join(assistant_text_chunks)
                 if assistant_text:
-                    save_message(conversation_id, "assistant", assistant_text)
+                    # Build metadata with thinking steps and actions for reload
+                    msg_meta: dict | None = None
+                    if thinking_steps or actions:
+                        msg_meta = {}
+                        if thinking_steps:
+                            msg_meta["thinking_steps"] = thinking_steps
+                        if actions:
+                            msg_meta["actions"] = actions
+                    save_message(conversation_id, "assistant", assistant_text, meta=msg_meta)
 
                 # Persist tool call records as metadata on a separate message
                 if tool_calls:

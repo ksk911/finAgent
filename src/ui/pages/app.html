@@ -1769,12 +1769,28 @@ async function loadChatHistory() {
       const box = $('chat-box');
       if (box.querySelectorAll('.chat-msg').length > 0) return; // already populated
       data.messages.filter(m => m.content !== '__init__').forEach(m => {
+        if (m.role === 'tool') return; // tool messages are internal, skip rendering
         const msgEl = addMsg(m.content, m.role === 'user' ? 'user' : 'agent');
-        if (m.role !== 'user' && m.metadata && m.metadata.actions) {
-          const actionsEl = document.createElement('div');
-          actionsEl.className = 'action-results mt-2 flex flex-col gap-2';
-          msgEl.prepend(actionsEl);
-          m.metadata.actions.forEach(a => renderActionComponent(a.type, a.data, actionsEl));
+        if (m.role !== 'user' && m.metadata) {
+          // Render thinking steps above the message text
+          if (m.metadata.thinking_steps && m.metadata.thinking_steps.length > 0) {
+            const stepsEl = document.createElement('div');
+            stepsEl.className = 'mb-2';
+            m.metadata.thinking_steps.forEach(s => {
+              const step = document.createElement('div');
+              step.className = 'text-xs text-gray-400';
+              step.textContent = '✓ ' + s;
+              stepsEl.appendChild(step);
+            });
+            msgEl.prepend(stepsEl);
+          }
+          // Render action components (UI cards)
+          if (m.metadata.actions && m.metadata.actions.length > 0) {
+            const actionsEl = document.createElement('div');
+            actionsEl.className = 'action-results mt-2 flex flex-col gap-2';
+            msgEl.prepend(actionsEl);
+            m.metadata.actions.forEach(a => renderActionComponent(a.type, a.data, actionsEl));
+          }
         }
       });
     }
@@ -1818,10 +1834,32 @@ $('chat-form').addEventListener('submit', async (e) => {
           if (d === '[DONE]') break;
           if (d === '[ONBOARDING_COMPLETE]') { if (window.innerWidth > 640) setTimeout(() => switchTab('goals'), 3000); continue; }
           if (d.startsWith('[STATUS] ')) { chatEl.innerHTML = `<span class="thinking-dots font-bold text-emerald-600">⏳ ${esc(d.slice(9))}<span>.</span><span>.</span><span>.</span></span>`; continue; }
-          if (d.startsWith('[ACTION_STATUS] ')) { statusEl.innerHTML = `<span class="thinking-dots text-xs font-bold text-blue-400">${esc(d.slice(16))}<span>.</span><span>.</span><span>.</span></span>`; statusEl.classList.remove('hidden'); continue; }
+          if (d.startsWith('[ACTION_STATUS] ')) {
+            const msg = d.slice(16);
+            // Deduplicate: skip if same as current active step
+            const curActive = statusEl.querySelector('.step-active');
+            if (curActive && curActive.dataset.msg === msg) continue;
+            // Mark previous step as done (remove animated dots)
+            if (curActive) { curActive.classList.remove('step-active'); curActive.innerHTML = '✓ ' + curActive.dataset.msg; curActive.className = 'text-xs text-gray-400'; }
+            // Append new step
+            const step = document.createElement('div');
+            step.className = 'thinking-dots text-xs font-bold text-blue-400 step-active';
+            step.dataset.msg = msg;
+            step.innerHTML = `⏳ ${esc(msg)}<span>.</span><span>.</span><span>.</span>`;
+            statusEl.appendChild(step);
+            statusEl.classList.remove('hidden');
+            if (!full) chatEl.innerHTML = '';
+            continue;
+          }
           if (d.startsWith('[ACTION:')) {
             const m = d.match(/^\[ACTION:(\w+)\]\s*(.+)$/s);
-            if (m) { statusEl.classList.add('hidden'); renderActionComponent(m[1], JSON.parse(m[2]), actionsEl); }
+            if (m) {
+              // Finalize last active step
+              const prev = statusEl.querySelector('.step-active');
+              if (prev) { prev.classList.remove('step-active'); prev.innerHTML = '✓ ' + prev.dataset.msg; prev.className = 'text-xs text-gray-400'; }
+              statusEl.classList.add('hidden');
+              renderActionComponent(m[1], JSON.parse(m[2]), actionsEl);
+            }
             continue;
           }
           if (d.startsWith('[OPTIONS] ')) {
@@ -1840,7 +1878,10 @@ $('chat-form').addEventListener('submit', async (e) => {
             } catch(e) {}
             continue;
           }
-          full += d; chatEl.innerHTML = md(full.replace(/\[OPTIONS:.*?\]/g, '')); $('chat-box').scrollTop = $('chat-box').scrollHeight;
+          full += d;
+          // Finalize steps when text starts streaming
+          if (full.length === d.length) { const prev = statusEl.querySelector('.step-active'); if (prev) { prev.classList.remove('step-active'); prev.innerHTML = '✓ ' + prev.dataset.msg; prev.className = 'text-xs text-gray-400'; } }
+          chatEl.innerHTML = md(full.replace(/\[OPTIONS:.*?\]/g, '')); $('chat-box').scrollTop = $('chat-box').scrollHeight;
           continue;
         }
         if (line.startsWith('data: ')) { _sseBuf.push(line.slice(6)); }
@@ -1848,6 +1889,9 @@ $('chat-form').addEventListener('submit', async (e) => {
       }
     }
   } catch(err) { chatEl.innerHTML = '<span class="text-red-500 font-bold uppercase text-[9px]">⚠️ Error. Try again.</span>'; }
+  // Finalize any remaining active step after stream ends
+  const lastStep = statusEl.querySelector('.step-active');
+  if (lastStep) { lastStep.classList.remove('step-active'); lastStep.innerHTML = '✓ ' + lastStep.dataset.msg; lastStep.className = 'text-xs text-gray-400'; }
 });
 
 let isDemo = false;
