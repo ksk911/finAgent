@@ -64,7 +64,6 @@ _tool_title_st = st.sampled_from([
     "goal_manage",
     "mf_analyze",
     "profile_collect",
-    "insurance_search",
     "Analyzing funds",
     "Creating goal",
     "Searching plans",

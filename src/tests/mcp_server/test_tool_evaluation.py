@@ -17,7 +17,6 @@ import pytest
 
 from finagent.mcp_server.tools.goal_manage import goal_manage
 from finagent.mcp_server.tools.profile_collect import profile_collect
-from finagent.mcp_server.tools.insurance_search import insurance_search
 from finagent.mcp_server.tools.mf_analyze import mf_analyze
 from finagent.models.goal import Goal
 from finagent.models.mf import MFHolding
@@ -122,27 +121,7 @@ TOOL_SELECTION_SCENARIOS = [
         },
         "description": "User shares FD details",
     },
-    {
-        "id": "insurance_search_term",
-        "user_message": "Show me term insurance plans for 1 crore cover",
-        "expected_tool": "insurance_search",
-        "expected_params": {
-            "type": "term",
-            "cover_amount": 10000000,
-        },
-        "description": "User wants to compare term insurance plans",
-    },
-    {
-        "id": "insurance_search_budget",
-        "user_message": "I need 2 crore term cover within 2000/month budget",
-        "expected_tool": "insurance_search",
-        "expected_params": {
-            "type": "term",
-            "cover_amount": 20000000,
-            "budget_monthly": 2000,
-        },
-        "description": "User wants insurance with budget constraint",
-    },
+
     {
         "id": "mf_analyze_fund",
         "user_message": "How is my Parag Parikh fund doing?",
@@ -390,85 +369,7 @@ class TestProfileCollectExecution:
         assert "gold" in result["agent_summary"].lower() or "property" in result["agent_summary"].lower()
 
 
-class TestInsuranceSearchExecution:
-    """Real-world insurance_search scenarios."""
 
-    def test_basic_term_search(self):
-        """Scenario: User says 'Show me 1 crore term insurance plans'."""
-        # Seed age in profile
-        apply_extractions(TEST_USER_ID, {"age": 30})
-
-        result = insurance_search(
-            user_id=TEST_USER_ID,
-            type="term",
-            cover_amount=10000000,
-        )
-        # May return results or not_found depending on test data file
-        if result.get("error"):
-            # Acceptable: no plans in test data for this age/cover
-            assert result["error_type"] in ("not_found", "validation_error")
-        else:
-            assert result["ui_component"] == "comparison_table"
-            assert "items" in result["ui_data"]
-            assert len(result["ui_data"]["items"]) > 0
-            # Each item should have required fields
-            item = result["ui_data"]["items"][0]
-            assert "name" in item
-            assert "premium_monthly" in item
-            assert "cover_amount" in item
-            assert "csr" in item
-
-    def test_term_search_with_budget(self):
-        """Scenario: User says '2 crore cover within 2000/month'."""
-        apply_extractions(TEST_USER_ID, {"age": 28})
-
-        result = insurance_search(
-            user_id=TEST_USER_ID,
-            type="term",
-            cover_amount=20000000,
-            budget_monthly=2000,
-        )
-        if not result.get("error"):
-            # All results should be within budget
-            for item in result["ui_data"]["items"]:
-                assert item["premium_monthly"] <= 2000
-
-    def test_term_search_with_explicit_age(self):
-        """Scenario: Agent passes age explicitly (user just told their age)."""
-        result = insurance_search(
-            user_id=TEST_USER_ID,
-            type="term",
-            cover_amount=10000000,
-            age=35,
-        )
-        # Should not fail with validation error about age
-        if result.get("error"):
-            assert result["error_type"] != "validation_error" or "Age" not in result["message"]
-
-    def test_health_insurance_not_supported(self):
-        """Scenario: User asks about health insurance (not yet implemented)."""
-        result = insurance_search(
-            user_id=TEST_USER_ID,
-            type="health",
-            cover_amount=1000000,
-            age=30,
-        )
-        assert result["error"] is True
-        assert result["error_type"] == "not_supported"
-        assert "not yet supported" in result["message"]
-
-    def test_missing_age_no_profile(self):
-        """Scenario: No age in profile and not passed → validation error."""
-        result = insurance_search(
-            user_id=TEST_USER_ID,
-            type="term",
-            cover_amount=10000000,
-            age=None,
-        )
-        # Profile may or may not have age depending on test order
-        # If no age available, should get validation error
-        if result.get("error"):
-            assert "age" in result["message"].lower() or result["error_type"] == "validation_error"
 
 
 class TestMfAnalyzeExecution:
@@ -530,11 +431,6 @@ class TestAuthBoundary:
         assert result["error"] is True
         assert result["error_type"] == "auth_error"
 
-    def test_insurance_search_no_user_id(self):
-        result = insurance_search(user_id=None, type="term", cover_amount=10000000, age=30)
-        assert result["error"] is True
-        assert result["error_type"] == "auth_error"
-
     def test_mf_analyze_no_user_id(self):
         result = mf_analyze(amfi_code="122639", user_id=None)
         assert result["error"] is True
@@ -586,18 +482,7 @@ EVALUATION_MATRIX = [
         {"has_assets": True, "asset_type": "realestate"},
         "Real estate asset",
     ),
-    (
-        "Show me term insurance for 1 crore",
-        "insurance_search",
-        {"type": "term", "cover_amount": 10000000},
-        "Term insurance search",
-    ),
-    (
-        "Compare term plans within 1500 per month",
-        "insurance_search",
-        {"type": "term", "budget_monthly_lte": 1500},
-        "Insurance with budget filter",
-    ),
+
     (
         "How is my Axis Bluechip fund performing?",
         "portfolio_view",
@@ -650,7 +535,7 @@ class TestToolSelectionMatrix:
 
     def test_all_tools_covered(self):
         tools_in_matrix = {entry[1] for entry in EVALUATION_MATRIX if entry[1]}
-        expected_tools = {"goal_manage", "profile_collect", "insurance_search", "mf_search", "portfolio_view"}
+        expected_tools = {"goal_manage", "profile_collect", "mf_search", "portfolio_view"}
         assert tools_in_matrix == expected_tools
 
     def test_has_negative_cases(self):
@@ -667,7 +552,7 @@ class TestToolSelectionMatrix:
         """Each matrix entry should have valid structure."""
         assert isinstance(user_msg, str) and len(user_msg) > 0
         assert expected_tool is None or expected_tool in {
-            "goal_manage", "profile_collect", "insurance_search", "mf_analyze", "mf_search", "portfolio_view"
+            "goal_manage", "profile_collect", "mf_analyze", "mf_search", "portfolio_view"
         }
         assert isinstance(params, dict)
         assert isinstance(desc, str)
@@ -730,24 +615,7 @@ class TestOutputStructure:
             assert isinstance(ui["goal_id"], int)
             assert isinstance(ui["target_amount"], int)
 
-    def test_insurance_comparison_table_structure(self):
-        """comparison_table ui_data must have title and items list."""
-        apply_extractions(TEST_USER_ID, {"age": 30})
-        result = insurance_search(
-            user_id=TEST_USER_ID,
-            type="term",
-            cover_amount=10000000,
-        )
-        if not result.get("error"):
-            assert result["ui_component"] == "comparison_table"
-            ui = result["ui_data"]
-            assert "title" in ui
-            assert "items" in ui
-            assert isinstance(ui["items"], list)
-            if ui["items"]:
-                item = ui["items"][0]
-                required_fields = {"name", "provider", "premium_monthly", "cover_amount", "csr"}
-                assert required_fields.issubset(set(item.keys()))
+
 
 
 # ---------------------------------------------------------------------------
@@ -780,28 +648,6 @@ class TestEdgeCases:
         )
         assert "error" not in result
         assert result["ui_data"]["target_amount"] == 100000000
-
-    def test_insurance_very_low_cover(self):
-        """Cover below minimum should return no results."""
-        result = insurance_search(
-            user_id=TEST_USER_ID,
-            type="term",
-            cover_amount=100000,  # 1 lakh — too low for term
-            age=30,
-        )
-        if result.get("error"):
-            assert result["error_type"] == "not_found"
-
-    def test_insurance_very_high_age(self):
-        """Age 70 — most plans won't cover."""
-        result = insurance_search(
-            user_id=TEST_USER_ID,
-            type="term",
-            cover_amount=10000000,
-            age=70,
-        )
-        if result.get("error"):
-            assert result["error_type"] == "not_found"
 
     def test_profile_collect_idempotent(self):
         """Saving same data twice should not error."""
