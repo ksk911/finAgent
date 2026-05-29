@@ -274,6 +274,7 @@ async def _translate_acp_event(translator: EventTranslator, event: ACPEvent):
     ACPEvent objects from ACPManager. We adapt the interface here.
     """
     from finagent.kiro.acp_manager import ACPEvent
+    from finagent.kiro.event_translator import _friendly_title
 
     if event.kind == "end_turn":
         yield "[DONE]"
@@ -293,17 +294,18 @@ async def _translate_acp_event(translator: EventTranslator, event: ACPEvent):
 
     if event.kind == "tool_call_chunk":
         title = event.data.get("title")
-        if title:
-            yield f"[ACTION_STATUS] {title}..."
+        friendly = _friendly_title(title)
+        if friendly:
+            yield f"[ACTION_STATUS] {friendly}..."
         return
 
     if event.kind == "tool_call":
         title = event.data.get("title")
         status = event.data.get("status")
-        if status:
-            yield f"[ACTION_STATUS] {status}"
-        elif title:
-            yield f"[ACTION_STATUS] {title}..."
+        # Use status if available, fall back to title
+        friendly = _friendly_title(status or title)
+        if friendly:
+            yield f"[ACTION_STATUS] {friendly}..."
         return
 
     if event.kind == "tool_call_update":
@@ -323,15 +325,19 @@ async def _translate_acp_event(translator: EventTranslator, event: ACPEvent):
                 yield f"[ACTION:{ui_component}] {_json.dumps(ui_data)}"
                 return
 
-        # Emit status
+        # Emit status (skip "completed" — it's noise between steps)
         if status:
             if status == "completed":
-                yield "[ACTION_STATUS] ✅ Done"
+                pass  # Silent — next step or text signals completion
             elif status == "running":
-                title = event.data.get("title", "Working")
-                yield f"[ACTION_STATUS] {title}..."
+                title = event.data.get("title")
+                friendly = _friendly_title(title)
+                if friendly:
+                    yield f"[ACTION_STATUS] {friendly}..."
             else:
-                yield f"[ACTION_STATUS] {status}"
+                friendly = _friendly_title(status)
+                if friendly:
+                    yield f"[ACTION_STATUS] {friendly}..."
         return
 
     if event.kind == "metadata":
