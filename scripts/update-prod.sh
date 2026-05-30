@@ -12,6 +12,9 @@ fi
 source .venv/bin/activate
 pip install -r requirements.lock --quiet
 
+# Load .env so DATABASE_URL is available to the agent installer
+[ -f .env ] && export $(grep -v '^#' .env | xargs)
+
 # Install/update agent config (prod runs arth)
 python ../scripts/install_arth_agent.py arth || echo "⚠️  Agent config install failed (non-fatal)"
 
