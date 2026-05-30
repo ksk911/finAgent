@@ -15,5 +15,32 @@ pip install -r requirements.lock --quiet
 # Install/update agent config (prod runs arth)
 python ../scripts/install_arth_agent.py arth || echo "⚠️  Agent config install failed (non-fatal)"
 
+# Ensure systemd service has correct PATH (kiro-cli lives in ~/.local/bin)
+SVC_PATH="/home/azureuser/.local/bin"
+NVM_BIN=$(dirname "$(which node 2>/dev/null)")
+if [ -n "$NVM_BIN" ] && [ "$NVM_BIN" != "/home/azureuser/.local/bin" ]; then
+  SVC_PATH="$SVC_PATH:$NVM_BIN"
+fi
+SVC_PATH="$SVC_PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+sudo tee /etc/systemd/system/arth.service > /dev/null <<EOF
+[Unit]
+Description=Arth (production)
+After=network.target
+
+[Service]
+User=azureuser
+WorkingDirectory=/home/azureuser/finAgent/src
+EnvironmentFile=/home/azureuser/finAgent/src/.env
+ExecStart=/home/azureuser/finAgent/src/.venv/bin/uvicorn finagent.main:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=3
+Environment=PATH=$SVC_PATH
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+sudo systemctl daemon-reload
 sudo systemctl restart arth
 echo "Prod updated and restarted ✅"

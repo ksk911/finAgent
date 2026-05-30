@@ -35,6 +35,14 @@ python ../scripts/install_arth_agent.py arth || echo "⚠️  Agent config insta
 echo ""
 echo "⚙️  Step 2: Creating systemd service..."
 
+# Build PATH: include ~/.local/bin (kiro-cli) + NVM bin (node/gemini)
+SVC_PATH="/home/azureuser/.local/bin"
+NVM_BIN=$(dirname "$(which node 2>/dev/null)")
+if [ -n "$NVM_BIN" ] && [ "$NVM_BIN" != "/home/azureuser/.local/bin" ]; then
+  SVC_PATH="$SVC_PATH:$NVM_BIN"
+fi
+SVC_PATH="$SVC_PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
 sudo tee /etc/systemd/system/arth.service > /dev/null <<EOF
 [Unit]
 Description=Arth (production)
@@ -47,6 +55,7 @@ EnvironmentFile=$APP_DIR/.env
 ExecStart=$APP_DIR/.venv/bin/uvicorn finagent.main:app --host 127.0.0.1 --port $APP_PORT
 Restart=always
 RestartSec=3
+Environment=PATH=$SVC_PATH
 
 [Install]
 WantedBy=multi-user.target
