@@ -44,6 +44,8 @@
         ".*policybazaar\\.com.*",
         ".*etmoney\\.com.*",
         ".*tickertape\\.in.*",
+        ".*npstrust\\.org\\.in.*",
+        ".*pfrda\\.org\\.in.*",
         ".*cleartax\\.in.*"
       ]
     }
