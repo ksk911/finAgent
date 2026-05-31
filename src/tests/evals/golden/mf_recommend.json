@@ -1,0 +1,20 @@
+[
+  {
+    "id": "rec_001",
+    "category": "mf_recommend",
+    "query": "What are the best liquid funds to invest in right now?",
+    "user_id": 1,
+    "expected_tools": [
+      {"name": "mf_search", "args": {"query": "liquid"}}
+    ]
+  },
+  {
+    "id": "rec_002",
+    "category": "mf_recommend",
+    "query": "Suggest some good small cap funds for SIP.",
+    "user_id": 1,
+    "expected_tools": [
+      {"name": "mf_search", "args": {"query": "small cap"}}
+    ]
+  }
+]

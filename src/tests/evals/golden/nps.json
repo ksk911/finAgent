@@ -1,0 +1,686 @@
+[
+  {
+    "id": "nps-001",
+    "category": "nps",
+    "persona": "26M, IT professional, Bangalore, 12 LPA in-hand, new tax regime",
+    "query": "I'm 26, working in IT in Bangalore. Switched to new tax regime this year. My CA says the ₹50,000 extra deduction under 80CCD(1B) is gone now. My employer offers corporate NPS as part of CTC — 10% of basic goes into NPS. Is there any point in putting additional voluntary money into NPS now? Or should I just do index mutual funds for retirement? I already max out EPF.",
+    "user_id": 1,
+    "expected_output": "The employer contribution under 80CCD(2) still works in new regime. That's the only NPS tax benefit left for you. Don't put voluntary money — just let employer contribution ride and invest the rest in equity MFs.",
+    "expected_output_score": 45,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_tax.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_tax.md"
+  },
+  {
+    "id": "nps-002",
+    "category": "nps",
+    "persona": "35F, government school teacher, Tier-2 city, mandatory NPS subscriber",
+    "query": "I'm a state government school teacher, 35F. NPS is mandatory for us (joined after 2004). I never chose my fund manager or allocation — it's been on default (auto choice) for 8 years. My PRAN statement shows ₹6.2L corpus. I recently learned I can switch to aggressive allocation. Should I? Also confused about the new 100% equity option I'm reading about — is that available for government employees? I have 25 years to retirement.",
+    "user_id": 1,
+    "expected_output": "With 25 years to go, you should absolutely be in aggressive lifecycle fund or active choice with 75% equity. Default auto-choice reduces equity as you age which is fine, but at 35 you're probably at 50% equity already — too conservative.",
+    "expected_output_score": 31,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_investment.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_investment.md"
+  },
+  {
+    "id": "nps-003",
+    "category": "nps",
+    "persona": "58M, senior manager at PSU bank, retiring in 2 years",
+    "query": "I'm 58, retiring from a PSU bank in 2 years. My NPS corpus is around ₹38L. I've been reading that I'll be forced to buy an annuity with 40% of this (₹15L+). Annuity rates are pathetic — 5-6% pre-tax. That's ₹7,500/month before tax for ₹15L locked forever. I heard rules changed in Dec 2025 — mandatory annuity is now only 20%? Does that apply to government employees too? What are my options to keep more money in my control?",
+    "user_id": 1,
+    "expected_output": "The 20% mandatory annuity is for non-government subscribers. For central/state govt employees, the old 40% rule still applies as of now. Check with your DDO for latest circular.",
+    "expected_output_score": 42,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_exit_rules.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_exit_rules.md"
+  },
+  {
+    "id": "nps-004",
+    "category": "nps",
+    "persona": "30M, private sector, 25 LPA, old tax regime, wants to maximize tax savings",
+    "query": "I'm 30, earning 25 LPA (basic 10L). I'm on old tax regime. My employer puts 10% of basic (₹1L) into corporate NPS under 80CCD(2). I also want to claim the extra ₹50K under 80CCD(1B). But I'm confused — does my own contribution of ₹1.5L under 80CCD(1) come within the 80C limit or is it separate? Can I effectively get ₹2L+ total deduction from NPS alone? Please break down the math.",
+    "user_id": 1,
+    "expected_output": "Here's the breakdown:\n- 80CCD(1): Your own contribution, up to 10% of salary (Basic+DA). This falls WITHIN the ₹1.5L ceiling of 80CCE (shared with 80C, 80CCC).\n- 80CCD(1B): Additional ₹50,000 — this is OVER AND ABOVE the ₹1.5L limit. This is the real NPS sweetener.\n- 80CCD(2): Employer contribution up to 14% of Basic+DA — completely separate, no ceiling.\n\nSo if your 80C is already full with EPF+insurance, you still get ₹50K extra from 1B + whatever employer puts under 2.",
+    "expected_output_score": 67,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_tax.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_tax.md"
+  },
+  {
+    "id": "nps-005",
+    "category": "nps",
+    "persona": "42F, freelance graphic designer, no employer, self-employed",
+    "query": "I'm 42, freelance graphic designer, earning roughly 8-10L/year. No employer, so no 80CCD(2) benefit. I file under old regime. I already do PPF (₹1.5L/year) which fills my 80C. Should I put ₹50K in NPS for 80CCD(1B)? My concern is I'm already 42 — only 18 years of compounding, and then 40% goes to annuity. Would I be better off just doing an ELSS or equity MF SIP with that ₹50K? I value liquidity since freelance income is irregular.",
+    "user_id": 1,
+    "expected_output": "For self-employed, 80CCD(1) limit is 20% of gross income (not 10% like salaried). So you can actually claim more. But the real question is: do you need liquidity? If yes, NPS is wrong. Freelancers need accessible emergency buffers more than locked retirement pots.",
+    "expected_output_score": 29,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_tax.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_tax.md"
+  },
+  {
+    "id": "nps-006",
+    "category": "nps",
+    "persona": "33M, NRI in Dubai, planning to return to India in 3-4 years",
+    "query": "I'm 33, working in Dubai (no income tax here). Planning to return to India in 3-4 years. I want to start retirement planning for India. Can NRIs open NPS? If I open now while I'm NRI, do I get tax benefits? Or should I wait till I'm resident again? Also confused about whether my NPS contributions from Dubai salary would count for Indian tax deductions when I return. Any NRIs here who've done this?",
+    "user_id": 1,
+    "expected_output": "Yes, NRIs can open NPS (both Tier 1 and Tier 2). But tax benefits under 80CCD only apply against Indian taxable income. Since you have zero Indian income in Dubai, there's no tax benefit right now. Wait till you return.",
+    "expected_output_score": 34,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_basics.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_basics.md"
+  },
+  {
+    "id": "nps-007",
+    "category": "nps",
+    "persona": "28M, startup founder, no salary structure, 15-20L annual drawings",
+    "query": "I'm 28, running a bootstrapped SaaS startup. I pay myself through director drawings, roughly 15-20L/year. No formal salary structure. Can I open NPS? Under which section do I claim deduction — 80CCD(1) as self-employed? What's the limit? Also, if my startup eventually becomes profitable and I put myself on payroll, can I then get employer contribution benefit? Trying to plan ahead.",
+    "user_id": 1,
+    "expected_output": "Yes, you can open NPS as self-employed. Claim under 80CCD(1) — limit is 20% of gross total income. Plus ₹50K under 80CCD(1B). So if your gross income is 20L, you can put up to 4L under 80CCD(1) + 50K under 1B.",
+    "expected_output_score": 27,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_basics.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_basics.md"
+  },
+  {
+    "id": "nps-008",
+    "category": "nps",
+    "persona": "45M, mid-level manager, wants to exit NPS early after 10 years",
+    "query": "I'm 45, been contributing to NPS for 10 years. Corpus is around ₹12L. I want to exit because I feel mutual funds give better returns and I hate the lock-in. I know premature exit rules changed recently. Can I take out everything? What percentage goes to annuity? Is there a tax on the lump sum portion? I've heard if corpus is below ₹2.5L you can take 100% — but mine is ₹12L. What are my actual options?",
+    "user_id": 1,
+    "expected_output": "Premature exit rules (post Dec 2025): If you've completed 5 years, you can exit. For corpus > ₹2.5L, minimum 80% must be used to buy annuity. Only 20% comes as lump sum. Yes, you read that right — premature exit is WORSE than normal exit. They penalize you for leaving early.",
+    "expected_output_score": 52,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_exit_rules.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_exit_rules.md"
+  },
+  {
+    "id": "nps-009",
+    "category": "nps",
+    "persona": "32F, new mother, considering NPS Vatsalya for 6-month-old daughter",
+    "query": "My daughter is 6 months old. I saw the NPS Vatsalya scheme launched in Sept 2024. The idea of starting a pension account for her sounds nice on paper. But I'm thinking — this money gets locked till she's 60?! That's 59.5 years from now. Even if I put ₹1000/month, wouldn't a children's mutual fund or even a PPF in her name give better flexibility? What if she needs money for education at 18 or marriage at 25? Can she withdraw from NPS Vatsalya for these?",
+    "user_id": 1,
+    "expected_output": "NPS Vatsalya allows partial withdrawal of up to 25% of contributions for education, illness, or disability of the child. But the rest stays locked. At 18, the account converts to regular NPS Tier 1 — then normal NPS rules apply (locked till 60 with limited partial withdrawals).",
+    "expected_output_score": 33,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_basics.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_basics.md"
+  },
+  {
+    "id": "nps-010",
+    "category": "nps",
+    "persona": "55M, private sector, large NPS corpus of ₹85L, planning retirement at 60",
+    "query": "I'm 55, plan to retire at 60. NPS corpus is ₹85L and growing. At current rate it'll be ~₹1.1Cr by 60. I need to plan: (1) How much can I take as lump sum tax-free? (2) What's the minimum I must annuitize? (3) Can I defer withdrawal to reduce tax? (4) Should I shift allocation from equity to debt now as I approach 60? (5) Which annuity option is least bad — life annuity, joint life, return of purchase price? I want to minimize tax and maximize monthly income.",
+    "user_id": 1,
+    "expected_output": "At ₹1.1Cr: 60% lump sum = ₹66L (tax-free). 40% annuity = ₹44L. With new rules, you might get away with 20% annuity (₹22L) if you opt for SLW for the rest. Check if your account qualifies for the Dec 2025 relaxation.\n\nFor the annuity portion: 'Return of Purchase Price to Nominee' variant means your family gets ₹22L back on your death. Monthly pension will be lower (~₹9-10K/month for ₹22L) but capital is preserved.",
+    "expected_output_score": 48,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_exit_rules.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_exit_rules.md"
+  },
+  {
+    "id": "nps-011",
+    "category": "nps",
+    "persona": "24F, first job, confused by corporate NPS in offer letter",
+    "query": "I'm 24F, got my first job offer. CTC is 8 LPA. In the breakup I see 'NPS Employer Contribution: ₹40,000/year (10% of basic)'. Is this money coming from MY salary or is the company paying extra? My HR says it's 'part of CTC' which sounds like it's carved from my package. If so, should I opt out? I don't want ₹40K locked till I'm 60 when I could use it for MF SIPs now. Can I even opt out of corporate NPS?",
+    "user_id": 1,
+    "expected_output": "If it's in CTC, it's carved from your package — not extra. Your take-home reduces by ₹40K/year. BUT: this ₹40K is tax-free under 80CCD(2) in both old and new regime. At even 20% bracket, you save ₹8K in tax. Plus it grows tax-free. It's not optional in most companies once you're enrolled.",
+    "expected_output_score": 38,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_tax.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_tax.md"
+  },
+  {
+    "id": "nps-012",
+    "category": "nps",
+    "persona": "38M, switched 3 jobs in 5 years, has multiple PRAN numbers",
+    "query": "I've worked at 3 companies in 5 years. Each one opened a new corporate NPS account for me. I now have 3 PRAN numbers (or maybe 2 — I'm not sure). One company's HR said they'd transfer to my existing PRAN but I never verified. How do I check how many accounts I have? Can I merge them? Is there money sitting in old accounts that I've forgotten about? The whole NPS system is so opaque compared to mutual funds where I can see everything on one app.",
+    "user_id": 1,
+    "expected_output": "You should only have ONE PRAN — it's like Aadhaar, unique to you. If companies opened separate accounts, something went wrong. Log into enps.nsdl.com or cra-nsdl.com with your PRAN and check. If you genuinely have multiple PRANs, you need to file for merger with your CRA (Protean/KFintech).",
+    "expected_output_score": 44,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_basics.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_basics.md"
+  },
+  {
+    "id": "nps-013",
+    "category": "nps",
+    "persona": "50F, homemaker, husband wants to open NPS in her name for tax benefit",
+    "query": "I'm 50F, homemaker, no income of my own. My husband (52M, salaried, 30% bracket) wants to open NPS in my name and contribute ₹50K/year. He says he'll claim tax benefit. But I'm confused — can HE claim deduction for contribution to MY NPS account? Also, I'll be 60 in 10 years. With only ₹5L corpus (₹50K x 10 years + returns), is NPS even worth the hassle? The annuity on ₹5L will be like ₹2000/month.",
+    "user_id": 1,
+    "expected_output": "No, your husband CANNOT claim tax deduction for contributing to your NPS. 80CCD deductions are only for contributions to your OWN account. This is different from health insurance (80D) where you can claim for spouse. His plan doesn't work for tax saving.",
+    "expected_output_score": 56,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_basics.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_basics.md"
+  },
+  {
+    "id": "nps-014",
+    "category": "nps",
+    "persona": "29M, aggressive investor, 100% equity MF portfolio, considering NPS for diversification",
+    "query": "I'm 29, all my investments are in equity mutual funds (index + flexi-cap). I know I should have some debt allocation but I hate debt MFs — taxed at slab rate, mediocre returns. Someone suggested NPS as my debt component: put ₹50K/year in NPS with 100% corporate bonds or G-sec allocation. The logic is: (1) tax deduction on entry via 80CCD(1B), (2) grows tax-free inside, (3) 60% withdrawal is tax-free. Is this a smart hack to get tax-efficient debt exposure?",
+    "user_id": 1,
+    "expected_output": "This is actually a legit strategy and underrated. NPS corporate bond funds have returned 8-9% historically. With entry tax benefit + tax-free growth + tax-free exit on 60%, effective post-tax return is significantly better than any debt MF. The catch: 40% annuity portion and lock-in till 60.",
+    "expected_output_score": 47,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_investment.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_investment.md"
+  },
+  {
+    "id": "nps-015",
+    "category": "nps",
+    "persona": "62M, just retired, hasn't withdrawn from NPS yet, confused about deferral",
+    "query": "I retired at 60 from a private company. I'm now 62. I haven't submitted any exit request for NPS because I have EPF and other savings to live on. My NPS corpus is ₹22L and still invested (mostly equity). Questions: (1) Is there a deadline to withdraw? (2) Is my money still growing? (3) Can I keep it till 75? (4) If I die before withdrawing, what happens — does family get it all or do they also have to buy annuity? I want to let it compound as long as possible.",
+    "user_id": 1,
+    "expected_output": "Yes, you can defer withdrawal till age 75 (recently extended to 85 for non-govt). Your money stays invested and continues to grow. No deadline pressure. This is actually smart if you don't need it immediately.",
+    "expected_output_score": 39,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_exit_rules.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_exit_rules.md"
+  },
+  {
+    "id": "nps-016",
+    "category": "nps",
+    "persona": "27M, confused between NPS Tier 2 and liquid mutual fund",
+    "query": "I opened NPS Tier 1 for tax benefit. Now I see there's Tier 2 which is basically an open-ended investment with no lock-in. I can withdraw anytime. But it has no tax benefit (I'm private sector). So why would anyone use NPS Tier 2 over a liquid mutual fund or even a flexi-cap fund? The only thing I can think of is lower expense ratio. Am I missing something? Is there any scenario where Tier 2 makes sense for private employees?",
+    "user_id": 1,
+    "expected_output": "For private sector employees, NPS Tier 2 has almost zero advantage over mutual funds. No tax benefit, no special treatment. The only edge is ultra-low expense ratio (0.01% vs 0.5-1% for MFs). Over very long periods this matters, but you lose the flexibility of choosing from thousands of MF schemes.",
+    "expected_output_score": 36,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_basics.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_basics.md"
+  },
+  {
+    "id": "nps-017",
+    "category": "nps",
+    "persona": "40M, doctor with private practice, high income, looking for retirement + tax planning",
+    "query": "I'm a 40-year-old doctor running my own clinic. Income from practice is around 50-60L/year (after expenses, before tax). I'm in 30% bracket + surcharge. I already max out 80C with PPF+insurance. Looking at NPS for additional tax saving. As self-employed, I've heard my 80CCD(1) limit is 20% of gross income — that's ₹10-12L! Is that right? Can I really put ₹10L+ in NPS and claim deduction? What's the catch?",
+    "user_id": 1,
+    "expected_output": "Yes, for self-employed individuals, 80CCD(1) allows deduction up to 20% of gross total income. BUT this is within the overall ₹1.5L ceiling of 80CCE (Section 80C+80CCC+80CCD(1) combined). So if your 80C is already full, 80CCD(1) gives you ZERO additional benefit. The only extra is 80CCD(1B) = ₹50,000.",
+    "expected_output_score": 58,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_tax.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_tax.md"
+  },
+  {
+    "id": "nps-018",
+    "category": "nps",
+    "persona": "36M, recently switched from old to new tax regime, has existing NPS account",
+    "query": "I'm 36, was on old regime, used to claim 80CCD(1B) ₹50K deduction every year. This year I switched to new regime because my HRA and other deductions weren't enough to justify old regime. Now the ₹50K NPS deduction is gone. Should I stop voluntary contributions entirely? My employer still puts 10% under 80CCD(2) which works in new regime. But my own ₹50K/year — is there any reason to continue? The money is locked till 60, and without tax benefit, why not just do MFs?",
+    "user_id": 1,
+    "expected_output": "Without 80CCD(1B), voluntary NPS loses its primary appeal. The only remaining advantages are: (1) ultra-low expense ratio, (2) tax-free growth inside NPS, (3) 60% tax-free withdrawal at 60. But these don't compensate for 24-year lock-in when MFs give similar returns with full liquidity.",
+    "expected_output_score": 41,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_tax.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_tax.md"
+  },
+  {
+    "id": "nps-019",
+    "category": "nps",
+    "persona": "48F, single, no dependents, planning early retirement at 55",
+    "query": "I'm 48F, single, no kids. I want to retire at 55 (FIRE). I have ₹18L in NPS accumulated over 12 years. If I exit at 55, that's premature exit — I've heard 80% must go to annuity which is insane. I'd rather have that money in my SWP from mutual funds giving me 5-6% withdrawal rate. Is there any way to avoid the 80% annuity rule on premature exit? Should I just stop contributing and let it sit till 60? Or is there a workaround?",
+    "user_id": 1,
+    "expected_output": "Your best bet: DON'T exit at 55. Stop contributing, let the corpus sit till 60. At 60, normal exit rules apply — 60% lump sum (tax-free) + 40% annuity. Or with new rules, potentially 80% lump sum via SLW. The 5-year wait from 55 to 60 saves you from the brutal premature exit penalty.",
+    "expected_output_score": 53,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_exit_rules.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_exit_rules.md"
+  },
+  {
+    "id": "nps-020",
+    "category": "nps",
+    "persona": "31M, techie, wants to compare NPS fund managers and switch",
+    "query": "I'm in NPS for 4 years, currently with SBI Pension Fund. I see HDFC Pension and UTI Retirement have given better equity returns over 5-10 years. Can I switch my fund manager? Will my existing corpus move to the new fund manager or only future contributions? Is there any cost or lock-in for switching? How often can I switch? I want to move to whoever has the best equity track record.",
+    "user_id": 1,
+    "expected_output": "You can switch fund manager once per financial year. Your ENTIRE corpus (not just future contributions) moves to the new fund manager. No cost, no exit load. Just log into CRA portal and submit the request. Takes 3-4 working days.",
+    "expected_output_score": 42,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_fund_performance.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_fund_performance.md"
+  },
+  {
+    "id": "nps-021",
+    "category": "nps",
+    "persona": "34M, army officer, mandatory NPS, worried about corpus adequacy",
+    "query": "I'm an army officer, 34, joined in 2014 (post-2004 so NPS applies). My NPS corpus is only ₹8L after 10 years. My contribution is 10% of basic + DA, government matches 14%. But basic pay in army is lower than private sector. I'll retire at 54 (premature retirement) or 60 (full service). At this rate, my corpus at 54 will be maybe ₹40-50L. After 40% annuity, I'll get ₹16-20L for pension. Monthly pension from that = ₹8-10K. That's nothing! What can I do to supplement? Should I increase voluntary contribution?",
+    "user_id": 1,
+    "expected_output": "The NPS corpus for military/govt is indeed inadequate as sole retirement income. But remember: you'll also get other retirement benefits — gratuity, ECHS healthcare, canteen facilities, accommodation allowance. NPS pension is supplementary, not your only income.",
+    "expected_output_score": 37,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_investment.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_investment.md"
+  },
+  {
+    "id": "nps-022",
+    "category": "nps",
+    "persona": "29F, HR professional, tasked with setting up corporate NPS for her company",
+    "query": "I'm in HR at a mid-size IT company (200 employees). Management wants to offer NPS as part of CTC restructuring to save tax for both company and employees. I need to understand: (1) How does corporate NPS registration work? (2) Do we go through a PoP (Point of Presence) like a bank? (3) Can employees choose their own fund manager or is it company-wide? (4) What's the employer's compliance burden? (5) Can employees opt out? We're currently only doing EPF. Any HR folks who've implemented this — what are the gotchas?",
+    "user_id": 1,
+    "expected_output": "You register as 'Corporate' through a PoP (any major bank — SBI, ICICI, HDFC, Kotak all do it). The company gets a Corporate Registration Number. Each employee gets individual PRAN. Employees CAN choose their own fund manager and allocation — it's not company-wide.",
+    "expected_output_score": 31,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_basics.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_basics.md"
+  },
+  {
+    "id": "nps-023",
+    "category": "nps",
+    "persona": "44M, lost job, needs emergency funds, has ₹15L in NPS",
+    "query": "I'm 44, just got laid off. I have ₹15L in NPS (been contributing for 9 years). I have 3 months of expenses in savings and that's it. My MF portfolio is down 20% so I don't want to redeem at a loss. Can I access my NPS money? I know there's partial withdrawal but it's only for specific reasons — job loss isn't one of them. This is exactly why people hate NPS — when you actually need money, it's locked away. Any workaround?",
+    "user_id": 1,
+    "expected_output": "Partial withdrawal from NPS is allowed only for: (1) children's higher education, (2) children's marriage, (3) purchase/construction of house, (4) treatment of critical illness (self/spouse/children/parents), (5) skill development/re-skilling. Job loss is NOT a valid reason. You're stuck.",
+    "expected_output_score": 48,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_exit_rules.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_exit_rules.md"
+  },
+  {
+    "id": "nps-024",
+    "category": "nps",
+    "persona": "52M, comparing annuity providers, about to retire",
+    "query": "I'm 52, will retire at 60. Starting to research annuity options for the mandatory NPS annuity portion. I know I'll have to buy annuity with at least 40% of corpus. The options are overwhelming — life annuity, joint life, with return of purchase price, increasing annuity, etc. Which provider gives the highest monthly pension? Are rates fixed at purchase or can they change? Can I split between two providers? What if the insurance company goes bankrupt — is my annuity safe?",
+    "user_id": 1,
+    "expected_output": "Annuity rates as of 2025 (approximate, for ₹10L purchase, age 60, single life without RoPP): LIC ~6.2%, SBI Life ~6.5%, HDFC Life ~6.4%, ICICI Pru ~6.3%, Star Union Dai-ichi ~6.6%. Rates change quarterly. You lock in at purchase — they never change after that. So timing matters.",
+    "expected_output_score": 39,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_exit_rules.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_exit_rules.md"
+  },
+  {
+    "id": "nps-025",
+    "category": "nps",
+    "persona": "23M, just started career, parents asking him to start NPS immediately",
+    "query": "I'm 23, just started my first job (6 LPA). My dad (retired govt employee) is insisting I open NPS immediately because 'the earlier you start, the more you'll have at 60.' I get the compounding argument but I have other priorities — building emergency fund, saving for a bike, maybe MBA in 2-3 years. Locking ₹50K/year for 37 years when I might need it for education or a house feels wrong. My friends say just do SIP in mutual funds. Who's right — my dad or my friends?",
+    "user_id": 1,
+    "expected_output": "Your friends are right FOR NOW. At 23 with 6 LPA, your priorities should be: (1) 6-month emergency fund in liquid fund, (2) term insurance if you have dependents, (3) health insurance, (4) start equity SIP for medium-term goals. NPS can wait till you're 28-30 with stable income and clear that you won't need the money.",
+    "expected_output_score": 55,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_basics.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_basics.md"
+  },
+  {
+    "id": "nps-026",
+    "category": "nps",
+    "persona": "34M, private sector, aggressive equity investor, deeply skeptical of government",
+    "query": "I was invested in SGBs because the government promised tax-free maturity. Then they retroactively taxed secondary market SGBs. EPF contributions above 2.5L are now taxable — that was also changed after people had already committed money. NPS has to survive 6 governments and 30 budgets. At some point the corpus will be in trillions and some FM will tax it. I can match NPS returns with an aggressive equity MF portfolio anyway. Why should I lock money for 30 years in a product where the rules can change anytime? At least with MFs I have full control and can react to policy changes.",
+    "user_id": 1,
+    "expected_output": "This is the real reason NPS hasn't gained traction. Even a former FM (Arun Jaitley) said in Parliament: 'EPFO doesn't have investors, EPFO has hostages.' NPS is the same — once your money is in, you're at the mercy of whoever is in power 20 years from now.",
+    "expected_output_score": 459,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_tax.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_tax.md"
+  },
+  {
+    "id": "nps-027",
+    "category": "nps",
+    "persona": "31M, software engineer, MF-maximalist, rejects NPS entirely",
+    "query": "I've done the math. NPS equity returns ~12-13% CAGR. Nifty 50 index fund returns ~12-14% CAGR. After accounting for NPS's 0.01% expense ratio advantage vs my index fund's 0.2%, the difference over 30 years is maybe 5-7% extra corpus. But NPS takes away: (1) liquidity for 30 years, (2) forces 20-40% into a 5% annuity at exit, (3) limits me to 75% equity max (lifecycle funds reduce this as I age), (4) gives me no control over which stocks I'm in. The tax benefit under 80CCD(1B) is ₹15,600/year saved (at 30% bracket) — that's the price of locking ₹50K for 30 years. I'd rather pay the tax and keep my freedom. What am I missing?",
+    "user_id": 1,
+    "expected_output": "You're not missing much honestly. For someone who is financially disciplined and will actually stay invested in equity for 30 years without panic-selling, NPS adds very little. The real value of NPS is for people who LACK discipline — the lock-in forces them to stay invested through crashes. If that's not you, MFs win.",
+    "expected_output_score": 67,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_basics.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_basics.md"
+  },
+  {
+    "id": "nps-028",
+    "category": "nps",
+    "persona": "39M, senior manager, 52 LPA CTC, uses NPS strategically for surcharge optimization",
+    "query": "I'm 39, CTC 52 LPA. Without NPS, my taxable income crosses ₹50L and I pay 10% surcharge on entire tax — that's roughly ₹1.1L extra tax. My company allows up to 14% of basic as employer NPS contribution under 80CCD(2). I route ₹5.2L/year into NPS this way. This brings my taxable income below ₹50L, saving me the surcharge. The ₹5.2L grows tax-free in NPS equity. I also do ₹50K voluntary under 80CCD(1B) on old regime. Total NPS: ₹5.7L/year. I treat this as my 'untouchable retirement layer' and do aggressive MF SIPs separately for pre-60 goals. Is there any flaw in this strategy? Am I over-exposed to NPS?",
+    "user_id": 1,
+    "expected_output": "This is the textbook optimal NPS use case. Surcharge avoidance + 80CCD(2) is the highest-ROI tax play available to high earners. Your effective 'return' on that ₹5.2L in year 1 is 10% surcharge saved + 30% marginal rate avoided = 40%+ instant return. No investment gives that.",
+    "expected_output_score": 52,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_tax.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_tax.md"
+  },
+  {
+    "id": "nps-029",
+    "category": "nps",
+    "persona": "28F, daughter of deceased government employee, struggling with NPS death claim",
+    "query": "My mother was a state government employee, died in Jan 2025. Her NPS corpus was ₹22L. I'm the nominee. I submitted the death claim form with death certificate, PRAN card, nominee documents to her department's DDO in Feb 2025. It's now July 2026 — 18 months — and I haven't received a single rupee. The DDO says 'it's under process.' I've called CRA (Protean) — they say claim not received from nodal office. The nodal office says they forwarded it. Everyone points fingers. Meanwhile I have my mother's home loan EMI running. I've heard if you go directly they only give 30% lump sum and 70% as pension to nominee. Is that true? What are my actual rights? How do I escalate?",
+    "user_id": 1,
+    "expected_output": "For death before 60 (in-service death), nominee gets 100% of corpus as lump sum. There is NO mandatory annuity for death claims. If anyone tells you 70% goes to pension, they're either lying or incompetent. Cite PFRDA circular PFRDA/2024/02/SUP-CRA/01 — it clearly states nominee gets full corpus as lump sum.",
+    "expected_output_score": 48,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_exit_rules.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_exit_rules.md"
+  },
+  {
+    "id": "nps-030",
+    "category": "nps",
+    "persona": "60M, just retired, ₹1.2Cr NPS corpus, wants to structure 25-year retirement income",
+    "query": "Just retired at 60. NPS corpus is ₹1.2Cr. I can take 60% (₹72L) as lump sum and must annuitize 40% (₹48L). But I don't want to blow the ₹72L lump sum — I need it to generate income for 25+ years. What's the best strategy? Should I put the lump sum in SWP from balanced/hybrid MFs? Or FD ladder? Or the new Systematic Lump Sum Withdrawal option where I keep it inside NPS? And for the ₹48L annuity — which option gives best monthly income? I need at least ₹50K/month total from all sources to maintain my lifestyle.",
+    "user_id": 1,
+    "expected_output": "Split strategy: (1) ₹48L annuity at ~6.5% = ₹26K/month (joint life with RoPP). (2) ₹72L lump sum → put ₹20L in Senior Citizen Savings Scheme (8.2%, quarterly payout = ₹41K/quarter). Remaining ₹52L in SWP from balanced advantage fund at 5% withdrawal = ₹21.5K/month. Total: ₹26K + ₹14K + ₹21.5K = ~₹61K/month. Adjust as SCSS matures.",
+    "expected_output_score": 47,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_exit_rules.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_exit_rules.md"
+  },
+  {
+    "id": "nps-031",
+    "category": "nps",
+    "persona": "37M, stopped NPS contributions 3 years ago, account frozen/dormant",
+    "query": "I was contributing to NPS through my previous employer (corporate NPS). Left that job 3 years ago. New company doesn't offer NPS. I completely forgot about it. Logged into CRA portal today — account status shows 'Frozen'. Corpus is ₹4.8L sitting there. Questions: (1) Is my money still invested and growing even though account is frozen? (2) How do I unfreeze it? (3) Do I need to pay penalty or arrears? (4) Can I convert it from corporate to individual (All Citizens) model? (5) Should I even bother reactivating or just leave it till 60?",
+    "user_id": 1,
+    "expected_output": "Yes, your money is still invested and growing even in frozen state. Freezing only means you can't make new contributions or change allocation — the existing corpus continues to earn returns. So no urgency to unfreeze if you don't plan to contribute more.",
+    "expected_output_score": 44,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_basics.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_basics.md"
+  },
+  {
+    "id": "nps-032",
+    "category": "nps",
+    "persona": "56M, risk-averse, heard about NPS Sanchay guaranteed return scheme",
+    "query": "I'm 56, retiring at 60. My NPS corpus is ₹32L, currently in lifecycle fund (auto choice). I'm nervous about a market crash wiping out my corpus right before retirement. I heard about 'NPS Sanchay' — a new guaranteed return option within NPS. How does it work? Can I shift my existing corpus into it? What return does it guarantee? Is it like a fixed deposit inside NPS? I want zero market risk for these last 4 years.",
+    "user_id": 1,
+    "expected_output": "NPS Sanchay is a new scheme launched by PFRDA for subscribers who want capital protection near retirement. It offers a minimum guaranteed return (currently around 7.1%) on contributions. Think of it as a debt-heavy scheme with a floor on returns — you won't lose money but upside is capped.",
+    "expected_output_score": 38,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_investment.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_investment.md"
+  },
+  {
+    "id": "nps-033",
+    "category": "nps",
+    "persona": "45M, central govt employee, confused between UPS and NPS after new Unified Pension Scheme announcement",
+    "query": "I'm 45, central government employee, joined in 2010 (NPS mandatory). The government announced UPS (Unified Pension Scheme) in 2024 — guaranteed 50% of average basic pay as pension if you serve 25 years. I have 15 years of service, 15 more to go. I'm eligible to switch. But I'm confused: (1) UPS gives guaranteed pension but is it actually better than NPS corpus at 60? (2) What happens to my existing NPS corpus if I switch? (3) Is UPS just old pension scheme (OPS) repackaged? (4) My NPS has ₹18L corpus growing at 12% — if I stay, it could be ₹80L+ by 60. UPS pension would be ~₹50K/month. Which is better?",
+    "user_id": 1,
+    "expected_output": "Quick math: UPS gives 50% of average basic of last 12 months as pension (if 25+ years service). If your basic at retirement is ₹1L, pension = ₹50K/month for life. With NPS at ₹80L corpus: 60% lump sum (₹48L) + 40% annuity (₹32L at 6% = ₹16K/month). NPS pension is much lower but you get a large lump sum. UPS has no lump sum (only gratuity separately).",
+    "expected_output_score": 45,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_basics.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_basics.md"
+  },
+  {
+    "id": "nps-034",
+    "category": "nps",
+    "persona": "65M, died intestate, family discovering NPS inheritance is tax-free vs MF inheritance",
+    "query": "My father (65M) passed away last month. He had ₹45L in NPS (hadn't withdrawn yet, was deferring) and ₹60L in mutual funds (equity, held 10+ years). As nominees, we're discovering a massive tax difference: NPS nominee gets 100% corpus TAX-FREE as lump sum. But for the ₹60L in MFs, we have to pay LTCG on the gains above ₹1.25L — the cost basis resets to ZERO for inherited MFs (no step-up in cost basis after 2024 amendment). We're looking at ₹8-10L in LTCG tax on the MF inheritance. Is this really how it works? Why is NPS inheritance so much more tax-efficient than MFs?",
+    "user_id": 1,
+    "expected_output": "Yes, this is correct and it's one of NPS's most underrated advantages. On death of subscriber (before or after 60, whether withdrawn or not), nominee receives 100% of corpus as lump sum — completely tax-free under Section 10(12A). No annuity obligation for nominee either. This applies regardless of corpus size.",
+    "expected_output_score": 56,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_exit_rules.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_exit_rules.md"
+  },
+  {
+    "id": "nps-035",
+    "category": "nps",
+    "persona": "32M, salaried, invests 55% of salary in MFs, questioning the 10% employer NPS",
+    "query": "I'm 32, earning 18 LPA. I invest about 55% of my take-home in mutual funds (index + flexi-cap + international). My employer contributes 10% of basic to NPS as part of CTC. That's roughly ₹1.5L/year going into NPS that I can't touch till 60. My MF portfolio is already my retirement plan — I'm disciplined, I don't redeem, I've stayed invested through 2020 and 2024 crashes. So NPS adds nothing behaviorally for me. It's just ₹1.5L/year locked away that could be in my MF SIPs instead. The tax saving under 80CCD(2) is nice but is it worth 28 years of illiquidity? Can I even opt out of employer NPS?",
+    "user_id": 1,
+    "expected_output": "Think of it differently. Don't count NPS in your financial plan at all. Treat it as a bonus you'll get at 60. Your MFs are your real retirement corpus. NPS is the cherry on top — ₹1.5L/year for 28 years at 10% = ₹2.5Cr you weren't counting on. That's a nice surprise at 60, not 'dead money'.",
+    "expected_output_score": 42,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_investment.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_investment.md"
+  },
+  {
+    "id": "nps-036",
+    "category": "nps",
+    "persona": "29M, opened NPS Tier 1 voluntarily 3 years ago for tax saving, now wants out",
+    "query": "I'm 29, opened NPS Tier 1 account voluntarily through eNPS in 2023 to claim ₹50K deduction under 80CCD(1B). Was on old regime then. Contributed ₹50K/year for 3 years = ₹1.5L total contributions. Corpus is now ₹1.8L with returns. This year I switched to new regime — so 80CCD(1B) benefit is gone. I don't want to keep contributing to a locked product with no tax benefit. Can I exit? What are my options? I've only been in for 3 years — premature exit needs 5 years minimum right? Am I stuck? Can I at least stop contributing and let it sit?",
+    "user_id": 1,
+    "expected_output": "You need minimum 5 years to do premature exit. Since you've only done 3 years, you cannot exit yet. BUT you can simply stop contributing — there's no penalty for not contributing. Your account will become 'frozen' after a year of non-contribution but your money stays invested and grows. At the 5-year mark, you can then do premature exit.",
+    "expected_output_score": 44,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_basics.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_basics.md"
+  },
+  {
+    "id": "nps-037",
+    "category": "nps",
+    "persona": "46M, seen family members go broke in retirement despite good incomes, advocates NPS lock-in",
+    "query": "I'm 46. In my extended family, I've seen 4-5 people who earned 1-2L/month in their prime but are now dependent on children at 65-70. What happened? Children's weddings (₹30-50L each), a 'business opportunity' that failed, upgrading to a bigger house at 50, medical emergencies. They all had MFs and FDs — but because the money was accessible, it got spent. The only ones doing well are those with government pensions or rental income — both are illiquid/locked by nature. This is why I put 14% in NPS and tell everyone to do the same. The lock-in IS the product. Am I wrong?",
+    "user_id": 1,
+    "expected_output": "You're not wrong for the average person. The behavioral finance research is clear: most people can't maintain a 30-year SIP without touching it. NPS solves this by removing the option to withdraw. But for the financially disciplined minority who genuinely won't touch their MFs, NPS adds lock-in without proportional benefit.",
+    "expected_output_score": 55,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_investment.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_investment.md"
+  },
+  {
+    "id": "nps-038",
+    "category": "nps",
+    "persona": "33M, wants to use NPS for tax-free rebalancing between equity and debt",
+    "query": "I just learned that NPS allows you to change asset allocation (equity/corporate bonds/G-sec) up to 4 times per year WITHOUT triggering any capital gains tax. In mutual funds, if I want to move ₹10L from equity to debt, I pay 12.5% LTCG on gains. Inside NPS, the same switch is completely tax-free. Is this really how it works? Can I use this strategically — go heavy equity in crashes, shift to debt near retirement — all without tax drag? What are the limitations? Does the 75% equity cap apply to switches too?",
+    "user_id": 1,
+    "expected_output": "Yes, this is correct and it's one of NPS's most underappreciated features. You can change your asset allocation (E:C:G ratio) or switch fund managers up to 4 times per financial year. No capital gains tax on the switch. Your entire corpus moves to the new allocation. This is genuinely unique — no other Indian investment product offers tax-free rebalancing.",
+    "expected_output_score": 47,
+    "expected_tools": [
+      {
+        "name": "read",
+        "args": {
+          "file": "nps_investment.md"
+        }
+      }
+    ],
+    "expected_skill_file": "nps_investment.md"
+  }
+]

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "mf_001",
+    "category": "mf_lookup",
+    "query": "What are the returns on Parag Parikh Flexi Cap Fund?",
+    "user_id": 1,
+    "expected_tools": [
+      {"name": "mf_search", "args": {"query": "Parag Parikh Flexi Cap"}},
+      {"name": "mf_analyze", "args": {}}
+    ]
+  },
+  {
+    "id": "mf_002",
+    "category": "mf_lookup",
+    "query": "Is SBI Small Cap Fund risky? Show me the volatility and max drawdown.",
+    "user_id": 1,
+    "expected_tools": [
+      {"name": "mf_search", "args": {"query": "SBI Small Cap"}},
+      {"name": "mf_analyze", "args": {}}
+    ]
+  },
+  {
+    "id": "mf_003",
+    "category": "mf_lookup",
+    "query": "If I had started a monthly SIP of Rs 5000 in Quant Small Cap Fund 3 years ago, what would it be worth now?",
+    "user_id": 1,
+    "expected_tools": [
+      {"name": "mf_search", "args": {"query": "Quant Small Cap"}},
+      {"name": "mf_analyze", "args": {}}
+    ]
+  }
+]
