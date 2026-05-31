@@ -531,6 +531,7 @@ class ACPManager:
             stderr=asyncio.subprocess.PIPE,
             cwd=self._cwd,
             env=env,
+            limit=10 * 1024 * 1024,  # 10MB line buffer — kiro-cli emits large JSON-RPC lines
         )
 
         log.info(
