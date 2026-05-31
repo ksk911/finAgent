@@ -190,6 +190,10 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
         tool_calls: list[dict] = []
         thinking_steps: list[str] = []
         actions: list[dict] = []
+        # Timeline preserves the sequential order of text segments, tool calls, and actions
+        timeline: list[dict] = []
+        # Track current text segment index for grouping consecutive text chunks
+        _current_text_idx: int | None = None
 
         async for event in mgr.prompt(session_result.session_id, wrapped_prompt):
             # Translate the event to SSE strings
@@ -205,6 +209,12 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
                         text = ""
                     if text:
                         assistant_text_chunks.append(text)
+                        # Append to current text segment or start a new one
+                        if _current_text_idx is not None and timeline[_current_text_idx]["kind"] == "text":
+                            timeline[_current_text_idx]["content"] += text
+                        else:
+                            _current_text_idx = len(timeline)
+                            timeline.append({"kind": "text", "content": text})
 
                 # Track tool calls for persistence
                 if event.kind == "tool_call":
@@ -224,13 +234,18 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
                         # Deduplicate consecutive identical steps
                         if not thinking_steps or thinking_steps[-1] != step_text:
                             thinking_steps.append(step_text)
+                            timeline.append({"kind": "tool_status", "label": step_text})
+                            _current_text_idx = None  # Next text starts a new segment
 
                 # Track UI actions for persistence
                 if sse_event.startswith("[ACTION:"):
                     m = re.match(r'^\[ACTION:(\w+)\]\s*(.+)$', sse_event, re.DOTALL)
                     if m:
                         try:
-                            actions.append({"type": m.group(1), "data": json.loads(m.group(2))})
+                            action_data = {"type": m.group(1), "data": json.loads(m.group(2))}
+                            actions.append(action_data)
+                            timeline.append({"kind": "action", "type": m.group(1), "data": action_data["data"]})
+                            _current_text_idx = None  # Next text starts a new segment
                         except (json.JSONDecodeError, ValueError):
                             pass
 
@@ -240,14 +255,16 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
             if event.kind == "end_turn":
                 assistant_text = "".join(assistant_text_chunks)
                 if assistant_text:
-                    # Build metadata with thinking steps and actions for reload
+                    # Build metadata with timeline for sequential rendering on reload
                     msg_meta: dict | None = None
-                    if thinking_steps or actions:
+                    if thinking_steps or actions or timeline:
                         msg_meta = {}
                         if thinking_steps:
                             msg_meta["thinking_steps"] = thinking_steps
                         if actions:
                             msg_meta["actions"] = actions
+                        if timeline:
+                            msg_meta["timeline"] = timeline
                     save_message(conversation_id, "assistant", assistant_text, meta=msg_meta)
 
                 # Persist tool call records as metadata on a separate message

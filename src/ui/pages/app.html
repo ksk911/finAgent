@@ -1812,12 +1812,56 @@ async function loadChatHistory() {
       const box = $('chat-box');
       if (box.querySelectorAll('.chat-msg').length > 0) return; // already populated
       data.messages.filter(m => m.content !== '__init__').forEach(m => {
-        const msgEl = addMsg(m.content, m.role === 'user' ? 'user' : 'agent');
-        if (m.role !== 'user' && m.metadata && m.metadata.actions) {
-          const actionsEl = document.createElement('div');
-          actionsEl.className = 'action-results mt-2 flex flex-col gap-2';
-          msgEl.prepend(actionsEl);
-          m.metadata.actions.forEach(a => renderActionComponent(a.type, a.data, actionsEl));
+        if (m.role === 'user') { addMsg(m.content, 'user'); return; }
+        if (m.role === 'tool') return; // tool messages are internal, skip
+        // Agent message — render sequentially using timeline if available
+        const meta = m.metadata || {};
+        if (meta.timeline && meta.timeline.length > 0) {
+          // Use timeline for sequential rendering
+          const msgEl = addMsg('', 'agent');
+          const msgWrap = document.createElement('div'); msgWrap.className = 'flex gap-2 items-start';
+          const icon = document.createElement('span'); icon.className = 'text-lg mt-0.5'; icon.textContent = '🤖';
+          const msgBody = document.createElement('div'); msgBody.className = 'flex-1 min-w-0 flex flex-col gap-1';
+          msgWrap.append(icon, msgBody);
+          msgEl.innerHTML = ''; msgEl.appendChild(msgWrap);
+          meta.timeline.forEach(entry => {
+            if (entry.kind === 'tool_status') {
+              const toolEl = document.createElement('div');
+              toolEl.className = 'tool-status-item flex items-center gap-1.5 text-[11px] text-gray-500 py-0.5';
+              toolEl.innerHTML = `<span class="status-icon"><span class="text-emerald-400">✓</span></span><span>${esc(entry.label)}</span>`;
+              msgBody.appendChild(toolEl);
+            } else if (entry.kind === 'action') {
+              const actionContainer = document.createElement('div');
+              actionContainer.className = 'action-result-item my-1';
+              msgBody.appendChild(actionContainer);
+              renderActionComponent(entry.type, entry.data, actionContainer);
+            } else if (entry.kind === 'text') {
+              const textEl = document.createElement('div');
+              textEl.className = 'chat-text max-w-none prose prose-sm prose-emerald';
+              textEl.innerHTML = md(entry.content);
+              msgBody.appendChild(textEl);
+            }
+          });
+        } else {
+          // Fallback for older messages without timeline — use legacy rendering
+          const msgEl = addMsg(m.content, 'agent');
+          if (meta.thinking_steps && meta.thinking_steps.length > 0) {
+            const stepsEl = document.createElement('div');
+            stepsEl.className = 'thinking-steps-summary mb-2 text-[11px] text-gray-400 flex flex-wrap gap-x-2 gap-y-0.5';
+            meta.thinking_steps.forEach(step => {
+              const chip = document.createElement('span');
+              chip.className = 'inline-flex items-center gap-0.5';
+              chip.innerHTML = `<span class="text-emerald-400">✓</span> ${esc(step)}`;
+              stepsEl.appendChild(chip);
+            });
+            msgEl.prepend(stepsEl);
+          }
+          if (meta.actions && meta.actions.length > 0) {
+            const actionsEl = document.createElement('div');
+            actionsEl.className = 'action-results mt-2 flex flex-col gap-2';
+            msgEl.prepend(actionsEl);
+            meta.actions.forEach(a => renderActionComponent(a.type, a.data, actionsEl));
+          }
         }
       });
     }
@@ -1831,14 +1875,15 @@ $('chat-form').addEventListener('submit', async (e) => {
   if (isDemo) { addMsg(q, 'user'); addMsg('Please **Sign In** to chat with AI about your own portfolio. Demo mode is view-only.', 'agent'); $('chat-input').value = ''; return; }
   $('chat-input').value = ''; $('chat-input').style.height = 'auto'; addMsg(q, 'user');
   trackEvent('chat_message', { query_length: q.length });
-  // Create structured message with 3 zones: status, chat text, action results
+  // Create sequential message layout — events append in order
   const msgWrap = document.createElement('div'); msgWrap.className = 'flex gap-2 items-start';
   const icon = document.createElement('span'); icon.className = 'text-lg mt-0.5'; icon.textContent = '🤖';
-  const msgBody = document.createElement('div'); msgBody.className = 'flex-1 min-w-0';
+  const msgBody = document.createElement('div'); msgBody.className = 'flex-1 min-w-0 flex flex-col gap-1';
+  // Transient status indicator (shown during tool execution, replaced when done)
   const statusEl = document.createElement('div'); statusEl.className = 'action-status hidden mb-1';
-  const actionsEl = document.createElement('div'); actionsEl.className = 'action-results mt-2 flex flex-col gap-2';
+  // Initial thinking indicator
   const chatEl = document.createElement('div'); chatEl.className = 'chat-text max-w-none prose prose-sm prose-emerald';
-  msgBody.append(statusEl, actionsEl, chatEl);
+  msgBody.append(statusEl, chatEl);
   msgWrap.append(icon, msgBody);
   const msgEl = addMsg('', 'agent');
   msgEl.innerHTML = ''; msgEl.appendChild(msgWrap);
@@ -1847,24 +1892,97 @@ $('chat-form').addEventListener('submit', async (e) => {
     const fd = new FormData(); fd.append('query', q);
     if (window._activeConversationId) fd.append('conversation_id', window._activeConversationId);
     const res = await fetch('/chat/stream', { method: 'POST', body: fd });
-    const reader = res.body.getReader(); const decoder = new TextDecoder(); let full = ''; let _sseBuf = [];
+    const reader = res.body.getReader(); const decoder = new TextDecoder();
+    let _sseBuf = [];
+    let _thinkingSteps = [];
+    // Sequential rendering state: current text element accumulates text until interrupted
+    let _currentTextEl = chatEl;
+    let _currentTextContent = '';
+    let _firstText = true; // first text chunk clears the "Analyzing..." placeholder
     while (true) {
       const {done, value} = await reader.read(); if (done) break;
       const text = decoder.decode(value);
       const lines = text.split('\n');
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
-        // SSE: blank line = end of event, join buffered data lines with \n
         if (!line.trim()) {
           if (_sseBuf.length === 0) continue;
           const d = _sseBuf.join('\n'); _sseBuf = [];
-          if (d === '[DONE]') break;
+          if (d === '[DONE]') {
+            // Finalize: convert transient status into completed chips
+            statusEl.classList.add('hidden');
+            if (_thinkingSteps.length > 0) {
+              // Find all tool-status elements and mark them as completed
+              msgBody.querySelectorAll('.tool-status-item.running').forEach(el => {
+                el.classList.remove('running');
+                el.querySelector('.status-icon').innerHTML = '<span class="text-emerald-400">✓</span>';
+                el.querySelectorAll('.thinking-dots').forEach(d => d.classList.remove('thinking-dots'));
+              });
+            }
+            break;
+          }
           if (d === '[ONBOARDING_COMPLETE]') { if (window.innerWidth > 640) setTimeout(() => switchTab('goals'), 3000); continue; }
-          if (d.startsWith('[STATUS] ')) { chatEl.innerHTML = `<span class="thinking-dots font-bold text-emerald-600">⏳ ${esc(d.slice(9))}<span>.</span><span>.</span><span>.</span></span>`; continue; }
-          if (d.startsWith('[ACTION_STATUS] ')) { statusEl.innerHTML = `<span class="thinking-dots text-xs font-bold text-blue-400">${esc(d.slice(16))}<span>.</span><span>.</span><span>.</span></span>`; statusEl.classList.remove('hidden'); continue; }
+          if (d.startsWith('[STATUS] ')) {
+            // Global status (e.g. onboarding) — show in statusEl
+            statusEl.innerHTML = `<span class="thinking-dots font-bold text-emerald-600">⏳ ${esc(d.slice(9))}<span>.</span><span>.</span><span>.</span></span>`;
+            statusEl.classList.remove('hidden');
+            continue;
+          }
+          if (d.startsWith('[ACTION_STATUS] ')) {
+            const stepText = d.slice(16).replace(/\.{3}$/, '');
+            if (stepText && !_thinkingSteps.includes(stepText)) {
+              _thinkingSteps.push(stepText);
+              // Mark previous running status as done
+              msgBody.querySelectorAll('.tool-status-item.running').forEach(el => {
+                el.classList.remove('running');
+                el.querySelector('.status-icon').innerHTML = '<span class="text-emerald-400">✓</span>';
+                el.querySelectorAll('.thinking-dots').forEach(d => d.classList.remove('thinking-dots'));
+              });
+              // If first event, clear the placeholder
+              if (_firstText) {
+                _firstText = false;
+                chatEl.remove();
+                _currentTextEl = null;
+                _currentTextContent = '';
+              }
+              // Append a new tool status element in sequence
+              const toolEl = document.createElement('div');
+              toolEl.className = 'tool-status-item running flex items-center gap-1.5 text-[11px] text-gray-500 py-0.5';
+              toolEl.innerHTML = `<span class="status-icon"><span class="thinking-dots text-blue-400">⚙️</span></span><span class="thinking-dots">${esc(stepText)}</span>`;
+              msgBody.appendChild(toolEl);
+              // Reset current text element — next text will go into a new div after this tool status
+              _currentTextEl = null;
+              _currentTextContent = '';
+            }
+            $('chat-box').scrollTop = $('chat-box').scrollHeight;
+            continue;
+          }
           if (d.startsWith('[ACTION:')) {
             const m = d.match(/^\[ACTION:(\w+)\]\s*(.+)$/s);
-            if (m) { statusEl.classList.add('hidden'); renderActionComponent(m[1], JSON.parse(m[2]), actionsEl); }
+            if (m) {
+              // Mark previous running status as done
+              msgBody.querySelectorAll('.tool-status-item.running').forEach(el => {
+                el.classList.remove('running');
+                el.querySelector('.status-icon').innerHTML = '<span class="text-emerald-400">✓</span>';
+                el.querySelectorAll('.thinking-dots').forEach(d => d.classList.remove('thinking-dots'));
+              });
+              // If first event, clear the placeholder
+              if (_firstText) {
+                _firstText = false;
+                chatEl.remove();
+                _currentTextEl = null;
+                _currentTextContent = '';
+              }
+              // Append action component in sequence
+              const actionContainer = document.createElement('div');
+              actionContainer.className = 'action-result-item my-1';
+              msgBody.appendChild(actionContainer);
+              renderActionComponent(m[1], JSON.parse(m[2]), actionContainer);
+              // Reset current text element — next text goes after the action
+              _currentTextEl = null;
+              _currentTextContent = '';
+            }
+            $('chat-box').scrollTop = $('chat-box').scrollHeight;
             continue;
           }
           if (d.startsWith('[OPTIONS] ')) {
@@ -1883,7 +2001,22 @@ $('chat-form').addEventListener('submit', async (e) => {
             } catch(e) {}
             continue;
           }
-          full += d; chatEl.innerHTML = md(full.replace(/\[OPTIONS:.*?\]/g, '')); $('chat-box').scrollTop = $('chat-box').scrollHeight;
+          // Plain text chunk — append to current text element or create new one
+          if (_firstText) {
+            _firstText = false;
+            chatEl.innerHTML = '';
+            _currentTextEl = chatEl;
+            _currentTextContent = '';
+          }
+          if (!_currentTextEl) {
+            _currentTextEl = document.createElement('div');
+            _currentTextEl.className = 'chat-text max-w-none prose prose-sm prose-emerald';
+            msgBody.appendChild(_currentTextEl);
+            _currentTextContent = '';
+          }
+          _currentTextContent += d;
+          _currentTextEl.innerHTML = md(_currentTextContent.replace(/\[OPTIONS:.*?\]/g, ''));
+          $('chat-box').scrollTop = $('chat-box').scrollHeight;
           continue;
         }
         if (line.startsWith('data: ')) { _sseBuf.push(line.slice(6)); }
