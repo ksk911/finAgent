@@ -224,8 +224,13 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(f"  {out_path} — already up to date")
 
-    print(f"  Python: {config['mcpServers']['arth-tools']['command']}")
-    print(f"  DB: {config['mcpServers']['arth-tools']['env']['ARTH_DB_PATH']}")
+    ms = config["mcpServers"]["arth-tools"]
+    if "command" in ms:
+        print(f"  Python: {ms['command']}")
+    if "url" in ms:
+        print(f"  MCP URL: {ms['url']}")
+    if "env" in ms and "ARTH_DB_PATH" in ms["env"]:
+        print(f"  DB: {ms['env']['ARTH_DB_PATH']}")
 
     return 0
 

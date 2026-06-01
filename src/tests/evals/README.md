@@ -2,17 +2,33 @@
 
 End-to-end evaluation of Arth agent responses against golden questions using LLM-as-judge.
 
+## Architecture
+
+```
+┌──────────────┐     ┌──────────────┐     ┌─────────────────┐
+│  run_eval.py │────▶│  kiro-cli    │────▶│  MCP HTTP Server │
+│  (orchestr.) │     │  (agent)     │     │  localhost:8765  │
+└──────────────┘     └──────────────┘     └─────────────────┘
+       │                    │                      │
+       │  Judge (DeepSeek)  │  Skills (nps-guide)  │  Tools (mf_search, etc.)
+       ▼                    ▼                      ▼
+```
+
+MCP server runs as a standalone HTTP process (`streamable-http` transport). All concurrent kiro-cli processes connect to the same server — no more per-process MCP spawn.
+
 ## Quick Start
 
 ```bash
 # Activate env (run from project root)
 conda activate finagent
 
-# Install agent (needed after skill/steering changes)
+# 1. Start MCP HTTP server (one-time, leave running)
+ARTH_DB_PATH=src/data/finagent.db python -m finagent.mcp_server &
+
+# 2. Install agent (needed after skill/steering changes)
 python scripts/install_arth_agent.py arth-test
 
-# .env file already has EVAL_CONCURRENCY=3 + API keys
-# run_eval.py auto-loads .env
+# 3. Run evals (.env auto-loaded with EVAL_CONCURRENCY + API keys)
 
 # Run first 5 questions
 python src/tests/evals/run_eval.py 5

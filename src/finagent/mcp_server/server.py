@@ -9,6 +9,8 @@ from mcp.server.fastmcp import FastMCP
 
 mcp = FastMCP(
     name="arth-tools",
+    host="127.0.0.1",
+    port=8765,
     instructions=(
         "Arth MCP server — Indian financial advisor domain tools.\n\n"
         "AUTHENTICATION: Every tool requires a `user_id` parameter (integer). "

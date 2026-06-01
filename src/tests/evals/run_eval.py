@@ -5,8 +5,14 @@ import json
 import os
 import sys
 from datetime import datetime
+from pathlib import Path
 
-from anthropic import Anthropic
+# Auto-load .env from project root
+from dotenv import load_dotenv
+_ENV_FILE = Path(__file__).resolve().parent.parent.parent.parent / ".env"
+load_dotenv(_ENV_FILE)
+
+from openai import OpenAI
 
 
 async def acp_prompt(proc, session_id, user_id, query):
@@ -114,7 +120,7 @@ async def spawn_agent():
         line = await asyncio.wait_for(proc.stdout.readline(), timeout=30.0)
         msg = json.loads(line)
         method = msg.get("method", "")
-        if "mcp/server_init_success" in method:
+        if "mcp/server_initialized" in method:
             mcp_ok = True
             print(f"✅ MCP connected: {msg['params'].get('serverName','?')}")
         if "mcp/server_init_failure" in method:
@@ -143,7 +149,7 @@ async def spawn_agent():
         line = await asyncio.wait_for(proc.stdout.readline(), timeout=60.0)
         msg = json.loads(line)
         method = msg.get("method", "")
-        if "mcp/server_init_success" in method:
+        if "mcp/server_initialized" in method:
             mcp_ok = True
             print(f"✅ MCP connected (late): {msg['params'].get('serverName','?')}")
         if "mcp/server_init_failure" in method:
@@ -158,7 +164,7 @@ async def spawn_agent():
             line = await asyncio.wait_for(proc.stdout.readline(), timeout=2.0)
             msg = json.loads(line)
             m = msg.get("method", "")
-            if "mcp/server_init_success" in m:
+            if "mcp/server_initialized" in m:
                 mcp_ok = True
                 print(f"✅ MCP connected (drain): {msg['params'].get('serverName','?')}")
             if "mcp/server_init_failure" in m:
@@ -231,10 +237,10 @@ def _load_skill_context(tools_used: list[str]) -> str:
 
 
 async def judge_response(query, persona, actual, expected, tools_used, trace):
-    """Score a response using Anthropic SDK (pointed at DeepSeek)."""
-    client = Anthropic(
-        api_key=os.environ.get("ANTHROPIC_AUTH_TOKEN", os.environ.get("ANTHROPIC_API_KEY", "")),
-        base_url=os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com"),
+    """Score a response using DeepSeek OpenAI-compatible endpoint with JSON mode."""
+    client = OpenAI(
+        api_key=os.environ.get("ANTHROPIC_AUTH_TOKEN", ""),
+        base_url="https://api.deepseek.com/v1",
     )
     skill_context = _load_skill_context(tools_used)
     prompt = JUDGE_PROMPT.format(
@@ -242,29 +248,22 @@ async def judge_response(query, persona, actual, expected, tools_used, trace):
         skill_context=skill_context, trace=trace,
     )
 
-    resp = client.messages.create(
-        model=os.environ.get("ANTHROPIC_DEFAULT_HAIKU_MODEL", "deepseek-v4-flash"),
-        max_tokens=256,
+    resp = client.chat.completions.create(
+        model="deepseek-chat",
+        max_tokens=300,
         temperature=0,
+        response_format={"type": "json_object"},
         messages=[{"role": "user", "content": prompt}],
     )
 
-    # Handle both TextBlock and ThinkingBlock (DeepSeek returns thinking blocks)
-    text = ""
-    for block in resp.content:
-        if hasattr(block, "text"):
-            text += block.text
-        elif hasattr(block, "thinking"):
-            text += block.thinking
-
-    # Parse JSON from response
+    text = resp.choices[0].message.content
     try:
-        start = text.find("{")
-        end = text.rfind("}") + 1
-        result = json.loads(text[start:end])
+        result = json.loads(text)
         return float(result["score"]), result.get("explanation", ""), result.get("improvement", "")
-    except (json.JSONDecodeError, KeyError, ValueError):
-        return 0.5, f"Failed to parse judge response: {text[:200]}", "Fix judge prompt to produce valid JSON"
+    except (json.JSONDecodeError, KeyError, ValueError) as e:
+        print(f"  [JUDGE PARSE ERROR] {e}")
+        print(f"  [JUDGE RAW] {text[:500]}")
+        return 0.5, f"Failed to parse: {str(e)[:200]}", f"Raw: {text[:200]}"
 
 
 async def _create_session(proc):
@@ -311,26 +310,19 @@ async def main():
     concurrency = int(os.environ.get("EVAL_CONCURRENCY", "1"))
     print(f"Running {len(cases_to_run)} NPS golden case(s) (concurrency={concurrency})...\n")
 
-    proc, _ = await spawn_agent()
-
-    # Create a session per concurrent slot
-    sessions = []
-    for _ in range(concurrency):
-        sid = await _create_session(proc)
-        sessions.append(sid)
-
     sem = asyncio.Semaphore(concurrency)
 
-    async def run_one(case, idx):
+    async def run_one(case):
         async with sem:
-            sid = sessions[idx % concurrency]
             print(f"\n{'='*60}")
             print(f"Case: {case['id']} — {case['persona']}")
             print(f"Query: {case['query'][:120]}...")
             print(f"{'='*60}")
 
+            proc = None
             tools, response = [], ""
             try:
+                proc, sid = await spawn_agent()
                 tools, _, response, trace = await acp_prompt(proc, sid, case["user_id"], case["query"])
                 print(f"[{case['id']}] Tools: {tools} | Response: {len(response)} chars")
 
@@ -346,6 +338,18 @@ async def main():
                 score, explanation, improvement = -1, f"ERROR: {e}", ""
                 print(f"[{case['id']}] ❌ FAILED: {e}")
 
+            finally:
+                if proc:
+                    try:
+                        proc.stdin.close()
+                    except Exception:
+                        pass
+                    proc.terminate()
+                    try:
+                        await asyncio.wait_for(proc.wait(), timeout=5.0)
+                    except Exception:
+                        proc.kill()
+
             return {
                 "id": case["id"], "score": score,
                 "explanation": explanation, "improvement": improvement,
@@ -353,21 +357,7 @@ async def main():
                 "expected_skill": case.get("expected_skill_file", "?"),
             }
 
-    results = list(await asyncio.gather(*[run_one(c, i) for i, c in enumerate(cases_to_run)]))
-
-    # Clean shutdown — close stdin first, then terminate
-    try:
-        proc.stdin.close()
-    except Exception:
-        pass
-    proc.terminate()
-    try:
-        await asyncio.wait_for(proc.wait(), timeout=5.0)
-    except (asyncio.TimeoutError, RuntimeError):
-        try:
-            proc.kill()
-        except Exception:
-            pass
+    results = list(await asyncio.gather(*[run_one(c) for c in cases_to_run]))
 
     passed = sum(1 for r in results if r["score"] >= 0.6)
     avg = sum(r["score"] for r in results) / len(results) if results else 0

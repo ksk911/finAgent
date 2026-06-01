@@ -56,8 +56,8 @@ def main() -> None:
     # Import the server instance (triggers tool registration via imports in server.py)
     from finagent.mcp_server.server import mcp
 
-    log.info("Starting Arth MCP server on stdio transport...")
-    mcp.run(transport="stdio")
+    log.info("Starting Arth MCP server on streamable HTTP transport (http://127.0.0.1:8765/mcp)...")
+    mcp.run(transport="streamable-http")
 
 
 if __name__ == "__main__":
