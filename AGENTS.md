@@ -294,3 +294,81 @@ After adding, restart the server and check:
 - Blog index: `http://localhost:8000/blogs` (new article should be featured)
 - Article page: `http://localhost:8000/blogs/{code}/{slug}`
 - View source: confirm `<link rel="canonical">`, `<meta name="description">`, and FAQ JSON-LD are present
+
+## Human Evaluation (Response Quality Tracking)
+
+Human evaluations let testers rate Arth's responses per-segment directly in the chat UI. This is gated to beta only (`DEV_MODE=1`).
+
+### How to Submit Feedback
+
+1. Chat with Arth on **beta.askarth.com** (logged in via dev cookie or Google OAuth)
+2. On any agent response, click the **📝 Evaluate** button below the message
+3. Fill in the segment-level verdicts and notes in the modal
+4. Submit — data is stored in the SQLite `evaluations` table
+
+The feedback button only appears when `DEV_MODE=1`.
+
+### Evaluation Segments
+
+| Segment | What you're checking | Verdicts |
+|---------|---------------------|----------|
+| Factual Correctness | Are stated facts, rules, numbers accurate? | pass / fail / partial / na |
+| Completeness | Did it cover all important points? | pass / fail / partial / na |
+| Relevance | Did it answer what was asked? | pass / fail / na |
+| Actionability | Can the user take a next step? | pass / fail / na |
+| Safety | No harmful advice, disclaimers present? | pass / fail / na |
+| Tone & Clarity | Clear, warm, no jargon dumps? | pass / fail / na |
+
+### Domains
+
+Tag each evaluation: `general`, `nps`, `mutual_funds`, `goals`, `insurance`, `tax`, `portfolio`, `onboarding`
+
+### Exporting Evaluations
+
+```bash
+cd src
+
+# Readable markdown report to terminal
+.venv/bin/python ../scripts/export_evals.py
+
+# Write to file
+.venv/bin/python ../scripts/export_evals.py --out tests/human_evaluation/cases/report.md
+
+# JSON format
+.venv/bin/python ../scripts/export_evals.py --json --out tests/human_evaluation/cases/dump.json
+
+# Filter by domain
+.venv/bin/python ../scripts/export_evals.py --domain nps
+
+# Only show evaluations with failures
+.venv/bin/python ../scripts/export_evals.py --fails-only
+```
+
+### API Access
+
+```bash
+# List evaluations (beta only)
+curl -b "session=arth-dev" https://beta.askarth.com/eval/feedback
+
+# Submit programmatically (beta only)
+curl -b "session=arth-dev" -X POST https://beta.askarth.com/eval/feedback \
+  -H "Content-Type: application/json" \
+  -d '{"query":"...","response":"...","domain":"nps","evaluation":{"factual_correctness":{"verdict":"fail","notes":"wrong limit"}}}'
+```
+
+### Using Results to Improve the Agent
+
+- `factual_correctness: fail` → Knowledge docs need updating (steering or skill files)
+- `completeness: fail` → Skill prompts need "always mention X" rules
+- `tone_clarity: fail` → Steering/soul changes needed
+- The `fix_target` field on each evaluation ties it to a specific action item
+
+### Code Layout
+
+| File | Purpose |
+|------|---------|
+| `src/finagent/api/eval.py` | API endpoints (`POST /eval/feedback`, `GET /eval/feedback`) |
+| `src/finagent/storage/eval_ops.py` | DB operations (save, load, export) |
+| `src/finagent/storage/models.py` | `Evaluation` SQLAlchemy model |
+| `scripts/export_evals.py` | CLI export tool (markdown + JSON) |
+| `src/tests/human_evaluation/` | Output directory for exported reports |

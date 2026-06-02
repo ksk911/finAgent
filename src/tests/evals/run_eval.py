@@ -7,9 +7,9 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-# Auto-load .env from project root
+# Auto-load .env from src/ directory
 from dotenv import load_dotenv
-_ENV_FILE = Path(__file__).resolve().parent.parent.parent.parent / ".env"
+_ENV_FILE = Path(__file__).resolve().parent.parent.parent / ".env"
 load_dotenv(_ENV_FILE)
 
 from openai import OpenAI
@@ -354,6 +354,7 @@ async def main():
                 "id": case["id"], "score": score,
                 "explanation": explanation, "improvement": improvement,
                 "tools": tools, "response_len": len(response),
+                "response": response,
                 "expected_skill": case.get("expected_skill_file", "?"),
             }
 
