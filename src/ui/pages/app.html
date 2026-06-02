@@ -3276,60 +3276,70 @@ function openEvalModal(query, response, msgBody) {
   if (!panel) {
     panel = document.createElement('div');
     panel.id = 'eval-panel';
-    panel.className = 'fixed top-0 right-0 h-full w-[380px] max-w-[90vw] z-[9999] bg-white border-l shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col';
+    panel.className = 'fixed top-0 right-0 h-full w-[400px] max-w-[90vw] z-[9999] bg-white border-l shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col';
     panel.innerHTML = `
-      <div class="flex items-center justify-between px-4 py-3 border-b bg-gray-50">
-        <h3 class="text-sm font-bold text-gray-900">📝 Evaluate Response</h3>
-        <button onclick="closeEvalModal()" class="text-gray-400 hover:text-gray-600 text-lg">&times;</button>
+      <div class="flex items-center justify-between px-5 py-4 border-b bg-gray-50">
+        <h3 class="text-base font-bold text-gray-900">📝 Evaluate Response</h3>
+        <button onclick="closeEvalModal()" class="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
       </div>
-      <div class="flex-1 overflow-y-auto p-4 space-y-3">
+      <div class="flex-1 overflow-y-auto p-5 space-y-4">
         <div>
-          <label class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Domain</label>
-          <select id="eval-domain" class="w-full mt-1 px-2 py-1.5 border rounded-lg text-xs">
+          <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">Domain</label>
+          <select id="eval-domain" class="w-full mt-1 px-3 py-2 border rounded-lg text-sm">
             ${EVAL_DOMAINS.map(d => '<option value="'+d+'">'+d+'</option>').join('')}
           </select>
         </div>
-        <div id="eval-segments" class="space-y-2">
+        <div id="eval-segments" class="space-y-3">
           ${EVAL_SEGMENTS.map(s => `
-            <div class="border rounded-lg p-2.5">
-              <div class="flex items-center justify-between mb-0.5">
-                <span class="text-xs font-semibold text-gray-800">${s.label}</span>
-                <select data-segment="${s.key}" class="eval-verdict px-1.5 py-0.5 text-[10px] border rounded">
+            <div class="border rounded-lg p-3">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-sm font-semibold text-gray-800">${s.label}</span>
+                <select data-segment="${s.key}" class="eval-verdict px-2 py-1 text-xs border rounded-md">
                   <option value="pass">✅ Pass</option>
                   <option value="fail">❌ Fail</option>
                   <option value="partial">⚠️ Partial</option>
                   <option value="na">— N/A</option>
                 </select>
               </div>
-              <p class="text-[9px] text-gray-400 mb-1">${s.desc}</p>
-              <input type="text" data-segment-notes="${s.key}" placeholder="Notes (what was wrong?)" class="w-full px-2 py-1 text-[11px] border rounded" />
+              <p class="text-xs text-gray-400 mb-1.5">${s.desc}</p>
+              <input type="text" data-segment-notes="${s.key}" placeholder="Notes (what was wrong?)" class="w-full px-3 py-1.5 text-sm border rounded-md" />
             </div>
           `).join('')}
         </div>
         <div>
-          <label class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Fix Target</label>
-          <input type="text" id="eval-fix-target" placeholder="e.g., nps_tax.md missing 80CCD(2)" class="w-full mt-1 px-2 py-1.5 text-xs border rounded-lg" />
+          <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">Fix Target</label>
+          <input type="text" id="eval-fix-target" placeholder="e.g., nps_tax.md missing 80CCD(2)" class="w-full mt-1 px-3 py-2 text-sm border rounded-lg" />
         </div>
         <div>
-          <label class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Expected Response (optional)</label>
-          <textarea id="eval-expected" rows="2" placeholder="What should it have said?" class="w-full mt-1 px-2 py-1.5 text-xs border rounded-lg resize-none"></textarea>
+          <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">Expected Response (optional)</label>
+          <textarea id="eval-expected" rows="2" placeholder="What should it have said?" class="w-full mt-1 px-3 py-2 text-sm border rounded-lg resize-none"></textarea>
         </div>
         <div>
-          <label class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Your Name</label>
-          <input type="text" id="eval-evaluator" placeholder="e.g., suraj" class="w-full mt-1 px-2 py-1.5 text-xs border rounded-lg" value="${localStorage.getItem('eval_name') || ''}" />
+          <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">Your Name</label>
+          <input type="text" id="eval-evaluator" placeholder="e.g., suraj" class="w-full mt-1 px-3 py-2 text-sm border rounded-lg" value="${localStorage.getItem('eval_name') || ''}" />
         </div>
       </div>
-      <div class="px-4 py-3 border-t bg-gray-50 flex gap-2">
-        <button onclick="submitEval()" class="flex-1 bg-emerald-600 text-white font-bold text-xs py-2 rounded-lg hover:bg-emerald-700 transition-colors">Submit</button>
-        <button onclick="closeEvalModal()" class="px-3 py-2 text-xs text-gray-500 border rounded-lg hover:bg-gray-100">Cancel</button>
+      <div class="px-5 py-4 border-t bg-gray-50 flex gap-2">
+        <button onclick="submitEval()" class="flex-1 bg-emerald-600 text-white font-bold text-sm py-2.5 rounded-lg hover:bg-emerald-700 transition-colors">Submit</button>
+        <button onclick="closeEvalModal()" class="px-4 py-2.5 text-sm text-gray-500 border rounded-lg hover:bg-gray-100">Cancel</button>
       </div>
     `;
     document.body.appendChild(panel);
   }
-  // Slide in
+  // Slide in panel and shrink chat to make room
   requestAnimationFrame(() => {
     panel.classList.remove('translate-x-full');
     panel.classList.add('translate-x-0');
+    // Shrink the chat widget so it's not hidden behind the panel
+    const widget = $('chat-widget');
+    if (widget) {
+      widget.dataset.evalPrevWidth = widget.style.width || '';
+      if (_chatFullscreen || widget.style.width === '100%') {
+        widget.style.width = 'calc(100% - 400px)';
+      } else {
+        widget.style.marginRight = '400px';
+      }
+    }
   });
 }
 
@@ -3338,6 +3348,16 @@ function closeEvalModal() {
   if (panel) {
     panel.classList.remove('translate-x-0');
     panel.classList.add('translate-x-full');
+  }
+  // Restore chat width
+  const widget = $('chat-widget');
+  if (widget) {
+    widget.style.marginRight = '';
+    if (_chatFullscreen || widget.dataset.evalPrevWidth === '100%') {
+      widget.style.width = '100%';
+    } else if (widget.dataset.evalPrevWidth) {
+      widget.style.width = widget.dataset.evalPrevWidth;
+    }
   }
 }
 

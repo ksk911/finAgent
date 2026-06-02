@@ -7,7 +7,7 @@ description: Look up NPS (National Pension Scheme) fund NAV, performance, histor
 
 ## Knowledge Base Reference
 
-For regulatory, tax, withdrawal, switching, and policy questions, use the `nps-advisory` skill (which calls `knowledge_search` with `domain="nps"`). This skill is only for fund performance data via `nps_lookup`.
+For regulatory, tax, withdrawal, switching, and policy questions, use the `nps-guide` skill (which has sub-files with all NPS rules). This skill is only for fund performance data via `nps_lookup`.
 
 ## When this applies
 
@@ -159,7 +159,7 @@ If they say "Auto Choice" with their age, you can infer the allocation:
 
 ### 6. Regulatory questions during fund lookup
 
-If while looking up fund data the user also asks about rules (exit, switching, allocation limits), call `knowledge_search(action="search", domain="nps", query="<topic>")` to get the current regulation. Do not answer regulatory questions from memory — NPS rules have changed significantly. See the `nps-advisory` skill for the full workflow.
+If while looking up fund data the user also asks about rules (exit, switching, allocation limits), refer them to the `nps-guide` skill which has comprehensive sub-files on all NPS regulations. Do not answer regulatory questions from memory — NPS rules have changed significantly.
 
 ## Linking with the user's NPS holdings
 
@@ -167,7 +167,7 @@ If the user says "how is *my* NPS doing" and you know their NPS details (PFM, ti
 
 ## Key NPS concepts
 
-**Do NOT hardcode NPS rules from memory.** For any regulatory fact (exit rules, annuity %, equity limits, tax treatment), call `knowledge_search(action="search", domain="nps", query="<topic>")`.
+**Do NOT hardcode NPS rules from memory.** For any regulatory fact (exit rules, annuity %, equity limits, tax treatment), refer to the `nps-guide` skill which has authoritative sub-files.
 
 The only structural facts the agent needs to know for tool usage:
 - NPS has Tier I (retirement) and Tier II (voluntary/liquid) accounts
