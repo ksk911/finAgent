@@ -17,6 +17,8 @@ dependencies = [
     "toml>=0.10",
     "reportlab>=4.0",
     "mcp==1.27.1",
+    "markdown>=3.6",
+    "pyyaml>=6.0",
 ]
 
 [project.optional-dependencies]

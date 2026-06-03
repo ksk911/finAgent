@@ -200,6 +200,7 @@ _STATIC_PAGES = [
     ("/", "weekly", "1.0"),
     ("/about", "monthly", "0.7"),
     ("/blogs", "daily", "0.9"),
+    ("/scenarios", "daily", "0.9"),
     ("/privacy", "yearly", "0.3"),
     ("/terms", "yearly", "0.3"),
     ("/disclaimer", "yearly", "0.3"),
@@ -235,6 +236,33 @@ async def sitemap():
             urls.append(
                 f"  <url>\n"
                 f"    <loc>{DOMAIN}/blogs/{code}/{slug}</loc>\n"
+                f"    <lastmod>{lastmod}</lastmod>\n"
+                f"    <changefreq>monthly</changefreq>\n"
+                f"    <priority>0.8</priority>\n"
+                f"  </url>"
+            )
+
+    # Published scenarios
+    scenarios_dir = _DATA_DIR / "scenarios"
+    if scenarios_dir.exists():
+        import re as _re
+        import yaml as _yaml
+        for f in scenarios_dir.glob("*.md"):
+            text = f.read_text(encoding="utf-8")
+            fm_match = _re.match(r"^---\s*\n(.*?)\n---\s*\n", text, _re.DOTALL)
+            if not fm_match:
+                continue
+            try:
+                meta = _yaml.safe_load(fm_match.group(1))
+            except Exception:
+                continue
+            if meta.get("status") != "published":
+                continue
+            slug = meta.get("slug", "")
+            lastmod = str(meta.get("published", today))
+            urls.append(
+                f"  <url>\n"
+                f"    <loc>{DOMAIN}/scenarios/{slug}</loc>\n"
                 f"    <lastmod>{lastmod}</lastmod>\n"
                 f"    <changefreq>monthly</changefreq>\n"
                 f"    <priority>0.8</priority>\n"

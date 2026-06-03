@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scenarios — Arth</title>
+<meta name="description" content="Real financial scenarios analyzed with math. NPS, mutual funds, insurance, tax — see exactly what Arth would tell someone in your situation.">
+<link rel="canonical" href="https://askarth.com/scenarios">
+<link rel="icon" type="image/png" href="/static/img/logo.png">
+<link rel="stylesheet" href="/static/css/theme.css">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .card-hover { transition: transform 0.2s ease, box-shadow 0.2s ease; }
+  .card-hover:hover { transform: translateY(-4px); box-shadow: 0 12px 40px rgba(0,0,0,0.08); }
+  .card-img { transition: transform 0.4s ease; }
+  .card-hover:hover .card-img { transform: scale(1.05); }
+</style>
+</head>
+<body class="bg-white min-h-screen flex flex-col antialiased">
+
+<script src="/static/js/common-ui.js" data-active="scenarios"></script>
+<script src="/static/js/analytics.js"></script>
+
+<main class="flex-1">
+  <!-- Hero section -->
+  <section class="bg-gradient-to-b from-gray-50 to-white pt-16 pb-10 sm:pt-20 sm:pb-14">
+    <div class="max-w-5xl mx-auto px-6 text-center">
+      <h1 class="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight mb-3">Scenarios</h1>
+      <p class="text-gray-500 text-lg max-w-2xl mx-auto">Real financial questions, analyzed with math. Find someone like you and see exactly what Arth would say.</p>
+    </div>
+  </section>
+
+  <!-- Scenario grid -->
+  <section class="max-w-5xl mx-auto px-6 pb-16">
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6" id="scenarios-grid">
+      <!-- Populated by JS -->
+    </div>
+    <div id="scenarios-empty" class="hidden text-center py-12">
+      <p class="text-gray-400 text-sm">No scenarios published yet. Check back soon.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+function formatDate(dateStr) {
+  if (!dateStr) return '';
+  const d = new Date(dateStr + 'T00:00:00');
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+(async function() {
+  const res = await fetch('/api/scenarios');
+  if (!res.ok) return;
+  const scenarios = await res.json();
+  const ids = Object.keys(scenarios);
+
+  if (ids.length === 0) {
+    document.getElementById('scenarios-empty').classList.remove('hidden');
+    return;
+  }
+
+  const grid = document.getElementById('scenarios-grid');
+  ids.forEach(id => {
+    const s = scenarios[id];
+    const date = formatDate(s.published);
+    const url = `/scenarios/${s.slug}`;
+    grid.innerHTML += `
+      <a href="${url}" class="block card-hover rounded-2xl overflow-hidden border border-gray-100 bg-white">
+        <div class="overflow-hidden aspect-[16/10]">
+          <img src="${s.image}" alt="" class="w-full h-full object-cover card-img">
+        </div>
+        <div class="p-5">
+          <div class="flex items-center gap-2 mb-2">
+            <span class="text-xs font-semibold text-emerald-600 uppercase tracking-widest">${s.read_time}</span>
+            ${date ? `<span class="text-xs text-gray-400">· ${date}</span>` : ''}
+          </div>
+          <h3 class="text-lg font-bold text-gray-900 leading-snug mb-2">${s.title}</h3>
+          <p class="text-sm text-gray-500 line-clamp-2">${s.meta_description}</p>
+        </div>
+      </a>
+    `;
+  });
+})();
+</script>
+
+</body>
+</html>

@@ -725,6 +725,7 @@ function _findIncompleteTable(text) {
       <div class="bg-gray-900 text-white p-4 sm:p-6 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-3 sm:gap-4"><div class="w-10 h-10 sm:w-12 h-12 rounded-xl sm:rounded-2xl bg-emerald-500 flex items-center justify-center text-xl sm:text-2xl">🤖</div><div><h4 class="font-extrabold text-sm sm:text-base tracking-tight">Arth AI</h4><p class="text-[9px] text-emerald-400 font-bold uppercase tracking-widest">Active</p></div></div>
         <div class="flex items-center gap-1">
+          <button onclick="copyConversationForArticle()" id="chat-copy-article-btn" class="p-2 hover:bg-white/10 rounded-xl transition-all hidden" title="Copy for Article"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg></button>
           <button onclick="toggleChatFullscreen()" id="chat-fullscreen-btn" class="p-2 hover:bg-white/10 rounded-xl transition-all" title="Expand Chat"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5v-4m0 4h-4m4 0l-5-5"/></svg></button>
           <button onclick="newConversation()" class="p-2 hover:bg-white/10 rounded-xl transition-all" title="New Chat"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg></button>
           <button onclick="toggleChat()" class="p-2 hover:bg-white/10 rounded-xl transition-all" title="Close Chat"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -824,6 +825,45 @@ async function newConversation() {
     // Reload suggestions if available
     if (typeof loadSuggestions === 'function') loadSuggestions();
   } catch(e) { console.error('New conversation error:', e); }
+}
+
+function copyConversationForArticle() {
+  const box = $('chat-box');
+  const messages = box.querySelectorAll('[data-chat-role]');
+  if (messages.length === 0) { showToast('No messages to copy'); return; }
+  let md = '<div class="arth-chat">\n\n';
+  messages.forEach(msg => {
+    const role = msg.dataset.chatRole;
+    const raw = msg.dataset.chatMd || '';
+    if (!raw) return;
+    if (role === 'user') {
+      md += `**You:** ${raw}\n\n`;
+    } else {
+      md += `**Arth:** ${raw}\n\n`;
+    }
+  });
+  md += '</div>';
+  navigator.clipboard.writeText(md).then(() => {
+    showToast('Conversation copied for article');
+  }).catch(() => {
+    // Fallback: select text in a textarea
+    const ta = document.createElement('textarea');
+    ta.value = md; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy');
+    document.body.removeChild(ta);
+    showToast('Conversation copied for article');
+  });
+}
+
+function showToast(msg) {
+  const existing = document.getElementById('arth-toast');
+  if (existing) existing.remove();
+  const toast = document.createElement('div');
+  toast.id = 'arth-toast';
+  toast.className = 'fixed bottom-20 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg z-[9999] transition-opacity duration-300';
+  toast.textContent = msg;
+  document.body.appendChild(toast);
+  setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 300); }, 2500);
 }
 
 // Resizer Logic
@@ -1827,12 +1867,17 @@ function addMsg(text, sender) {
   const sa = $('suggestions-area'); if (sa) sa.remove();
   const box = $('chat-box'); const div = document.createElement('div');
   div.className = sender === 'user' ? 'flex justify-end mb-4' : 'flex justify-start mb-4';
+  div.dataset.chatRole = sender;
+  if (sender === 'user') div.dataset.chatMd = text;
   const content = sender === 'user' ? `<div class="bg-gray-900 text-white rounded-2xl rounded-tr-none px-4 py-3 text-sm shadow-md max-w-[85%] chat-msg font-medium"></div>` : `<div class="bg-white border rounded-2xl rounded-tl-none px-4 py-3 text-sm shadow-sm max-w-[85%] chat-msg prose prose-sm prose-emerald"></div>`;
   div.innerHTML = content; 
   const msgEl = div.querySelector('.chat-msg');
   if (sender === 'user') msgEl.textContent = text;
-  else msgEl.innerHTML = md(text);
-  box.appendChild(div); box.scrollTop = box.scrollHeight; return msgEl;
+  else { msgEl.innerHTML = md(text); if (text) div.dataset.chatMd = text; }
+  box.appendChild(div); box.scrollTop = box.scrollHeight;
+  // Show copy button in DEV_MODE when messages exist
+  if (window._devMode) { const cb = $('chat-copy-article-btn'); if (cb) cb.classList.remove('hidden'); }
+  return msgEl;
 }
 
 async function loadChatHistory() {
@@ -1879,8 +1924,11 @@ async function loadChatHistory() {
             }
           });
           // Feedback button on history messages (DEV_MODE only)
+          const _histResponse = meta.timeline.filter(e => e.kind === 'text').map(e => e.content).join('');
+          // Store raw markdown for copy-for-article
+          const parentDiv = msgEl.closest('[data-chat-role]') || msgEl.parentElement;
+          if (parentDiv) parentDiv.dataset.chatMd = _histResponse;
           if (window._devMode) {
-            const _histResponse = meta.timeline.filter(e => e.kind === 'text').map(e => e.content).join('');
             const fbBtn = document.createElement('button');
             fbBtn.className = 'eval-feedback-btn mt-3 px-3 py-1.5 text-[11px] font-semibold text-orange-600 bg-orange-50 border border-orange-200 rounded-full hover:bg-orange-100 hover:border-orange-300 flex items-center gap-1.5 transition-colors shadow-sm';
             fbBtn.innerHTML = '📝 <span>Evaluate</span>';
@@ -1972,6 +2020,9 @@ $('chat-form').addEventListener('submit', async (e) => {
                 el.querySelectorAll('.thinking-dots').forEach(d => d.classList.remove('thinking-dots'));
               });
             }
+            // Store raw markdown for copy-for-article
+            const msgWrapper = msgEl.closest('[data-chat-role]') || msgEl.parentElement;
+            if (msgWrapper) msgWrapper.dataset.chatMd = _currentTextContent;
             // Add feedback button (DEV_MODE only)
             if (window._devMode) {
               const fbBtn = document.createElement('button');
@@ -2110,6 +2161,7 @@ async function initApp() {
         try {
           const meResp = await fetch('/auth/me').then(r => r.json());
           window._devMode = !!meResp.dev_mode;
+          if (window._devMode) { const cb = $('chat-copy-article-btn'); if (cb) cb.classList.remove('hidden'); }
         } catch(e) { window._devMode = false; }
         loadChatHistory();
         const h = await fetch('/holdings').then(safeJson);
@@ -2285,6 +2337,23 @@ async function _obNext() {
   setTimeout(() => { toggleChat(); sendChat(ONBOARDING_FIRST_MESSAGE); }, 600);
 }
 initApp();
+
+// Handle ?q= URL param (from scenario pages) — auto-open chat and submit query
+(function handleQueryParam() {
+  const params = new URLSearchParams(window.location.search);
+  const q = params.get('q');
+  if (q) {
+    // Clean URL
+    window.history.replaceState({}, '', window.location.pathname);
+    // Wait for app init then send the query
+    setTimeout(() => {
+      if (document.getElementById('chat-widget').classList.contains('chat-closed')) {
+        toggleChat();
+      }
+      setTimeout(() => sendChat(q), 300);
+    }, 1500);
+  }
+})();
 
 // --- Goals ---
 let _goalTemplates = {};
