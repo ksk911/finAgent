@@ -90,7 +90,7 @@ def _resolve_skills_dir(agent_dir: Path) -> Path:
     ``agent/<name>/skills/`` directory.
 
     The remote fetch overwrites the local cache on every install,
-    keeping prod in sync with the knowledge repo.
+    keeping prod in sync with the knowledge repo. v2.
     """
     token = os.environ.get("GITHUB_PAT") or os.environ.get("GH_TOKEN")
 
