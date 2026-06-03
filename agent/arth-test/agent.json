@@ -12,7 +12,7 @@
   "allowedTools": ["@arth-tools", "web_search", "web_fetch", "read"],
   "resources": [
     "file://__AGENT_DIR__/steering/**/*.md",
-    "skill://__AGENT_DIR__/skills/*/SKILL.md"
+    "skill://__SKILLS_DIR__/*/SKILL.md"
   ],
   "toolsSettings": {
     "read": {
