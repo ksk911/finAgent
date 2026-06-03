@@ -1,0 +1,16 @@
+[Unit]
+Description=Arth MCP Server (HTTP transport)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/azureuser/finAgent-beta/src
+ExecStart=/home/azureuser/finAgent-beta/src/.venv/bin/python -m finagent.mcp_server
+Restart=always
+RestartSec=3
+Environment=DEV_MODE=1
+Environment=MCP_PORT=8765
+Environment=ARTH_DB_PATH=/home/azureuser/finAgent-beta/src/data/finagent.db
+
+[Install]
+WantedBy=multi-user.target
