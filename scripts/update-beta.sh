@@ -4,7 +4,11 @@ set -e
 cd /home/azureuser/finAgent-beta
 git pull origin dev
 
-# Load secrets from .env (gitignored, created once on VM)
+# Load secrets from .env (gitignored, created once on VM).
+# If GITHUB_PAT is set from CI but missing in .env, persist it.
+if [ -n "$GITHUB_PAT" ] && [ ! -f .env ]; then
+    echo "GITHUB_PAT=$GITHUB_PAT" > .env
+fi
 if [ -f .env ]; then
     export $(grep -v '^#' .env | xargs)
 fi
