@@ -15,6 +15,6 @@ jobs:
           username: ${{ secrets.BETA_USER }}
           key: ${{ secrets.BETA_SSH_KEY }}
           envs: GITHUB_PAT
-          script: bash /home/azureuser/finAgent-beta/scripts/update-beta.sh
-        env:
-          GITHUB_PAT: ${{ secrets.KNOWLEDGE_REPO_PAT }}
+          script: |
+            export GITHUB_PAT="${{ secrets.KNOWLEDGE_REPO_PAT }}"
+            bash /home/azureuser/finAgent-beta/scripts/update-beta.sh
