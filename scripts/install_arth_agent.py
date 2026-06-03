@@ -86,7 +86,7 @@ def _resolve_skills_dir(agent_dir: Path) -> Path:
 
     If ``GITHUB_PAT`` or ``GH_TOKEN`` is set, fetch skills from
     ``arth-knowledge-repo`` (sparse checkout, skills/ only) to
-    ``~/.kiro/skills/``. Otherwise fall back to the local
+    ``<repo>/.kiro/skills/``. Otherwise fall back to the local
     ``agent/<name>/skills/`` directory.
 
     The remote fetch overwrites the local cache on every install,
@@ -95,10 +95,10 @@ def _resolve_skills_dir(agent_dir: Path) -> Path:
     token = os.environ.get("GITHUB_PAT") or os.environ.get("GH_TOKEN")
 
     if token:
-        target_dir = Path.home() / ".kiro" / "skills"
+        target_dir = _REPO_ROOT / ".kiro" / "skills"
         repo_url = f"https://{token}@github.com/suraj1074/arth-knowledge-repo.git"
 
-        # Clone to temp, then copy skills/ into ~/.kiro/skills/
+        # Clone to temp, then copy skills/ into <repo>/.kiro/skills/
         with tempfile.TemporaryDirectory() as tmp:
             subprocess.run(
                 ["git", "clone", "--depth", "1", "--filter=blob:none",
