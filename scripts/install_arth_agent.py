@@ -110,6 +110,7 @@ def _resolve_skills_dir(agent_dir: Path) -> Path:
                 # Wipe and overwrite — knowledge repo is the source of truth
                 if target_dir.exists():
                     subprocess.run(["rm", "-rf", str(target_dir)], check=True)
+                target_dir.parent.mkdir(parents=True, exist_ok=True)
                 subprocess.run(["cp", "-r", str(src), str(target_dir)], check=True)
                 return target_dir
 
