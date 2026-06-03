@@ -4,6 +4,11 @@ set -e
 cd /home/azureuser/finAgent-beta
 git pull origin dev
 
+# Load secrets from .env (gitignored, created once on VM)
+if [ -f .env ]; then
+    export $(grep -v '^#' .env | xargs)
+fi
+
 cd src
 if [ ! -d .venv ]; then
     echo "⚠️  venv missing — recreating..."
