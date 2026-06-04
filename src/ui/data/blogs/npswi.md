@@ -3,7 +3,7 @@ title: "Is NPS Worth It in 2026? The Math-First Answer"
 slug: nps-worth-it
 code: npswi
 meta_description: "NPS has zero tax benefit in new regime. See the real math, returns data, and when NPS actually makes sense. No commissions, just verified numbers."
-image: /static/img/blog/nps-worth-it/corpus-comparison-scenarios.png
+image: /static/img/blog/nps-worth-it/tax-arbitrage-breakdown.png
 read_time: "11 min read"
 published: "2026-06-04"
 status: published
