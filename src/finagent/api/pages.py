@@ -204,7 +204,10 @@ async def blog_article(request: Request, code: str, slug: str = ""):
         meta_desc = re.sub(r'<[^>]+>', '', article["body"])[:160].strip() + "..."
     og_image = article.get("image", "")
     if og_image.startswith("/"):
-        og_image = f"https://askarth.com{og_image}"
+        # Use request origin so image is reachable from wherever the page is served
+        scheme = request.headers.get("x-forwarded-proto", request.url.scheme)
+        host = request.headers.get("host", "askarth.com")
+        og_image = f"{scheme}://{host}{og_image}"
     # FAQ structured data (JSON-LD)
     faq_jsonld = ""
     faqs = article.get("faqs")

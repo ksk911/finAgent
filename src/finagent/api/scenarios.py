@@ -3,7 +3,7 @@ import json
 import re
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from finagent.content.parser import load_articles, parse_article
@@ -47,7 +47,7 @@ async def scenarios_index():
 
 
 @router.get("/scenarios/{slug}", response_class=HTMLResponse)
-async def scenario_article(slug: str):
+async def scenario_article(request: Request, slug: str):
     """Render a single scenario article."""
     scenarios = load_articles(_SCENARIOS_DIR)
 
@@ -61,10 +61,10 @@ async def scenario_article(slug: str):
     if not article:
         return HTMLResponse("<h1>Scenario not found</h1>", status_code=404)
 
-    return _render_scenario(article)
+    return _render_scenario(article, request)
 
 
-def _render_scenario(article: dict) -> HTMLResponse:
+def _render_scenario(article: dict, request: Request) -> HTMLResponse:
     """Render a scenario article using the template."""
     tpl_path = _PAGES_DIR / "scenario-template.html"
     if not tpl_path.exists():
@@ -87,7 +87,9 @@ def _render_scenario(article: dict) -> HTMLResponse:
     # Image
     og_image = article.get("image", "")
     if og_image.startswith("/"):
-        og_image = f"{DOMAIN}{og_image}"
+        scheme = request.headers.get("x-forwarded-proto", request.url.scheme)
+        host = request.headers.get("host", "askarth.com")
+        og_image = f"{scheme}://{host}{og_image}"
 
     canonical_url = f"{DOMAIN}/scenarios/{article['slug']}"
     chat_seed = article.get("chat_seed", "")
