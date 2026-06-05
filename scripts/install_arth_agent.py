@@ -38,6 +38,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -99,6 +100,8 @@ def _resolve_skills_dir(agent_dir: Path) -> Path:
         repo_url = f"https://{token}@github.com/suraj1074/arth-knowledge-repo.git"
 
         # Clone to temp, then copy skills/ into <repo>/.kiro/skills/
+        # Wait 5s before clone to avoid race conditions on first deploy
+        time.sleep(5)
         with tempfile.TemporaryDirectory() as tmp:
             subprocess.run(
                 ["git", "clone", "--depth", "1", "--filter=blob:none",
