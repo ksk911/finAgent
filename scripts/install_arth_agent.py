@@ -99,29 +99,62 @@ def _resolve_skills_dir(agent_dir: Path) -> Path:
         target_dir = _REPO_ROOT / ".kiro" / "skills"
         repo_url = f"https://{token}@github.com/suraj1074/arth-knowledge-repo.git"
 
-        # Clone to temp, then copy skills/ into <repo>/.kiro/skills/
-        # Wait 5s before clone to avoid race conditions on first deploy
-        time.sleep(5)
-        with tempfile.TemporaryDirectory() as tmp:
-            subprocess.run(
-                ["git", "clone", "--depth", "1", "--filter=blob:none",
-                 repo_url, tmp],
-                check=True, capture_output=True,
-            )
-            src = Path(tmp) / "skills"
-            if src.exists():
-                # Wipe and overwrite — knowledge repo is the source of truth
-                if target_dir.exists():
-                    subprocess.run(["rm", "-rf", str(target_dir)], check=True)
-                target_dir.parent.mkdir(parents=True, exist_ok=True)
-                subprocess.run(["cp", "-r", str(src), str(target_dir)], check=True)
-                return target_dir
+        # Retry git clone up to 3 times (handles transient network/GitHub errors)
+        for attempt in range(3):
+            try:
+                # Wait before clone to avoid timing issues
+                time.sleep(2 if attempt == 0 else 5)
 
-        print(
-            f"WARNING: skills/ not found in knowledge repo, "
-            f"falling back to local skills",
-            file=sys.stderr,
-        )
+                with tempfile.TemporaryDirectory() as tmp:
+                    result = subprocess.run(
+                        ["git", "clone", "--depth", "1", "--filter=blob:none",
+                         repo_url, tmp],
+                        capture_output=True,
+                        timeout=30,
+                    )
+
+                    if result.returncode != 0:
+                        stderr = result.stderr.decode('utf-8', errors='ignore')
+                        raise subprocess.CalledProcessError(
+                            result.returncode, result.args, result.stdout, result.stderr
+                        )
+
+                    src = Path(tmp) / "skills"
+                    if src.exists():
+                        # Wipe and overwrite — knowledge repo is the source of truth
+                        if target_dir.exists():
+                            subprocess.run(["rm", "-rf", str(target_dir)], check=True)
+                        target_dir.parent.mkdir(parents=True, exist_ok=True)
+                        subprocess.run(["cp", "-r", str(src), str(target_dir)], check=True)
+                        print(f"✓ Fetched skills from knowledge repo (attempt {attempt + 1})", file=sys.stderr)
+                        return target_dir
+                    else:
+                        print(
+                            f"WARNING: skills/ not found in cloned repo (attempt {attempt + 1})",
+                            file=sys.stderr,
+                        )
+                        break
+
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+                if attempt < 2:
+                    print(f"Git clone attempt {attempt + 1}/3 failed, retrying...", file=sys.stderr)
+                    continue
+
+                # All attempts failed
+                stderr = getattr(e, 'stderr', b'')
+                if stderr:
+                    stderr_text = stderr.decode('utf-8', errors='ignore')[:200]
+                    print(f"ERROR: Git clone failed after 3 attempts: {stderr_text}", file=sys.stderr)
+                else:
+                    print(f"ERROR: Git clone failed after 3 attempts: {e}", file=sys.stderr)
+
+                # Fallback to cached skills if they exist
+                if target_dir.exists():
+                    print(f"Using cached skills at {target_dir}", file=sys.stderr)
+                    return target_dir
+
+                print("WARNING: No cached skills available, falling back to local skills", file=sys.stderr)
+                break
 
     # Fallback: local skills directory
     return agent_dir / "skills"
