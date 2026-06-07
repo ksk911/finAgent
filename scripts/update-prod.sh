@@ -15,7 +15,7 @@ if [ ! -d .venv ]; then
     python3 -m venv .venv
 fi
 source .venv/bin/activate
-pip install -r requirements.lock --quiet
+pip install -e . --quiet
 
 # Load .env so DATABASE_URL is available to the agent installer
 [ -f .env ] && export $(grep -v '^#' .env | xargs)
