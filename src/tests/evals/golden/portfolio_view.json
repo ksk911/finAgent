@@ -1,0 +1,20 @@
+[
+  {
+    "id": "port_001",
+    "category": "portfolio_view",
+    "query": "Show me my mutual fund portfolio.",
+    "user_id": 1,
+    "expected_tools": [
+      {"name": "portfolio_view", "args": {}}
+    ]
+  },
+  {
+    "id": "port_002",
+    "category": "portfolio_view",
+    "query": "What's the total value of all my investments?",
+    "user_id": 1,
+    "expected_tools": [
+      {"name": "portfolio_view", "args": {}}
+    ]
+  }
+]

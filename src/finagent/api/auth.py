@@ -48,13 +48,16 @@ async def auth_me(request: Request):
     if not token:
         return JSONResponse({"status": "unauthenticated"}, status_code=401)
     if _DEV_MODE and token == _DEV_TOKEN:
-        return JSONResponse({"status": "ok", "access": "active", "user": {"name": "Dev User", "email": "dev@arth.local", "picture": ""}})
+        return JSONResponse({"status": "ok", "access": "active", "dev_mode": True, "user": {"name": "Dev User", "email": "dev@arth.local", "picture": ""}})
     user = get_session_user(token)
     if not user:
         return JSONResponse({"status": "unauthenticated"}, status_code=401)
     user_id = get_or_create_user(user["google_id"], user["email"], user["name"], user["picture"])
     access = get_user_access_status(user_id)
-    return JSONResponse({"status": "ok", "access": access, "user": {"name": user["name"], "email": user["email"], "picture": user["picture"]}})
+    resp = {"status": "ok", "access": access, "user": {"name": user["name"], "email": user["email"], "picture": user["picture"]}}
+    if _DEV_MODE:
+        resp["dev_mode"] = True
+    return JSONResponse(resp)
 
 
 @router.post("/auth/redeem-invite")

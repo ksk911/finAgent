@@ -51,6 +51,11 @@ from finagent.storage.message_ops import (
     get_active_conversation, clear_messages, clear_conversations,
 )
 
+# Evaluation operations (human feedback on agent responses)
+from finagent.storage.eval_ops import (
+    save_evaluation, load_evaluations, export_evaluations_to_json,
+)
+
 __all__ = [
     # Database
     "get_session", "get_engine", "init_db", "reset_engine", "close_engine",
@@ -79,4 +84,6 @@ __all__ = [
     # Messages (new API — conversation-keyed)
     "save_message", "load_messages", "last_messages_for_user",
     "get_active_conversation", "clear_messages", "clear_conversations",
+    # Evaluations
+    "save_evaluation", "load_evaluations", "export_evaluations_to_json",
 ]

@@ -83,6 +83,16 @@ if [ ! -f config.toml ]; then
     cp config.toml.example config.toml
 fi
 
+# Launch MCP server in background (HTTP, shared by all kiro-cli processes)
+echo ""
+echo "🔧 Starting MCP server on http://localhost:8765/mcp..."
+ARTH_DB_PATH="$(pwd)/data/finagent.db" PHOENIX_ENABLED="${PHOENIX_ENABLED:-0}" \
+  python -m finagent.mcp_server &
+MCP_PID=$!
+trap "kill $MCP_PID 2>/dev/null" EXIT
+sleep 2
+echo "✅ MCP server running (pid=$MCP_PID)"
+
 # Launch
 echo ""
 echo "🚀 Starting FinAgent on http://0.0.0.0:8000"

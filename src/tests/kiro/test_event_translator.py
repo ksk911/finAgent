@@ -127,7 +127,7 @@ class TestToolCall:
 
     @pytest.mark.asyncio
     async def test_tool_call_with_status(self, translator):
-        """tool_call with status field emits [ACTION_STATUS]."""
+        """tool_call with status field resolves to friendly text."""
         events = [
             {
                 "method": "session/update",
@@ -136,13 +136,13 @@ class TestToolCall:
                         "sessionUpdate": "tool_call",
                         "toolCallId": "tc_1",
                         "title": "goal_manage",
-                        "status": "Creating your goal",
+                        "status": "Running: @arth-tools/goal_manage",
                     }
                 },
             },
         ]
         result = await _collect(translator.translate(_async_iter(events)))
-        assert result == ["[ACTION_STATUS] Creating your goal"]
+        assert result == ["[ACTION_STATUS] Updating your goals..."]
 
     @pytest.mark.asyncio
     async def test_tool_call_with_title_only(self, translator):
@@ -160,7 +160,7 @@ class TestToolCall:
             },
         ]
         result = await _collect(translator.translate(_async_iter(events)))
-        assert result == ["[ACTION_STATUS] mf_analyze..."]
+        assert result == ["[ACTION_STATUS] Analyzing fund performance..."]
 
 
 # --- Tests: tool_call_chunk ---
@@ -188,7 +188,7 @@ class TestToolCallChunk:
 
     @pytest.mark.asyncio
     async def test_tool_call_chunk_without_title(self, translator):
-        """tool_call_chunk without title emits nothing."""
+        """tool_call_chunk without title emits nothing (suppressed)."""
         events = [
             {
                 "method": "session/update",
@@ -263,7 +263,7 @@ class TestToolCallUpdate:
 
     @pytest.mark.asyncio
     async def test_completed_without_ui_component(self, translator):
-        """tool_call_update completed without ui_component emits ✅ Done."""
+        """tool_call_update completed without ui_component emits nothing (silent completion)."""
         events = [
             {
                 "method": "session/update",
@@ -280,7 +280,7 @@ class TestToolCallUpdate:
             },
         ]
         result = await _collect(translator.translate(_async_iter(events)))
-        assert result == ["[ACTION_STATUS] ✅ Done"]
+        assert result == []
 
     @pytest.mark.asyncio
     async def test_running_status(self, translator):
@@ -303,7 +303,7 @@ class TestToolCallUpdate:
 
     @pytest.mark.asyncio
     async def test_other_status(self, translator):
-        """tool_call_update with arbitrary status emits it directly."""
+        """tool_call_update with arbitrary status resolves to friendly text."""
         events = [
             {
                 "method": "session/update",
@@ -311,13 +311,13 @@ class TestToolCallUpdate:
                     "update": {
                         "sessionUpdate": "tool_call_update",
                         "toolCallId": "tc_7",
-                        "status": "queued",
+                        "status": "Running: @arth-tools/mf_search",
                     }
                 },
             },
         ]
         result = await _collect(translator.translate(_async_iter(events)))
-        assert result == ["[ACTION_STATUS] queued"]
+        assert result == ["[ACTION_STATUS] Searching mutual funds..."]
 
     @pytest.mark.asyncio
     async def test_no_status_no_output(self, translator):
@@ -445,8 +445,8 @@ class TestFullSequence:
         result = await _collect(translator.translate(_async_iter(events)))
 
         assert result == [
-            "[ACTION_STATUS] goal_manage...",       # tool_call_chunk
-            "[ACTION_STATUS] goal_manage...",       # tool_call (title, no status)
+            "[ACTION_STATUS] Updating your goals...",       # tool_call_chunk
+            "[ACTION_STATUS] Updating your goals...",       # tool_call (title, no status)
             f"[ACTION:goal_card] {json.dumps(ui_data)}",  # tool_call_update with UI
             "I've created your ",                   # agent_message_chunk
             "Retirement goal.",                     # agent_message_chunk

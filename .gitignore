@@ -26,3 +26,4 @@ finagent.db
 # Playwright MCP
 .playwright-mcp/
 blog-article-full.png
+src/tests/evals/results*.json

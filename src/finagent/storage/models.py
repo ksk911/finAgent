@@ -198,6 +198,28 @@ class UserSnapshot(Base):
     )
 
 
+class Evaluation(Base):
+    """Human evaluation of an agent response for quality tracking."""
+    __tablename__ = "evaluations"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    message_id = Column(Integer, nullable=True)  # FK to messages.id if available
+    conversation_id = Column(Integer, nullable=True)
+    query = Column(Text, nullable=False)
+    response = Column(Text, nullable=False)
+    domain = Column(String, nullable=False, default="general")  # nps, mf, goals, insurance, etc.
+    evaluation = Column(JSON, nullable=False)  # segment verdicts + notes
+    fix_target = Column(Text, default="")
+    expected = Column(Text, default="")
+    evaluator = Column(String, default="")
+    created_at = Column(DateTime, default=func.now())
+
+    __table_args__ = (
+        Index("idx_eval_domain", "domain", "created_at"),
+    )
+
+
 class UserAsset(Base):
     """Unified asset storage for all financial data types."""
     __tablename__ = "user_assets"

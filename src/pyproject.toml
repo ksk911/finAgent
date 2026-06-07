@@ -17,11 +17,14 @@ dependencies = [
     "toml>=0.10",
     "reportlab>=4.0",
     "mcp==1.27.1",
+    "markdown>=3.6",
+    "pyyaml>=6.0",
 ]
 
 [project.optional-dependencies]
 postgres = ["psycopg2-binary>=2.9"]
-dev = ["pytest", "pytest-asyncio", "httpx", "hypothesis>=6.100"]
+dev = ["pytest", "pytest-asyncio", "httpx", "hypothesis>=6.100", "pytest-rerunfailures", "pytest-repeat"]
+eval = ["deepeval>=4.0"]
 tracing = [
     "arize-phoenix-otel>=0.16.0",
     "openinference-semantic-conventions>=0.1.0",

@@ -39,6 +39,7 @@
     { href: '/', label: 'Home', id: 'home' },
     { href: '/about', label: 'About', id: 'about' },
     { href: '/blogs', label: 'Blog', id: 'blog' },
+    { href: '/scenarios', label: 'Scenarios', id: 'scenarios' },
     { href: '/careers', label: 'Careers', id: 'careers' },
   ];
 

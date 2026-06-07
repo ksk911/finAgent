@@ -162,7 +162,7 @@ class TestMCPIntegration:
         tool_names = sorted(t["name"] for t in tools)
 
         # All four production tools must be present (Requirement 5.1, 13.3)
-        expected_tools = ["goal_manage", "insurance_search", "mf_analyze", "profile_collect"]
+        expected_tools = ["goal_manage", "mf_analyze", "profile_collect"]
         for expected in expected_tools:
             assert expected in tool_names, (
                 f"Expected '{expected}' in registered tools, got: {tool_names}"

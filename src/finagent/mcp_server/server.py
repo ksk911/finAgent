@@ -9,6 +9,8 @@ from mcp.server.fastmcp import FastMCP
 
 mcp = FastMCP(
     name="arth-tools",
+    host="127.0.0.1",
+    port=8765,
     instructions=(
         "Arth MCP server — Indian financial advisor domain tools.\n\n"
         "AUTHENTICATION: Every tool requires a `user_id` parameter (integer). "
@@ -24,4 +26,5 @@ from finagent.mcp_server.tools import profile_collect  # noqa: F401
 from finagent.mcp_server.tools import mf_analyze  # noqa: F401
 from finagent.mcp_server.tools import mf_search  # noqa: F401
 from finagent.mcp_server.tools import portfolio_view  # noqa: F401
-from finagent.mcp_server.tools import insurance_search  # noqa: F401
+from finagent.mcp_server.tools import nps_lookup  # noqa: F401
+

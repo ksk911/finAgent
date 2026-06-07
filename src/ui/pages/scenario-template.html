@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{TITLE}} — Arth</title>
+<meta name="description" content="{{META_DESCRIPTION}}">
+<link rel="canonical" href="{{CANONICAL_URL}}">
+<!-- Open Graph / Link Sharing -->
+<meta property="og:type" content="article">
+<meta property="og:title" content="{{TITLE}}">
+<meta property="og:description" content="{{META_DESCRIPTION}}">
+<meta property="og:image" content="{{OG_IMAGE}}">
+<meta property="og:url" content="{{CANONICAL_URL}}">
+<meta property="og:site_name" content="Arth">
+<!-- Twitter Card -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{TITLE}}">
+<meta name="twitter:description" content="{{META_DESCRIPTION}}">
+<meta name="twitter:image" content="{{OG_IMAGE}}">
+<link rel="icon" type="image/png" href="/static/img/logo.png">
+<link rel="stylesheet" href="/static/css/theme.css">
+<link rel="stylesheet" href="/static/css/scenarios.css">
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-white min-h-screen flex flex-col antialiased">
+
+<script src="/static/js/common-ui.js" data-active="scenarios"></script>
+<script src="/static/js/analytics.js"></script>
+
+<main class="flex-1">
+  <article class="max-w-[680px] mx-auto px-6 py-12 sm:py-16">
+    <!-- Back link + meta -->
+    <div class="mb-10">
+      <a href="/scenarios" class="inline-flex items-center gap-1.5 text-sm text-gray-400 hover:text-emerald-600 transition-colors mb-6 group">
+        <svg class="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+        All scenarios
+      </a>
+      <span class="block text-xs font-semibold text-emerald-600 uppercase tracking-widest mb-3">{{READ_TIME}} {{PUBLISHED_DATE}}</span>
+      <h1 class="text-3xl sm:text-[2.5rem] font-extrabold text-gray-900 tracking-tight leading-[1.15]">{{TITLE}}</h1>
+    </div>
+
+    <!-- Hero image -->
+    <img src="{{IMAGE}}" alt="" class="w-full h-56 sm:h-72 object-cover rounded-2xl mb-10 shadow-sm">
+
+    <!-- Article body -->
+    <div class="scenario-body">{{BODY}}</div>
+
+    <!-- CTA: Ask Arth about YOUR situation -->
+    <div class="mt-12 pt-8 border-t border-gray-100">
+      <div class="bg-gradient-to-br from-gray-900 to-emerald-950 rounded-2xl p-8 sm:p-10 text-center">
+        <p class="text-white font-bold text-lg sm:text-xl mb-2">Want this analysis for YOUR numbers?</p>
+        <p class="text-gray-400 text-sm mb-6">Tell Arth your age, salary, and tax regime — get a personalized breakdown in 30 seconds.</p>
+        <a id="arth-cta-link" href="/app" class="inline-block bg-emerald-500 hover:bg-emerald-400 text-white font-semibold px-7 py-3 rounded-xl transition-all shadow-lg shadow-emerald-500/20 no-underline">Ask Arth about my situation →</a>
+      </div>
+    </div>
+  </article>
+</main>
+
+<script>
+// Build the CTA link with the chat seed pre-filled
+const chatSeed = `{{CHAT_SEED}}`;
+if (chatSeed) {
+  document.getElementById('arth-cta-link').href = '/app?q=' + encodeURIComponent(chatSeed);
+}
+</script>
+
+</body>
+</html>

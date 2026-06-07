@@ -15,6 +15,118 @@ from typing import Any, AsyncIterator
 
 log = logging.getLogger("finagent.kiro.event_translator")
 
+# Human-friendly status messages shown to users during tool execution.
+# Maps tool names (as registered in the MCP server) to short, reassuring phrases.
+_TOOL_FRIENDLY_TITLES: dict[str, str] = {
+    "mf_search": "Searching mutual funds",
+    "mf_analyze": "Analyzing fund performance",
+    "portfolio_view": "Looking up your portfolio",
+    "goal_manage": "Updating your goals",
+    "profile_collect": "Saving your details",
+}
+
+# Patterns that indicate internal ACP events not meant for users
+_INTERNAL_PATTERNS = ("Reading SKILL", "Reading ", "SKILL.md")
+
+
+def _extract_tool_name(raw: str) -> str:
+    """Extract a bare tool name from various ACP formats.
+
+    Handles:
+    - "Running: @arth-tools/mf_search" → "mf_search"
+    - "@arth-tools/mf_search" → "mf_search"
+    - "mf_search" → "mf_search"
+    """
+    # Strip "Running:" prefix
+    if raw.startswith("Running:"):
+        raw = raw.split(":", 1)[1].strip()
+    # Strip @server/ prefix
+    if "/" in raw:
+        raw = raw.rsplit("/", 1)[1]
+    raw = raw.lstrip("@")
+    # Strip trailing dots/ellipsis
+    raw = raw.rstrip(".")
+    return raw
+
+
+def _is_internal_event(text: str) -> bool:
+    """Return True if the status text is an internal ACP event not for users."""
+    if not text:
+        return False
+    return any(p in text for p in _INTERNAL_PATTERNS)
+
+
+def _contextual_status(tool_name: str, tool_input: dict | str | None) -> str | None:
+    """Build a contextual status message using the tool's input arguments.
+
+    Returns a human-friendly string like "Searching for 'large cap direct'" or
+    falls back to the generic friendly title if no useful context is available.
+    """
+    base = _TOOL_FRIENDLY_TITLES.get(tool_name)
+    if not base:
+        return None
+
+    if not tool_input:
+        return base
+
+    # Parse input if it's a JSON string
+    if isinstance(tool_input, str):
+        try:
+            import json
+            tool_input = json.loads(tool_input)
+        except (json.JSONDecodeError, ValueError):
+            return base
+
+    if not isinstance(tool_input, dict):
+        return base
+
+    # Extract contextual hint based on tool type
+    hint = None
+    if tool_name == "mf_search":
+        hint = tool_input.get("query")
+    elif tool_name == "mf_analyze":
+        hint = tool_input.get("scheme_name")
+    elif tool_name == "portfolio_view":
+        hint = tool_input.get("match")
+    elif tool_name == "goal_manage":
+        action = tool_input.get("action", "")
+        name = tool_input.get("goal_name", "")
+        if action and name:
+            hint = f"{action} '{name}'"
+        elif action:
+            hint = action
+    elif tool_name == "profile_collect":
+        # No useful hint for profile saves
+        pass
+
+    if hint and isinstance(hint, str) and len(hint) <= 60:
+        return f"{base}: '{hint}'"
+
+    return base
+
+
+def _friendly_title(raw_title: str | None) -> str | None:
+    """Resolve a raw tool title/name to a user-friendly status string.
+
+    Returns None if the event should be suppressed (internal event).
+    """
+    if not raw_title:
+        return None
+    # Filter internal events
+    if _is_internal_event(raw_title):
+        return None
+    # Extract tool name from various formats
+    tool_name = _extract_tool_name(raw_title)
+    # Check if it matches a known tool
+    friendly = _TOOL_FRIENDLY_TITLES.get(tool_name)
+    if friendly:
+        return friendly
+    # If the original already looks human-readable (has space, no @, no /), use as-is
+    if " " in raw_title and "@" not in raw_title and "/" not in raw_title:
+        return raw_title
+    # Fallback: title-case the extracted tool name
+    return tool_name.replace("_", " ").capitalize()
+
 
 class EventTranslator:
     """Translates a stream of ACP session/update events into legacy SSE strings.
@@ -136,19 +248,20 @@ class EventTranslator:
     async def _handle_tool_call_chunk(self, update: dict) -> AsyncIterator[str]:
         """Emit [ACTION_STATUS] for tool_call_chunk with a title (streaming start)."""
         title = update.get("title")
-        if title:
-            yield f"[ACTION_STATUS] {title}..."
+        friendly = _friendly_title(title)
+        if friendly:
+            yield f"[ACTION_STATUS] {friendly}..."
 
     async def _handle_tool_call(self, update: dict) -> AsyncIterator[str]:
         """R7.4: tool_call with status → emit [ACTION_STATUS]."""
         title = update.get("title")
         status = update.get("status")
 
-        # Emit status if available
-        if status:
-            yield f"[ACTION_STATUS] {status}"
-        elif title:
-            yield f"[ACTION_STATUS] {title}..."
+        # Use status if available, fall back to title
+        raw = status or title
+        friendly = _friendly_title(raw)
+        if friendly:
+            yield f"[ACTION_STATUS] {friendly}..."
 
     async def _handle_tool_call_update(self, update: dict) -> AsyncIterator[str]:
         """R7.3, R7.4: tool_call_update → emit [ACTION:component] or [ACTION_STATUS].
@@ -182,12 +295,18 @@ class EventTranslator:
         # R7.4: Emit status message if present
         if status:
             if status == "completed":
-                yield "[ACTION_STATUS] ✅ Done"
+                # Don't emit "Done" as a separate step — the next tool or text
+                # arriving naturally signals completion to the user.
+                pass
             elif status == "running":
-                title = update.get("title", "Working")
-                yield f"[ACTION_STATUS] {title}..."
+                title = update.get("title")
+                friendly = _friendly_title(title)
+                if friendly:
+                    yield f"[ACTION_STATUS] {friendly}..."
             else:
-                yield f"[ACTION_STATUS] {status}"
+                friendly = _friendly_title(status)
+                if friendly:
+                    yield f"[ACTION_STATUS] {friendly}..."
 
     def _parse_raw_output(self, raw_output: Any) -> Any:
         """Parse rawOutput from a tool_call_update event.

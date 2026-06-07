@@ -1,6 +1,7 @@
 """Chat routes — sync, streaming, history."""
 from __future__ import annotations
 
+import json
 import logging
 import re
 import traceback
@@ -187,6 +188,12 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
         translator = EventTranslator()
         assistant_text_chunks: list[str] = []
         tool_calls: list[dict] = []
+        thinking_steps: list[str] = []
+        actions: list[dict] = []
+        # Timeline preserves the sequential order of text segments, tool calls, and actions
+        timeline: list[dict] = []
+        # Track current text segment index for grouping consecutive text chunks
+        _current_text_idx: int | None = None
 
         async for event in mgr.prompt(session_result.session_id, wrapped_prompt):
             # Translate the event to SSE strings
@@ -202,6 +209,12 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
                         text = ""
                     if text:
                         assistant_text_chunks.append(text)
+                        # Append to current text segment or start a new one
+                        if _current_text_idx is not None and timeline[_current_text_idx]["kind"] == "text":
+                            timeline[_current_text_idx]["content"] += text
+                        else:
+                            _current_text_idx = len(timeline)
+                            timeline.append({"kind": "text", "content": text})
 
                 # Track tool calls for persistence
                 if event.kind == "tool_call":
@@ -211,13 +224,48 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
                         "kind": event.data.get("kind"),
                     })
 
+                # Track thinking steps (ACTION_STATUS) for persistence
+                if sse_event.startswith("[ACTION_STATUS] "):
+                    step_text = sse_event[16:]
+                    # Don't store the trailing "..." or "✅ Done" as separate steps
+                    if step_text.endswith("..."):
+                        step_text = step_text[:-3]
+                    if step_text and step_text != "✅ Done":
+                        # Deduplicate consecutive identical steps
+                        if not thinking_steps or thinking_steps[-1] != step_text:
+                            thinking_steps.append(step_text)
+                            timeline.append({"kind": "tool_status", "label": step_text})
+                            _current_text_idx = None  # Next text starts a new segment
+
+                # Track UI actions for persistence
+                if sse_event.startswith("[ACTION:"):
+                    m = re.match(r'^\[ACTION:(\w+)\]\s*(.+)$', sse_event, re.DOTALL)
+                    if m:
+                        try:
+                            action_data = {"type": m.group(1), "data": json.loads(m.group(2))}
+                            actions.append(action_data)
+                            timeline.append({"kind": "action", "type": m.group(1), "data": action_data["data"]})
+                            _current_text_idx = None  # Next text starts a new segment
+                        except (json.JSONDecodeError, ValueError):
+                            pass
+
                 yield sse_event
 
             # Step 7: On end_turn, persist assistant message and tool calls (R3.2)
             if event.kind == "end_turn":
                 assistant_text = "".join(assistant_text_chunks)
                 if assistant_text:
-                    save_message(conversation_id, "assistant", assistant_text)
+                    # Build metadata with timeline for sequential rendering on reload
+                    msg_meta: dict | None = None
+                    if thinking_steps or actions or timeline:
+                        msg_meta = {}
+                        if thinking_steps:
+                            msg_meta["thinking_steps"] = thinking_steps
+                        if actions:
+                            msg_meta["actions"] = actions
+                        if timeline:
+                            msg_meta["timeline"] = timeline
+                    save_message(conversation_id, "assistant", assistant_text, meta=msg_meta)
 
                 # Persist tool call records as metadata on a separate message
                 if tool_calls:
@@ -243,6 +291,7 @@ async def _translate_acp_event(translator: EventTranslator, event: ACPEvent):
     ACPEvent objects from ACPManager. We adapt the interface here.
     """
     from finagent.kiro.acp_manager import ACPEvent
+    from finagent.kiro.event_translator import _friendly_title
 
     if event.kind == "end_turn":
         yield "[DONE]"
@@ -262,17 +311,37 @@ async def _translate_acp_event(translator: EventTranslator, event: ACPEvent):
 
     if event.kind == "tool_call_chunk":
         title = event.data.get("title")
-        if title:
-            yield f"[ACTION_STATUS] {title}..."
+        friendly = _friendly_title(title)
+        if friendly:
+            yield f"[ACTION_STATUS] {friendly}..."
         return
 
     if event.kind == "tool_call":
         title = event.data.get("title")
         status = event.data.get("status")
-        if status:
-            yield f"[ACTION_STATUS] {status}"
-        elif title:
-            yield f"[ACTION_STATUS] {title}..."
+        # Extract tool input for contextual status
+        tool_input = (
+            event.data.get("rawInput")
+            or event.data.get("input")
+            or event.data.get("arguments")
+            or event.data.get("params")
+        )
+        # Resolve tool name from status or title
+        raw = status or title
+        if not raw:
+            return
+        from finagent.kiro.event_translator import _extract_tool_name, _is_internal_event, _contextual_status
+        if _is_internal_event(raw):
+            return
+        tool_name = _extract_tool_name(raw)
+        # Try contextual status with input args, fall back to generic friendly
+        contextual = _contextual_status(tool_name, tool_input)
+        if contextual:
+            yield f"[ACTION_STATUS] {contextual}..."
+        else:
+            friendly = _friendly_title(raw)
+            if friendly:
+                yield f"[ACTION_STATUS] {friendly}..."
         return
 
     if event.kind == "tool_call_update":
@@ -292,15 +361,19 @@ async def _translate_acp_event(translator: EventTranslator, event: ACPEvent):
                 yield f"[ACTION:{ui_component}] {_json.dumps(ui_data)}"
                 return
 
-        # Emit status
+        # Emit status (skip "completed" — it's noise between steps)
         if status:
             if status == "completed":
-                yield "[ACTION_STATUS] ✅ Done"
+                pass  # Silent — next step or text signals completion
             elif status == "running":
-                title = event.data.get("title", "Working")
-                yield f"[ACTION_STATUS] {title}..."
+                title = event.data.get("title")
+                friendly = _friendly_title(title)
+                if friendly:
+                    yield f"[ACTION_STATUS] {friendly}..."
             else:
-                yield f"[ACTION_STATUS] {status}"
+                friendly = _friendly_title(status)
+                if friendly:
+                    yield f"[ACTION_STATUS] {friendly}..."
         return
 
     if event.kind == "metadata":

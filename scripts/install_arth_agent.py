@@ -25,6 +25,7 @@ Install-time substitutions:
     __PYTHON_PATH__     → absolute path to the Python interpreter
     __DB_PATH__         → absolute path to the local SQLite DB
     __AGENT_DIR__       → absolute path to agent/<name>/
+    __SKILLS_DIR__      → path to skills/ (fetched from GitHub if GITHUB_PAT set)
 
 Validates: Requirement 13.1, 13.2, 13.3, 13.4
 """
@@ -34,7 +35,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -76,6 +80,84 @@ def _resolve_db_path() -> str:
     server's environment (e.g. Postgres on prod), that wins.
     """
     return str((_REPO_ROOT / "src" / "data" / "finagent.db").resolve())
+
+
+def _resolve_skills_dir(agent_dir: Path) -> Path:
+    """Resolve the absolute path to the skills directory.
+
+    If ``GITHUB_PAT`` or ``GH_TOKEN`` is set, fetch skills from
+    ``arth-knowledge-repo`` (sparse checkout, skills/ only) to
+    ``<repo>/.kiro/skills/``. Otherwise fall back to the local
+    ``agent/<name>/skills/`` directory.
+
+    The remote fetch overwrites the local cache on every install,
+    keeping prod in sync with the knowledge repo. v2.
+    """
+    token = os.environ.get("GITHUB_PAT") or os.environ.get("GH_TOKEN")
+
+    if token:
+        target_dir = _REPO_ROOT / ".kiro" / "skills"
+        repo_url = f"https://{token}@github.com/suraj1074/arth-knowledge-repo.git"
+
+        # Retry git clone up to 3 times (handles transient network/GitHub errors)
+        for attempt in range(3):
+            try:
+                # Wait before clone to avoid timing issues
+                time.sleep(2 if attempt == 0 else 5)
+
+                with tempfile.TemporaryDirectory() as tmp:
+                    result = subprocess.run(
+                        ["git", "clone", "--depth", "1", "--filter=blob:none",
+                         repo_url, tmp],
+                        capture_output=True,
+                        timeout=30,
+                    )
+
+                    if result.returncode != 0:
+                        stderr = result.stderr.decode('utf-8', errors='ignore')
+                        raise subprocess.CalledProcessError(
+                            result.returncode, result.args, result.stdout, result.stderr
+                        )
+
+                    src = Path(tmp) / "skills"
+                    if src.exists():
+                        # Wipe and overwrite — knowledge repo is the source of truth
+                        if target_dir.exists():
+                            subprocess.run(["rm", "-rf", str(target_dir)], check=True)
+                        target_dir.parent.mkdir(parents=True, exist_ok=True)
+                        subprocess.run(["cp", "-r", str(src), str(target_dir)], check=True)
+                        print(f"✓ Fetched skills from knowledge repo (attempt {attempt + 1})", file=sys.stderr)
+                        return target_dir
+                    else:
+                        print(
+                            f"WARNING: skills/ not found in cloned repo (attempt {attempt + 1})",
+                            file=sys.stderr,
+                        )
+                        break
+
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+                if attempt < 2:
+                    print(f"Git clone attempt {attempt + 1}/3 failed, retrying...", file=sys.stderr)
+                    continue
+
+                # All attempts failed
+                stderr = getattr(e, 'stderr', b'')
+                if stderr:
+                    stderr_text = stderr.decode('utf-8', errors='ignore')[:200]
+                    print(f"ERROR: Git clone failed after 3 attempts: {stderr_text}", file=sys.stderr)
+                else:
+                    print(f"ERROR: Git clone failed after 3 attempts: {e}", file=sys.stderr)
+
+                # Fallback to cached skills if they exist
+                if target_dir.exists():
+                    print(f"Using cached skills at {target_dir}", file=sys.stderr)
+                    return target_dir
+
+                print("WARNING: No cached skills available, falling back to local skills", file=sys.stderr)
+                break
+
+    # Fallback: local skills directory
+    return agent_dir / "skills"
 
 
 def _resolve_database_url() -> str | None:
@@ -164,6 +246,7 @@ def _build_agent_config(agent_name: str) -> dict[str, Any]:
         "__PYTHON_PATH__": _resolve_python_path(),
         "__DB_PATH__": _resolve_db_path(),
         "__AGENT_DIR__": str(agent_dir),
+        "__SKILLS_DIR__": str(_resolve_skills_dir(agent_dir)),
     }
     config = _substitute(template, substitutions)
 
@@ -245,8 +328,13 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(f"  {out_path} — already up to date")
 
-    print(f"  Python: {config['mcpServers']['arth-tools']['command']}")
-    print(f"  DB: {config['mcpServers']['arth-tools']['env']['ARTH_DB_PATH']}")
+    ms = config["mcpServers"]["arth-tools"]
+    if "command" in ms:
+        print(f"  Python: {ms['command']}")
+    if "url" in ms:
+        print(f"  MCP URL: {ms['url']}")
+    if "env" in ms and "ARTH_DB_PATH" in ms["env"]:
+        print(f"  DB: {ms['env']['ARTH_DB_PATH']}")
 
     return 0
 

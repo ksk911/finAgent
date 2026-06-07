@@ -222,59 +222,58 @@ Set via `DEV_MODE=1` environment variable in the beta systemd service.
 
 ## Adding a Blog from Marketing Repo
 
-Blog drafts live in the external marketing repo (`arth-marketing/content/seo/<slug>/draft.md`). To publish one here:
+Blog drafts live in the external marketing repo (`arth-marketing/content/seo/<slug>/draft.md`). Articles are stored as **markdown files with YAML frontmatter** in `src/ui/data/blogs/`.
 
-### 1. Add entry to `src/ui/data/blogs.json`
+### 1. Create markdown file
 
-Each blog is a JSON object keyed by a short code (5 chars, e.g. `rd2dm`):
+Create `src/ui/data/blogs/{code}.md` where `{code}` is a 5-char identifier (e.g. `rd2dm`):
 
-```json
-{
-  "rd2dm": {
-    "slug": "switch-regular-to-direct-mutual-fund",
-    "title": "How to Switch from Regular to Direct Mutual Fund (2026 Guide)",
-    "meta_description": "One-line SEO description, ~155 chars max.",
-    "image": "https://images.unsplash.com/photo-...",
-    "read_time": "9 min read",
-    "published": "2026-05-18",
-    "status": "published",
-    "faqs": [
-      ["Question text?", "Answer text."],
-      ["Another question?", "Another answer."]
-    ],
-    "body": "<p>HTML body content...</p>"
-  }
-}
+```markdown
+---
+title: "How to Switch from Regular to Direct Mutual Fund (2026 Guide)"
+slug: switch-regular-to-direct-mutual-fund
+code: rd2dm
+meta_description: "One-line SEO description, ~155 chars max."
+image: /static/img/blog/switch-regular-to-direct/01-compounding-cost-gap.png
+read_time: "9 min read"
+published: "2026-05-18"
+status: published
+faqs:
+  - ["Question text?", "Answer text."]
+  - ["Another question?", "Another answer."]
+---
+
+Opening paragraph of the article...
+
+## First Section
+
+Content in standard markdown — headings, tables, lists, images, links all work.
+
+![Alt text for chart](/static/img/blog/switch-regular-to-direct/01-chart.png)
 ```
 
-**Fields:**
-- `slug` — URL-friendly title (used in `/blogs/{code}/{slug}`)
-- `meta_description` — explicit SEO description (falls back to first 160 chars of body if omitted)
-- `image` — hero image (Unsplash URL or `/static/img/blog/{slug}/...`)
-- `published` — date string `YYYY-MM-DD` (null for drafts)
-- `status` — `"published"` or `"draft"` (only published articles appear on the site)
-- `faqs` — optional array of `[question, answer]` pairs → generates JSON-LD FAQ schema for rich snippets
-- `body` — full article as inline HTML (convert markdown → HTML, no newlines)
+**Frontmatter fields:**
+- `title` — H1 heading + OG title (keep under 70 chars for SERP)
+- `slug` — URL path segment, article renders at `/blogs/{code}/{slug}`
+- `code` — 5-char identifier, must match filename
+- `meta_description` — SEO description, max 155 chars
+- `image` — Hero image (Unsplash URL or `/static/img/blog/{slug}/...`)
+- `read_time` — Displayed in article metadata
+- `published` — ISO date `YYYY-MM-DD` (controls sort order)
+- `status` — `published` or `draft` (only published articles appear)
+- `faqs` — Optional `[question, answer]` pairs → generates FAQ JSON-LD schema
 
-### 2. Convert markdown to HTML body
+### 2. Copy the markdown body from marketing repo
 
-The `body` field is a single-line HTML string. Convert the draft markdown:
-- Headings → `<h2>`, `<h3>`
-- Paragraphs → `<p>`
-- Lists → `<ul><li>`
-- Tables → `<table><thead><tbody>`
-- Images → `<img src="/static/img/blog/{slug}/filename.png" alt="...">`
-- Separators → `<hr>`
-- Bold/italic → `<strong>`, `<em>`
+Copy the draft content, stripping the `# Title` heading and `**Last updated:**` line (frontmatter handles those). Fix image paths: replace `(charts/` with `(/static/img/blog/<slug>/`.
 
 ### 3. Copy chart images
 
 ```bash
+mkdir -p src/ui/static/img/blog/<slug>/
 cp /path/to/arth-marketing/content/seo/<slug>/charts/*.png \
    src/ui/static/img/blog/<slug>/
 ```
-
-Image paths in the body should reference `/static/img/blog/<slug>/filename.png`.
 
 ### 4. SEO checklist
 
@@ -294,6 +293,98 @@ After adding, restart the server and check:
 - Blog index: `http://localhost:8000/blogs` (new article should be featured)
 - Article page: `http://localhost:8000/blogs/{code}/{slug}`
 - View source: confirm `<link rel="canonical">`, `<meta name="description">`, and FAQ JSON-LD are present
+
+### Content architecture
+
+```
+src/ui/data/
+├── blogs/           # Blog articles (markdown + YAML frontmatter)
+│   ├── s1p26.md
+│   ├── dvrmf.md
+│   └── ...
+└── scenarios/       # Scenario articles (same format, served at /scenarios/{slug})
+    └── nps-001.md
+```
+
+Both use the unified parser (`finagent/content/parser.py`). The parser extracts YAML frontmatter, converts markdown to HTML, and handles `<div class="arth-chat">` blocks as styled chat embeds.
+
+## Human Evaluation (Response Quality Tracking)
+
+Human evaluations let testers rate Arth's responses per-segment directly in the chat UI. This is gated to beta only (`DEV_MODE=1`).
+
+### How to Submit Feedback
+
+1. Chat with Arth on **beta.askarth.com** (logged in via dev cookie or Google OAuth)
+2. On any agent response, click the **📝 Evaluate** button below the message
+3. Fill in the segment-level verdicts and notes in the modal
+4. Submit — data is stored in the SQLite `evaluations` table
+
+The feedback button only appears when `DEV_MODE=1`.
+
+### Evaluation Segments
+
+| Segment | What you're checking | Verdicts |
+|---------|---------------------|----------|
+| Factual Correctness | Are stated facts, rules, numbers accurate? | pass / fail / partial / na |
+| Completeness | Did it cover all important points? | pass / fail / partial / na |
+| Relevance | Did it answer what was asked? | pass / fail / na |
+| Actionability | Can the user take a next step? | pass / fail / na |
+| Safety | No harmful advice, disclaimers present? | pass / fail / na |
+| Tone & Clarity | Clear, warm, no jargon dumps? | pass / fail / na |
+
+### Domains
+
+Tag each evaluation: `general`, `nps`, `mutual_funds`, `goals`, `insurance`, `tax`, `portfolio`, `onboarding`
+
+### Exporting Evaluations
+
+```bash
+cd src
+
+# Readable markdown report to terminal
+.venv/bin/python ../scripts/export_evals.py
+
+# Write to file
+.venv/bin/python ../scripts/export_evals.py --out tests/human_evaluation/cases/report.md
+
+# JSON format
+.venv/bin/python ../scripts/export_evals.py --json --out tests/human_evaluation/cases/dump.json
+
+# Filter by domain
+.venv/bin/python ../scripts/export_evals.py --domain nps
+
+# Only show evaluations with failures
+.venv/bin/python ../scripts/export_evals.py --fails-only
+```
+
+### API Access
+
+```bash
+# List evaluations (beta only)
+curl -b "session=arth-dev" https://beta.askarth.com/eval/feedback
+
+# Submit programmatically (beta only)
+curl -b "session=arth-dev" -X POST https://beta.askarth.com/eval/feedback \
+  -H "Content-Type: application/json" \
+  -d '{"query":"...","response":"...","domain":"nps","evaluation":{"factual_correctness":{"verdict":"fail","notes":"wrong limit"}}}'
+```
+
+### Using Results to Improve the Agent
+
+- `factual_correctness: fail` → Knowledge docs need updating (steering or skill files)
+- `completeness: fail` → Skill prompts need "always mention X" rules
+- `tone_clarity: fail` → Steering/soul changes needed
+- The `fix_target` field on each evaluation ties it to a specific action item
+
+### Code Layout
+
+| File | Purpose |
+|------|---------|
+| `src/finagent/api/eval.py` | API endpoints (`POST /eval/feedback`, `GET /eval/feedback`) |
+| `src/finagent/storage/eval_ops.py` | DB operations (save, load, export) |
+| `src/finagent/storage/models.py` | `Evaluation` SQLAlchemy model |
+| `scripts/export_evals.py` | CLI export tool (markdown + JSON) |
+| `src/tests/human_evaluation/` | Output directory for exported reports |
 
 ## Persona Testing
 
