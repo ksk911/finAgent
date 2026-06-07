@@ -58,11 +58,10 @@ if [ "${PHOENIX_ENABLED:-0}" = "1" ] || [ "${PHOENIX_ENABLED:-}" = "true" ]; the
     fi
 fi
 
-# Install agent config
-# TODO(arth-maturity): switch local default from arth-test to arth once
-# the production agent has stabilized and routinely matches what we test on beta.
-echo "🤖 Installing Arth agent config..."
-python ../scripts/install_arth_agent.py arth-test || echo "⚠️  Agent config install failed (non-fatal)"
+# Install agent config (uses ARTH_AGENT_NAME from .env, defaults to arth)
+AGENT_NAME="${ARTH_AGENT_NAME:-arth}"
+echo "🤖 Installing Arth agent config ($AGENT_NAME)..."
+python ../scripts/install_arth_agent.py "$AGENT_NAME" || echo "⚠️  Agent config install failed (non-fatal)"
 
 # Check LLM CLI
 echo ""

@@ -18,16 +18,24 @@ logging.basicConfig(
 # Also log to a file for debugging (kiro-cli may not forward MCP server stderr)
 _log_file = os.environ.get("ARTH_MCP_LOG_FILE")
 if not _log_file:
-    # Default: write next to the DB file or in src/data/
-    _src_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    _log_file = os.path.join(_src_dir, "..", "data", "mcp_server.log")
+    # Default: write to data/mcp_server.log relative to cwd (which is src/ on prod).
+    # Falls back to /tmp if the data dir doesn't exist and can't be created.
+    _data_dir = os.path.join(os.getcwd(), "data")
+    try:
+        os.makedirs(_data_dir, exist_ok=True)
+        _log_file = os.path.join(_data_dir, "mcp_server.log")
+    except OSError:
+        _log_file = "/tmp/arth_mcp_server.log"
 
-_file_handler = logging.FileHandler(_log_file, mode="a")
-_file_handler.setLevel(logging.DEBUG)
-_file_handler.setFormatter(logging.Formatter(
-    "%(asctime)s [%(name)s] %(levelname)s: %(message)s"
-))
-logging.getLogger().addHandler(_file_handler)
+try:
+    _file_handler = logging.FileHandler(_log_file, mode="a")
+    _file_handler.setLevel(logging.DEBUG)
+    _file_handler.setFormatter(logging.Formatter(
+        "%(asctime)s [%(name)s] %(levelname)s: %(message)s"
+    ))
+    logging.getLogger().addHandler(_file_handler)
+except OSError as _exc:
+    print(f"WARNING: Could not open MCP log file {_log_file}: {_exc}", file=sys.stderr)
 
 log = logging.getLogger("finagent.mcp_server")
 

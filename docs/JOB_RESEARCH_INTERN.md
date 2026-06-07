@@ -93,7 +93,7 @@ You will curate high-quality answers to real financial questions, ensuring every
 
 ## How to Apply
 
-Email **shrish.lunabotics@gmail.com** with the following:
+Email **shrish@askarth.com** with the following:
 
 **Subject Line:** Research Intern Application: [Your Full Name]
 
@@ -111,5 +111,5 @@ Download the full job description PDF for the complete 7-dimension framework and
 
 ## Questions?
 
-- **Role queries:** shrish.lunabotics@gmail.com  
+- **Role queries:** shrish@askarth.com  
 - **About Arth:** [GitHub](https://github.com/Suraj1074/finagent)

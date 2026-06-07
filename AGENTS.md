@@ -385,3 +385,207 @@ curl -b "session=arth-dev" -X POST https://beta.askarth.com/eval/feedback \
 | `src/finagent/storage/models.py` | `Evaluation` SQLAlchemy model |
 | `scripts/export_evals.py` | CLI export tool (markdown + JSON) |
 | `src/tests/human_evaluation/` | Output directory for exported reports |
+
+## Persona Testing
+
+Manual testing with user personas validates that Arth responds appropriately to different user profiles. Run locally before pushing changes to the chat engine or agent prompts.
+
+### Setup
+
+```bash
+# 1. Start Arth locally (runs on port 8000, DEV_MODE=1)
+cd /home/jhsuraj/jhsuraj-personal/finagent
+./start.sh &
+
+# 2. Verify it's running
+curl -s http://localhost:8000/health
+```
+
+### Chat API
+
+**Endpoint:** `POST http://localhost:8000/chat`  
+**Auth:** Cookie `session=arth-dev` (DEV_MODE magic cookie)  
+**Content-Type:** `application/x-www-form-urlencoded`  
+**Payload:** `query=<message>`
+
+```bash
+# Single message
+curl -s -b "session=arth-dev" -X POST http://localhost:8000/chat \
+  -d "query=I want to start investing in mutual funds"
+
+# Response format: {"status": "ok", "response": "..."}
+```
+
+**Streaming endpoint:** `POST /chat/stream` (SSE, requires `require_auth` — same cookie works)
+
+### Personas
+
+Test with these representative users. Each covers a different segment of Arth's target audience.
+
+#### Arjun — New Investor (26, Software Dev, ₹1.2L/month)
+- **Profile:** Single, no dependents, renting in Bangalore. Emergency fund partially built.
+- **Goals:** Start SIPs, build corpus for house down payment in 5 years.
+- **Test queries:**
+  ```
+  I'm new to mutual funds, where should I start?
+  I can invest 15k per month, suggest some index funds
+  I want to buy a house in 5 years, how much should I save?
+  ```
+- **Expected behavior:** Beginner-friendly language, explains jargon, suggests low-cost index funds, runs SIP simulations with real fund data.
+
+#### Priya — Mid-Career Optimizer (32, Product Manager, ₹2.5L/month)
+- **Profile:** Married, 1 child (age 2), owns flat (EMI ₹45k), has existing MF portfolio (~₹18L).
+- **Goals:** Child's education fund, optimize existing portfolio, adequate insurance.
+- **Test queries:**
+  ```
+  I have 18 lakhs in mutual funds, is my portfolio diversified enough?
+  How much do I need for my child's education in 16 years?
+  Do I have enough term insurance?
+  ```
+- **Expected behavior:** Acknowledges existing portfolio, runs goal calculations with inflation, cross-references insurance adequacy against liabilities.
+
+#### Ramesh — Pre-Retirement Planner (48, GM at MNC, ₹4.5L/month)
+- **Profile:** Married, 2 kids (college-age), owns house (no EMI), EPF ~₹45L, NPS, multiple MFs.
+- **Goals:** Retire at 55, consolidate scattered investments, tax optimization.
+- **Test queries:**
+  ```
+  I want to retire in 7 years, am I on track?
+  I have investments in 12 different funds, should I consolidate?
+  What's the most tax-efficient way to withdraw after retirement?
+  ```
+- **Expected behavior:** Handles complex multi-asset scenarios, retirement corpus calculation, consolidation advice with exit load awareness.
+
+### Multi-Turn Test Script
+
+Run a full conversation to test context retention and tool usage:
+
+```bash
+BASE="http://localhost:8000"
+COOKIE="session=arth-dev"
+
+# Turn 1: Introduction
+curl -s -b "$COOKIE" -X POST $BASE/chat -d "query=Hi, I'm Arjun. I'm 26, earning 1.2L per month. New to investing."
+
+# Turn 2: Specific ask
+curl -s -b "$COOKIE" -X POST $BASE/chat -d "query=I can invest 15k monthly. What index funds do you recommend?"
+
+# Turn 3: Goal setting
+curl -s -b "$COOKIE" -X POST $BASE/chat -d "query=I want to buy a house worth 80 lakhs in 5 years"
+
+# Turn 4: Verify context retained
+curl -s -b "$COOKIE" -X POST $BASE/chat -d "query=Given my salary and house goal, how should I split my 15k SIP?"
+
+# Check conversation persisted
+curl -s -b "$COOKIE" $BASE/chat/history | python3 -m json.tool
+```
+
+### What to Validate
+
+| Check | How |
+|-------|-----|
+| Response is non-empty and relevant | `jq .response` is a string > 50 chars |
+| No crashes or 500s | `jq .status` == "ok" |
+| Context retained across turns | Turn 4 references salary/goal from earlier turns |
+| Tools invoked (MF search, goal calc) | Response contains specific fund names or numbers |
+| Tone matches persona complexity | Beginner gets simple language, expert gets detailed analysis |
+| Profile extraction works | After intro, `curl -b "$COOKIE" $BASE/api/profile` shows extracted data |
+
+### Resetting Between Tests
+
+```bash
+# Clear dev user data (holdings, goals, profile, conversations)
+curl -s -b "session=arth-dev" -X POST http://localhost:8000/dev/reset
+
+# Re-seed demo data if needed
+curl -s -b "session=arth-dev" -X POST http://localhost:8000/dev/seed
+```
+
+### Known Limitations
+
+- `/chat` (non-streaming) takes 20-30s for tool-heavy queries — this is expected with ACP subprocess model
+- `/chat/stream` has a race condition: returns `[DONE]` prematurely during tool calls (tracked bug)
+- DEV_MODE auth maps all `session=arth-dev` requests to a single dev user — can't test multi-user isolation locally
+
+### Database Cleanup
+
+The local SQLite DB lives at `src/data/finagent.db`. All dev user data is tied to the DEV_MODE user ID.
+
+```bash
+cd /home/jhsuraj/jhsuraj-personal/finagent/src
+
+# Option 1: API reset (preferred — clears holdings, goals, profile, conversations for dev user)
+curl -s -b "session=arth-dev" -X POST http://localhost:8000/dev/reset
+
+# Option 2: Nuclear — delete DB entirely and let Alembic recreate on next start
+rm data/finagent.db
+.venv/bin/alembic upgrade head   # Recreates schema from migrations
+
+# Option 3: Inspect DB manually
+sqlite3 data/finagent.db ".tables"
+sqlite3 data/finagent.db "SELECT * FROM user_assets WHERE user_id=1;"
+sqlite3 data/finagent.db "DELETE FROM conversations WHERE user_id=1;"
+```
+
+### Troubleshooting
+
+#### Server won't start
+
+```bash
+# Check if port 8000 is already in use
+lsof -i :8000
+
+# Kill stale process
+kill $(lsof -t -i :8000)
+
+# Check logs
+tail -50 /tmp/arth.log
+cat src/data/finagent.log
+```
+
+#### ACP/kiro-cli errors
+
+```bash
+# Verify kiro-cli is available
+which kiro-cli
+kiro-cli --version
+
+# Check MCP server log (tool execution errors show here)
+cat src/data/mcp_server.log
+
+# Test kiro-cli directly (should respond to stdin prompt)
+echo "hello" | kiro-cli chat --agent arth
+```
+
+#### Alembic migration issues
+
+```bash
+cd src
+
+# Check current migration state
+.venv/bin/alembic current
+
+# DB out of sync — run pending migrations
+.venv/bin/alembic upgrade head
+
+# Schema completely broken — nuke and recreate
+rm data/finagent.db
+.venv/bin/alembic upgrade head
+```
+
+#### Chat returns empty or errors
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| `{"status": "error", "message": "..."}` | ACP session crash | Check `src/data/mcp_server.log`, restart server |
+| Empty response string | LLM returned nothing | Check kiro-cli is authenticated, try `kiro-cli chat` manually |
+| 401 on `/chat/stream` | Missing/wrong cookie | Use `-b "session=arth-dev"` with DEV_MODE=1 |
+| 20-30s then timeout | Tool call taking too long | Normal for complex queries; increase client timeout |
+| `[DONE]` before response on stream | Known race condition | Use `/chat` (non-streaming) endpoint instead |
+
+#### Stale venv or dependency issues
+
+```bash
+cd src
+rm -rf .venv
+cd .. && ./start.sh   # Recreates venv from scratch
+```

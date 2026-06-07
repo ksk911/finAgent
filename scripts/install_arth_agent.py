@@ -160,6 +160,17 @@ def _resolve_skills_dir(agent_dir: Path) -> Path:
     return agent_dir / "skills"
 
 
+
+def _resolve_database_url() -> str | None:
+    """Resolve DATABASE_URL from the environment at install time.
+
+    If set (e.g. on prod/beta pointing to Postgres), it gets baked into the
+    agent config so the MCP server subprocess can reach the same database.
+    Returns None if not set (local SQLite fallback applies).
+    """
+    return os.environ.get("DATABASE_URL") or None
+
+
 # ── Source loading & substitution ──────────────────────────────────────────
 
 
@@ -238,7 +249,18 @@ def _build_agent_config(agent_name: str) -> dict[str, Any]:
         "__AGENT_DIR__": str(agent_dir),
         "__SKILLS_DIR__": str(_resolve_skills_dir(agent_dir)),
     }
-    return _substitute(template, substitutions)
+    config = _substitute(template, substitutions)
+
+    # Inject DATABASE_URL into MCP server env if set (prod/beta → Postgres).
+    # kiro-cli does NOT inherit parent env for MCP subprocesses, so we must
+    # bake it into the agent config at install time.
+    database_url = _resolve_database_url()
+    if database_url:
+        mcp_env = config.get("mcpServers", {}).get("arth-tools", {}).get("env", {})
+        mcp_env["DATABASE_URL"] = database_url
+        config["mcpServers"]["arth-tools"]["env"] = mcp_env
+
+    return config
 
 
 # ── Idempotent write ───────────────────────────────────────────────────────
