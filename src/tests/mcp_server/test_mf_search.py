@@ -413,10 +413,10 @@ class TestValidation:
         assert r["error_type"] == "validation_error"
 
     def test_limit_clamped_to_max(self):
-        """Limit above 20 should be clamped."""
-        r = mf_search(query="flexi cap", user_id=1, limit=50, direct_only=True, include_dividend_plans=False)
+        """Limit above 100 should be clamped."""
+        r = mf_search(query="flexi cap", user_id=1, limit=150, direct_only=True, include_dividend_plans=False)
         if _has_results(r):
-            assert r["count"] <= 20
+            assert r["count"] <= 100
 
     def test_nonexistent_fund(self):
         """Searching for a fund that doesn't exist."""

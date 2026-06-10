@@ -33,14 +33,25 @@ VALID_SORT_OPTIONS = (
     "relevance",
     "expense_ratio",
     "aum",
+    "return_1m",
+    "return_3m",
+    "return_6m",
     "return_1y",
     "return_3y",
     "return_5y",
+    "return_10y",
+    "return_inception",
     "sharpe",
     "consistency",
     "max_drawdown",
     "volatility",
+    "inception_date",
+    "rolling_3y_min",
+    "rolling_5y_median",
 )
+
+# Valid option values
+VALID_OPTIONS = ("growth", "idcw")
 
 # Valid asset classes
 VALID_ASSET_CLASSES = ("equity", "debt", "hybrid", "other")
@@ -95,7 +106,7 @@ def _call_mf_api(params: dict) -> dict:
 # ---------------------------------------------------------------------------
 
 
-def _build_agent_summary(results: list, query: str, sort_by: str, count: int) -> str:
+def _build_agent_summary(results: list, query: str, sort_by: str, count: int, total_matches: int = 0) -> str:
     """Build a concise text summary for the agent."""
     if count == 0:
         return f"No funds found matching '{query}'."
@@ -109,6 +120,8 @@ def _build_agent_summary(results: list, query: str, sort_by: str, count: int) ->
             summary += f" | ER: {c['expense_ratio']:.2f}%"
         if c.get("aum_cr"):
             summary += f" | AUM: ₹{c['aum_cr']:,.0f} Cr"
+        if total_matches > count:
+            summary += f"\n({total_matches} total matches available)"
         return summary
 
     # Multiple results
@@ -116,16 +129,26 @@ def _build_agent_summary(results: list, query: str, sort_by: str, count: int) ->
         "relevance": "",
         "expense_ratio": "sorted by expense ratio (lowest first)",
         "aum": "sorted by AUM (largest first)",
+        "return_1m": "sorted by 1M return",
+        "return_3m": "sorted by 3M return",
+        "return_6m": "sorted by 6M return",
         "return_1y": "sorted by 1Y return",
         "return_3y": "sorted by 3Y return",
         "return_5y": "sorted by 5Y return",
+        "return_10y": "sorted by 10Y return",
+        "return_inception": "sorted by since-inception return",
         "sharpe": "sorted by Sharpe ratio",
         "consistency": "sorted by consistency score",
         "max_drawdown": "sorted by max drawdown (lowest first)",
         "volatility": "sorted by volatility (lowest first)",
+        "inception_date": "sorted by fund age (oldest first)",
+        "rolling_3y_min": "sorted by best worst-case 3Y return",
+        "rolling_5y_median": "sorted by median 5Y rolling return",
     }.get(sort_by, "")
 
     header = f"Found {count} funds matching '{query}'"
+    if total_matches > count:
+        header += f" (showing {count} of {total_matches} total)"
     if sort_label:
         header += f" ({sort_label})"
     header += ":\n"
@@ -138,7 +161,7 @@ def _build_agent_summary(results: list, query: str, sort_by: str, count: int) ->
         details = []
         if c.get("plan"):
             details.append(c["plan"])
-        if sort_by in ("return_1y", "return_3y", "return_5y"):
+        if sort_by in ("return_1m", "return_3m", "return_6m", "return_1y", "return_3y", "return_5y", "return_10y", "return_inception"):
             val = c.get(sort_by)
             if val is not None:
                 label = sort_by.replace("return_", "").upper()
@@ -149,6 +172,12 @@ def _build_agent_summary(results: list, query: str, sort_by: str, count: int) ->
             details.append(f"AUM: ₹{c['aum_cr']:,.0f} Cr")
         elif sort_by == "sharpe" and c.get("sharpe_ratio") is not None:
             details.append(f"Sharpe: {c['sharpe_ratio']}")
+        elif sort_by == "inception_date" and c.get("inception_date"):
+            details.append(f"Since: {c['inception_date']}")
+        elif sort_by == "rolling_3y_min" and c.get("rolling_3y_min") is not None:
+            details.append(f"Worst 3Y: {c['rolling_3y_min']}%")
+        elif sort_by == "rolling_5y_median" and c.get("rolling_5y_median") is not None:
+            details.append(f"Median 5Y: {c['rolling_5y_median']}%")
         else:
             # Default: show return_3y and ER if available
             if c.get("return_3y") is not None:
@@ -182,6 +211,12 @@ def _mf_search_impl(
     min_aum: float | None,
     max_expense_ratio: float | None,
     fund_house: str | None,
+    offset: int,
+    include_inactive: bool,
+    option: str | None,
+    min_return_3y: float | None,
+    min_return_5y: float | None,
+    min_inception_years: float | None,
 ) -> dict:
     """Core search implementation — calls internal MF API."""
     query = query.strip()
@@ -192,14 +227,15 @@ def _mf_search_impl(
         )
 
     ctx.log.info(
-        "mf_search: query=%r limit=%d direct_only=%s sort_by=%s",
-        query, limit, direct_only, sort_by,
+        "mf_search: query=%r limit=%d offset=%d direct_only=%s sort_by=%s",
+        query, limit, offset, direct_only, sort_by,
     )
 
     # Build API params
     params = {
         "query": query,
         "limit": limit,
+        "offset": offset,
         "direct_only": direct_only,
         "include_dividend": include_dividend_plans,
         "sort_by": sort_by,
@@ -208,6 +244,11 @@ def _mf_search_impl(
         "min_aum": min_aum,
         "max_expense_ratio": max_expense_ratio,
         "fund_house": fund_house,
+        "include_inactive": include_inactive,
+        "option": option,
+        "min_return_3y": min_return_3y,
+        "min_return_5y": min_return_5y,
+        "min_inception_years": min_inception_years,
     }
 
     try:
@@ -221,6 +262,7 @@ def _mf_search_impl(
 
     results = api_response.get("results", [])
     count = api_response.get("count", len(results))
+    total_matches = api_response.get("total_matches", count)
 
     if not results:
         return _make_error_response(
@@ -230,14 +272,15 @@ def _mf_search_impl(
         )
 
     # Build summary
-    agent_summary = _build_agent_summary(results, query, sort_by, count)
+    agent_summary = _build_agent_summary(results, query, sort_by, count, total_matches)
 
-    ctx.log.info("mf_search: returned %d results for '%s'", count, query)
+    ctx.log.info("mf_search: returned %d results for '%s' (total_matches=%d)", count, query, total_matches)
 
     return {
         "agent_summary": agent_summary,
         "results": results,
         "count": count,
+        "total_matches": total_matches,
     }
 
 
@@ -275,31 +318,52 @@ def _mf_search_impl(
         "- 'relevance' (default) — best text match + AUM weighted\n"
         "- 'expense_ratio' — lowest first (cheapest)\n"
         "- 'aum' — largest first (most popular)\n"
-        "- 'return_1y' / 'return_3y' / 'return_5y' — highest first\n"
+        "- 'return_1m' / 'return_3m' / 'return_6m' — short-term returns\n"
+        "- 'return_1y' / 'return_3y' / 'return_5y' — medium-term returns\n"
+        "- 'return_10y' / 'return_inception' — long-term returns\n"
         "- 'sharpe' — highest Sharpe ratio first (risk-adjusted)\n"
         "- 'consistency' — highest consistency score first\n"
         "- 'max_drawdown' — lowest drawdown first (safest)\n"
         "- 'volatility' — lowest volatility first (smoothest)\n"
+        "- 'inception_date' — oldest first (track record screening)\n"
+        "- 'rolling_3y_min' — highest worst-case 3Y return first\n"
+        "- 'rolling_5y_median' — highest median 5Y rolling return first\n"
         "\n"
         "FILTERS:\n"
         "- direct_only: Set True for recommendations (default False)\n"
         "- include_dividend_plans: Set False to hide IDCW (default True)\n"
+        "- option: 'growth' or 'idcw' — explicit plan option filter "
+        "(overrides include_dividend_plans)\n"
         "- asset_class: 'equity', 'debt', 'hybrid', or 'other'\n"
         "- sub_category: e.g. 'flexi_cap', 'large_cap', 'liquid', 'elss'\n"
         "- min_aum: Minimum AUM in crores (e.g. 1000)\n"
         "- max_expense_ratio: Max ER as decimal (e.g. 0.005 for 0.5%)\n"
         "- fund_house: Filter by AMC name (e.g. 'HDFC')\n"
+        "- min_return_3y: Minimum 3Y CAGR % (e.g. 12.0)\n"
+        "- min_return_5y: Minimum 5Y CAGR % (e.g. 10.0)\n"
+        "- min_inception_years: Minimum fund age in years (e.g. 5)\n"
+        "- include_inactive: Set True to include closed/merged schemes\n"
+        "\n"
+        "PAGINATION:\n"
+        "- limit: Max results per page (default 5, max 100)\n"
+        "- offset: Skip N results for pagination (default 0)\n"
         "\n"
         "RESPONSE includes per fund: scheme_name, amfi_code, fund_house, "
-        "category, plan, expense_ratio, aum_cr, risk_rating, benchmark, "
-        "fund_manager, return_1y/3y/5y, sharpe_ratio, max_drawdown, "
-        "volatility, consistency_score, exit_load."
+        "category, sub_category, plan, option, isin, asset_class, benchmark, "
+        "risk_rating, aum_cr, expense_ratio, exit_load, fund_manager, "
+        "return_1m/3m/6m/1y/3y/5y/10y/inception, volatility, sharpe_ratio, "
+        "max_drawdown, rolling_3y_min/median/max, rolling_5y_min/median/max, "
+        "inception_date, nav, nav_date.\n"
+        "\n"
+        "RESPONSE also includes total_matches (total funds matching filters, "
+        "may be greater than count/limit — use offset to paginate)."
     )
 )
 def mf_search(
     query: str,
     user_id: int | None = None,
     limit: int = 5,
+    offset: int = 0,
     direct_only: bool = False,
     include_dividend_plans: bool = True,
     sort_by: str = "relevance",
@@ -308,6 +372,11 @@ def mf_search(
     min_aum: float | None = None,
     max_expense_ratio: float | None = None,
     fund_house: str | None = None,
+    option: str | None = None,
+    min_return_3y: float | None = None,
+    min_return_5y: float | None = None,
+    min_inception_years: float | None = None,
+    include_inactive: bool = False,
 ) -> dict:
     """Search for mutual funds with comprehensive filtering and sorting.
 
@@ -315,19 +384,30 @@ def mf_search(
     - query: Fund name, category keyword, fund house, or fund manager name.
       Examples: "Parag Parikh Flexi Cap", "liquid", "HDFC", "small cap".
     - user_id: The user's ID (from the profile context).
-    - limit: Max results to return (default 5, max 20).
+    - limit: Max results to return (default 5, max 100).
+    - offset: Pagination offset — skip this many results (default 0).
+      Use with limit to paginate through large result sets.
     - direct_only: If True, only returns direct plan funds (default False).
       Set True for recommendation queries.
     - include_dividend_plans: If False, drops IDCW/Dividend plans (default True).
     - sort_by: How to rank results. One of: 'relevance', 'expense_ratio',
-      'aum', 'return_1y', 'return_3y', 'return_5y', 'sharpe', 'consistency',
-      'max_drawdown', 'volatility'.
+      'aum', 'return_1m', 'return_3m', 'return_6m', 'return_1y', 'return_3y',
+      'return_5y', 'return_10y', 'return_inception', 'sharpe', 'consistency',
+      'max_drawdown', 'volatility', 'inception_date', 'rolling_3y_min',
+      'rolling_5y_median'.
     - asset_class: Filter by asset class — 'equity', 'debt', 'hybrid', 'other'.
     - sub_category: Filter by SEBI sub-category — e.g. 'flexi_cap', 'large_cap',
       'small_cap', 'mid_cap', 'liquid', 'elss', 'gilt', 'money_market'.
     - min_aum: Minimum AUM in crores. Use to exclude tiny/new funds.
     - max_expense_ratio: Maximum expense ratio as decimal (0.005 = 0.5%).
     - fund_house: Filter by AMC/fund house name (partial match).
+    - option: Filter by plan option — 'growth' or 'idcw'. Overrides
+      include_dividend_plans when set.
+    - min_return_3y: Minimum 3Y CAGR in percent (e.g. 12.0 for 12%).
+    - min_return_5y: Minimum 5Y CAGR in percent (e.g. 10.0 for 10%).
+    - min_inception_years: Minimum fund age in years (e.g. 5 for funds
+      with at least 5 years of track record).
+    - include_inactive: If True, includes closed/merged schemes (default False).
     """
     # Authenticate
     try:
@@ -337,7 +417,10 @@ def mf_search(
         return _make_error_response("auth_error", str(exc))
 
     # Validate limit
-    limit = max(1, min(limit, 20))
+    limit = max(1, min(limit, 100))
+
+    # Validate offset
+    offset = max(0, offset)
 
     # Validate sort_by
     if sort_by not in VALID_SORT_OPTIONS:
@@ -353,11 +436,19 @@ def mf_search(
             f"Invalid asset_class='{asset_class}'. Valid: {list(VALID_ASSET_CLASSES)}",
         )
 
+    # Validate option
+    if option and option not in VALID_OPTIONS:
+        return _make_error_response(
+            "validation_error",
+            f"Invalid option='{option}'. Valid: {list(VALID_OPTIONS)}",
+        )
+
     try:
         return _mf_search_impl(
             ctx, query, limit, direct_only, include_dividend_plans,
             sort_by, asset_class, sub_category, min_aum,
-            max_expense_ratio, fund_house,
+            max_expense_ratio, fund_house, offset, include_inactive,
+            option, min_return_3y, min_return_5y, min_inception_years,
         )
     except Exception as exc:
         log.error("Unhandled exception in mf_search (user_id=%s): %s", ctx.user_id, str(exc))
