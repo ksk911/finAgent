@@ -210,13 +210,17 @@ class ACPManager:
                     return resume_session_id
                 # If we need a new session on an already-running process
                 if resume_session_id is None:
-                    return await self._create_session()
+                    session_id = await self._create_session()
+                    await self._set_mode(session_id, self._agent_name)
+                    return session_id
                 # Need to load a session on running process — try it
                 loaded = await self._try_load_session(resume_session_id)
                 if loaded:
                     return resume_session_id
                 # Load failed — create new
-                return await self._create_session()
+                session_id = await self._create_session()
+                await self._set_mode(session_id, self._agent_name)
+                return session_id
 
             # Not started — spawn and initialize with session
             return await self._spawn_and_initialize(resume_session_id)
@@ -652,13 +656,28 @@ class ACPManager:
         """Create a new ACP session on the running subprocess. Returns sessionId."""
         self._assert_alive()
         req_id = self._alloc_id()
-        await self._send_request(req_id, "session/new", {
+        params = {
             "cwd": self._cwd,
             "mcpServers": [],
-        })
+        }
+        log.info(
+            "_create_session: sending session/new request: "
+            "req_id=%d method='session/new' params=%r "
+            "agent_name=%r subprocess_pid=%s",
+            req_id,
+            params,
+            self._agent_name,
+            self._proc.pid if self._proc else None,
+        )
+        await self._send_request(req_id, "session/new", params)
         response = await self._wait_response(req_id, timeout=60.0)
         result = response.get("result", {})
         session_id = result.get("sessionId")
+        log.info(
+            "_create_session: response received: session_id=%s full_response=%r",
+            session_id,
+            response,
+        )
         if not session_id:
             raise ACPSubprocessError(
                 f"session/new did not return a sessionId: {response}"
@@ -666,6 +685,35 @@ class ACPManager:
         self._sessions[session_id] = _SessionEntry(session_id=session_id)
         log.info("_create_session: created %s", session_id)
         return session_id
+
+    async def _set_mode(self, session_id: str, mode_id: str) -> None:
+        """Switch the agent mode on an existing session via session/set_mode.
+
+        After session/new, kiro-cli defaults to kiro_default. This call
+        switches to the desired agent (e.g. arth-test) so that the correct
+        soul, steering, skills, and MCP tools are active.
+        """
+        self._assert_alive()
+        req_id = self._alloc_id()
+        log.info(
+            "_set_mode: switching session %s to mode '%s'",
+            session_id, mode_id,
+        )
+        await self._send_request(req_id, "session/set_mode", {
+            "sessionId": session_id,
+            "modeId": mode_id,
+        })
+        response = await self._wait_response(req_id, timeout=30.0)
+        if "error" in response:
+            log.error(
+                "_set_mode: failed to set mode '%s' on session %s: %s",
+                mode_id, session_id, response.get("error"),
+            )
+        else:
+            log.info(
+                "_set_mode: session %s now using mode '%s'",
+                session_id, mode_id,
+            )
 
     async def _try_load_session(self, session_id: str) -> bool:
         """Try to load a session on a running subprocess. Returns True on success.

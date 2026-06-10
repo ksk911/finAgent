@@ -1,19 +1,22 @@
-"""MCP tool: mf_search — find mutual funds by name in the AMFI database.
+"""MCP tool: mf_search — find and compare mutual funds.
 
-Resolves a fuzzy fund name keyword into one or more candidates with their
-AMFI code (scheme code), scheme name, category, plan type, and AMC.
+Searches mutual fund schemes by name, category, fund house, or fund manager.
+Supports filtering by plan type, asset class, AUM, expense ratio, and sorting
+by returns, risk metrics, or cost.
 
-The agent uses the returned amfi_code to call mf_analyze for detailed metrics.
+Data source: Internal MF data API (askarth.com/api/mf/search) which aggregates
+AMFI scheme data, NAV-computed returns, and enriched metadata (AUM, expense
+ratio, fund manager, benchmark, risk metrics).
 
 Tool body MUST NOT call any LLM (R16 #3, #5). Returns deterministic search
-results from public AMFI/mfdata APIs.
+results from the internal API.
 
 Validates: Requirement 5.3, 16.3, 16.5
 """
 
 import json
 import logging
-import re
+import os
 import urllib.parse
 import urllib.request
 
@@ -22,179 +25,219 @@ from finagent.mcp_server.server import mcp
 
 log = logging.getLogger("finagent.mcp_server.tools.mf_search")
 
-_MFDATA_SEARCH_URL = "https://mfdata.in/api/v1/search"
-_MFAPI_SEARCH_URL = "https://api.mfapi.in/mf/search"
+# Internal API base — defaults to localhost for dev, overridden in prod
+_MF_API_BASE = os.environ.get("MF_API_BASE", "http://localhost:7600/api/mf")
 
-_DIVIDEND_NAME_RE = re.compile(r"\b(idcw|dividend|reinvestment)\b", re.IGNORECASE)
+# Valid sort options
+VALID_SORT_OPTIONS = (
+    "relevance",
+    "expense_ratio",
+    "aum",
+    "return_1y",
+    "return_3y",
+    "return_5y",
+    "sharpe",
+    "consistency",
+    "max_drawdown",
+    "volatility",
+)
+
+# Valid asset classes
+VALID_ASSET_CLASSES = ("equity", "debt", "hybrid", "other")
 
 
 # ---------------------------------------------------------------------------
-# Search implementations
+# Internal API client
 # ---------------------------------------------------------------------------
 
 
-def _search_mfdata(query: str) -> list[dict]:
-    """Search mfdata.in — richer metadata (category, expense ratio, AMC).
+def _call_mf_api(params: dict) -> dict:
+    """Call the internal MF search API and return parsed JSON response.
 
-    Returns all candidates the upstream API yielded; filtering and trimming
-    happen in the caller.
+    The internal API contract:
+        GET /api/mf/search?query=...&limit=...&direct_only=...&...
+        Returns: {
+            "results": [...],
+            "count": int,
+            "total_matches": int
+        }
     """
+    # Remove None values
+    clean_params = {k: v for k, v in params.items() if v is not None}
+
+    # Convert booleans to lowercase strings for URL params
+    for k, v in clean_params.items():
+        if isinstance(v, bool):
+            clean_params[k] = "true" if v else "false"
+
+    query_string = urllib.parse.urlencode(clean_params)
+    url = f"{_MF_API_BASE}/search?{query_string}"
+
+    req = urllib.request.Request(url, headers={
+        "Accept": "application/json",
+        "User-Agent": "Arth-MCP/1.0",
+    })
+
     try:
-        url = f"{_MFDATA_SEARCH_URL}?q={urllib.parse.quote(query)}"
-        req = urllib.request.Request(url, headers={
-            "Accept": "application/json",
-            "User-Agent": "Arth/0.1",
-        })
         with urllib.request.urlopen(req, timeout=10) as resp:
-            result = json.loads(resp.read().decode())
-            if result.get("status") == "success" and result.get("data"):
-                candidates = []
-                for item in result["data"]:
-                    candidates.append({
-                        "amfi_code": str(item.get("amfi_code", "")),
-                        "scheme_name": item.get("name", item.get("scheme_name", "")),
-                        "category": item.get("category", ""),
-                        "plan": item.get("plan_type", ""),
-                        "amc": item.get("amc", ""),
-                        "expense_ratio": round(float(item.get("expense_ratio", 0)) / 100, 4),
-                    })
-                return candidates
+            return json.loads(resp.read().decode())
+    except urllib.error.HTTPError as e:
+        body = e.read().decode() if e.fp else ""
+        log.error("MF API HTTP %d: %s", e.code, body[:200])
+        raise
     except Exception as e:
-        log.debug("mfdata.in search failed for '%s': %s", query, e)
-    return []
+        log.error("MF API request failed: %s", e)
+        raise
 
 
-def _search_mfapi(query: str) -> list[dict]:
-    """Fallback search via mfapi.in — minimal metadata.
-
-    Returns all candidates the upstream API yielded; filtering and trimming
-    happen in the caller.
-    """
-    try:
-        url = f"{_MFAPI_SEARCH_URL}?q={urllib.parse.quote(query)}"
-        req = urllib.request.Request(url, headers={"User-Agent": "Arth/0.1"})
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            data = json.loads(resp.read().decode())
-            if data:
-                candidates = []
-                for item in data:
-                    name = item.get("schemeName", "")
-                    candidates.append({
-                        "amfi_code": str(item.get("schemeCode", "")),
-                        "scheme_name": name,
-                        "category": "",
-                        "plan": "direct" if "direct" in name.lower() else "",
-                        "amc": "",
-                        "expense_ratio": 0,
-                    })
-                return candidates
-    except Exception as e:
-        log.debug("mfapi.in search failed for '%s': %s", query, e)
-    return []
+# ---------------------------------------------------------------------------
+# Summary builder
+# ---------------------------------------------------------------------------
 
 
-def _is_dividend_plan(candidate: dict) -> bool:
-    """Detect dividend / IDCW / reinvestment-of-dividend plan rows.
+def _build_agent_summary(results: list, query: str, sort_by: str, count: int) -> str:
+    """Build a concise text summary for the agent."""
+    if count == 0:
+        return f"No funds found matching '{query}'."
 
-    mfapi.in only returns scheme names; mfdata.in returns a structured
-    plan_type field. Use both signals.
-    """
-    name = candidate.get("scheme_name") or ""
-    if _DIVIDEND_NAME_RE.search(name):
-        return True
-    plan = (candidate.get("plan") or "").lower()
-    if "dividend" in plan or "idcw" in plan:
-        return True
-    return False
+    if count == 1:
+        c = results[0]
+        summary = f"Found: {c['scheme_name']} (AMFI: {c['amfi_code']})"
+        if c.get("category"):
+            summary += f"\nCategory: {c['category']}"
+        if c.get("expense_ratio"):
+            summary += f" | ER: {c['expense_ratio']:.2f}%"
+        if c.get("aum_cr"):
+            summary += f" | AUM: ₹{c['aum_cr']:,.0f} Cr"
+        return summary
+
+    # Multiple results
+    sort_label = {
+        "relevance": "",
+        "expense_ratio": "sorted by expense ratio (lowest first)",
+        "aum": "sorted by AUM (largest first)",
+        "return_1y": "sorted by 1Y return",
+        "return_3y": "sorted by 3Y return",
+        "return_5y": "sorted by 5Y return",
+        "sharpe": "sorted by Sharpe ratio",
+        "consistency": "sorted by consistency score",
+        "max_drawdown": "sorted by max drawdown (lowest first)",
+        "volatility": "sorted by volatility (lowest first)",
+    }.get(sort_by, "")
+
+    header = f"Found {count} funds matching '{query}'"
+    if sort_label:
+        header += f" ({sort_label})"
+    header += ":\n"
+
+    lines = [header]
+    for i, c in enumerate(results, 1):
+        line = f"{i}. {c['scheme_name']} (AMFI: {c['amfi_code']})"
+
+        # Add the most relevant metric based on sort
+        details = []
+        if c.get("plan"):
+            details.append(c["plan"])
+        if sort_by in ("return_1y", "return_3y", "return_5y"):
+            val = c.get(sort_by)
+            if val is not None:
+                label = sort_by.replace("return_", "").upper()
+                details.append(f"{label}: {val}%")
+        elif sort_by == "expense_ratio" and c.get("expense_ratio"):
+            details.append(f"ER: {c['expense_ratio']:.2f}%")
+        elif sort_by == "aum" and c.get("aum_cr"):
+            details.append(f"AUM: ₹{c['aum_cr']:,.0f} Cr")
+        elif sort_by == "sharpe" and c.get("sharpe_ratio") is not None:
+            details.append(f"Sharpe: {c['sharpe_ratio']}")
+        else:
+            # Default: show return_3y and ER if available
+            if c.get("return_3y") is not None:
+                details.append(f"3Y: {c['return_3y']}%")
+            if c.get("expense_ratio"):
+                details.append(f"ER: {c['expense_ratio']:.2f}%")
+            if c.get("aum_cr"):
+                details.append(f"AUM: ₹{c['aum_cr']:,.0f} Cr")
+
+        if details:
+            line += f" [{', '.join(details)}]"
+        lines.append(line)
+
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Core implementation
+# ---------------------------------------------------------------------------
 
 
 def _mf_search_impl(
     ctx: CallContext,
     query: str,
     limit: int,
-    prefer_direct: bool,
-    include_dividend_plans: bool,
     direct_only: bool,
+    include_dividend_plans: bool,
     sort_by: str,
+    asset_class: str | None,
+    sub_category: str | None,
+    min_aum: float | None,
+    max_expense_ratio: float | None,
+    fund_house: str | None,
 ) -> dict:
-    """Core search implementation."""
+    """Core search implementation — calls internal MF API."""
     query = query.strip()
     if not query:
         return _make_error_response(
             "validation_error",
-            "Please provide a fund name to search (query parameter).",
+            "Please provide a fund name, category, or keyword to search.",
         )
 
     ctx.log.info(
-        "mf_search: query=%r limit=%d prefer_direct=%s include_dividend=%s "
-        "direct_only=%s sort_by=%s",
-        query, limit, prefer_direct, include_dividend_plans, direct_only, sort_by,
+        "mf_search: query=%r limit=%d direct_only=%s sort_by=%s",
+        query, limit, direct_only, sort_by,
     )
 
-    candidates = _search_mfdata(query)
-    if not candidates:
-        candidates = _search_mfapi(query)
+    # Build API params
+    params = {
+        "query": query,
+        "limit": limit,
+        "direct_only": direct_only,
+        "include_dividend": include_dividend_plans,
+        "sort_by": sort_by,
+        "asset_class": asset_class,
+        "sub_category": sub_category,
+        "min_aum": min_aum,
+        "max_expense_ratio": max_expense_ratio,
+        "fund_house": fund_house,
+    }
 
-    if not candidates:
+    try:
+        api_response = _call_mf_api(params)
+    except Exception as exc:
+        log.error("MF API call failed: %s", exc)
+        return _make_error_response(
+            "api_error",
+            f"Failed to search mutual funds. The data service is temporarily unavailable.",
+        )
+
+    results = api_response.get("results", [])
+    count = api_response.get("count", len(results))
+
+    if not results:
         return _make_error_response(
             "not_found",
-            f"No mutual funds found matching '{query}'. "
-            f"Try a more specific name (e.g., 'Parag Parikh Flexi Cap' instead of 'PPFAS').",
+            f"No mutual funds found matching '{query}' with the active filters. "
+            f"Try a broader search or relax filters.",
         )
 
-    # Filters — applied before sort + trim so we don't truncate useful rows.
-    pre_filter = len(candidates)
-    if not include_dividend_plans:
-        candidates = [c for c in candidates if not _is_dividend_plan(c)]
-    if direct_only:
-        candidates = [c for c in candidates if c.get("plan") == "direct"]
+    # Build summary
+    agent_summary = _build_agent_summary(results, query, sort_by, count)
 
-    if not candidates:
-        return _make_error_response(
-            "not_found",
-            f"No mutual funds match '{query}' with the active filters "
-            f"(direct_only={direct_only}, include_dividend_plans={include_dividend_plans}). "
-            f"{pre_filter} candidate(s) were returned before filtering. "
-            f"Try widening the search or relaxing filters.",
-        )
-
-    # Sort
-    if sort_by == "expense_ratio":
-        # Lower is better. Treat 0/missing as "unknown" → push to end.
-        candidates.sort(
-            key=lambda c: c.get("expense_ratio") or float("inf")
-        )
-    elif prefer_direct:
-        direct = [c for c in candidates if c.get("plan") == "direct"]
-        regular = [c for c in candidates if c.get("plan") != "direct"]
-        candidates = direct + regular
-    # sort_by == "relevance" with prefer_direct=False → upstream order
-
-    # Trim to limit
-    candidates = candidates[:limit]
-
-    # Build agent summary
-    if len(candidates) == 1:
-        c = candidates[0]
-        summary = f"Found: {c['scheme_name']} (AMFI: {c['amfi_code']})"
-        if c.get("category"):
-            summary += f", Category: {c['category']}"
-    else:
-        summary = f"Found {len(candidates)} funds matching '{query}':\n"
-        for i, c in enumerate(candidates, 1):
-            line = f"{i}. {c['scheme_name']} (AMFI: {c['amfi_code']})"
-            if c.get("plan"):
-                line += f" [{c['plan']}]"
-            if c.get("expense_ratio"):
-                line += f" — ER {c['expense_ratio'] * 100:.2f}%"
-            summary += line + "\n"
-
-    ctx.log.info("mf_search: returned %d candidates for '%s'", len(candidates), query)
+    ctx.log.info("mf_search: returned %d results for '%s'", count, query)
 
     return {
-        "agent_summary": summary,
-        "results": candidates,
-        "count": len(candidates),
+        "agent_summary": agent_summary,
+        "results": results,
+        "count": count,
     }
 
 
@@ -205,82 +248,116 @@ def _mf_search_impl(
 
 @mcp.tool(
     description=(
-        "Search for mutual funds by name or category in the AMFI database. "
-        "Returns matching funds with their AMFI code (scheme code), scheme "
-        "name, category, plan type, AMC, and expense ratio.\n"
+        "Search for mutual funds by name, category, fund house, or fund "
+        "manager. Returns matching funds with comprehensive metadata including "
+        "returns, risk metrics, expense ratio, AUM, and benchmark.\n"
         "\n"
-        "USE THIS TOOL FIRST to resolve a fund name into an amfi_code, then "
-        "pass that amfi_code to mf_analyze for detailed performance/risk "
-        "metrics.\n"
+        "USE THIS TOOL FIRST to find funds and get amfi_codes. Then use "
+        "mf_analyze for deep-dive analysis (SIP simulations, stress tests, "
+        "rolling returns).\n"
         "\n"
         "USE WHEN:\n"
-        "- User asks about a specific fund by name (e.g., 'tell me about Parag "
-        "Parikh Flexi Cap')\n"
-        "- User wants the best/top funds in a category (e.g., 'best liquid "
-        "funds', 'top small cap'). Set direct_only=True, "
-        "include_dividend_plans=False, sort_by='expense_ratio' for these.\n"
-        "- User wants to compare funds (search each, then analyze)\n"
+        "- User asks about a specific fund by name\n"
+        "- User wants best/top funds in a category (set direct_only=True, "
+        "include_dividend_plans=False, sort by returns or expense_ratio)\n"
+        "- User wants to compare funds across a category\n"
+        "- User asks 'cheapest index fund' (sort_by='expense_ratio')\n"
+        "- User asks 'best performing small cap' (sort_by='return_3y')\n"
+        "- User asks 'lowest risk large cap' (sort_by='volatility')\n"
+        "- User asks about a fund house ('show me HDFC funds')\n"
         "\n"
         "DO NOT USE WHEN:\n"
-        "- User asks about their own portfolio holdings — use portfolio_view "
-        "instead\n"
-        "- You already have the amfi_code — go directly to mf_analyze\n"
+        "- User asks about their own holdings — use portfolio_view\n"
+        "- You already have the amfi_code and need deep analysis — use "
+        "mf_analyze\n"
+        "\n"
+        "SORT OPTIONS:\n"
+        "- 'relevance' (default) — best text match + AUM weighted\n"
+        "- 'expense_ratio' — lowest first (cheapest)\n"
+        "- 'aum' — largest first (most popular)\n"
+        "- 'return_1y' / 'return_3y' / 'return_5y' — highest first\n"
+        "- 'sharpe' — highest Sharpe ratio first (risk-adjusted)\n"
+        "- 'consistency' — highest consistency score first\n"
+        "- 'max_drawdown' — lowest drawdown first (safest)\n"
+        "- 'volatility' — lowest volatility first (smoothest)\n"
         "\n"
         "FILTERS:\n"
-        "- include_dividend_plans (default True): Off-by-default filter is "
-        "False, which drops Dividend / IDCW / Reinvestment rows. Keep True "
-        "when looking up a specific fund the user might own.\n"
-        "- direct_only (default False): Drops Regular plan rows. Set True "
-        "for recommendation queries; leave False for lookups (users own "
-        "Regular plans too).\n"
-        "- sort_by ('relevance' default, or 'expense_ratio'): Within a "
-        "category, lower expense ratio is monotonically better net of fees."
+        "- direct_only: Set True for recommendations (default False)\n"
+        "- include_dividend_plans: Set False to hide IDCW (default True)\n"
+        "- asset_class: 'equity', 'debt', 'hybrid', or 'other'\n"
+        "- sub_category: e.g. 'flexi_cap', 'large_cap', 'liquid', 'elss'\n"
+        "- min_aum: Minimum AUM in crores (e.g. 1000)\n"
+        "- max_expense_ratio: Max ER as decimal (e.g. 0.005 for 0.5%)\n"
+        "- fund_house: Filter by AMC name (e.g. 'HDFC')\n"
+        "\n"
+        "RESPONSE includes per fund: scheme_name, amfi_code, fund_house, "
+        "category, plan, expense_ratio, aum_cr, risk_rating, benchmark, "
+        "fund_manager, return_1y/3y/5y, sharpe_ratio, max_drawdown, "
+        "volatility, consistency_score, exit_load."
     )
 )
 def mf_search(
     query: str,
     user_id: int | None = None,
     limit: int = 5,
-    prefer_direct: bool = True,
-    include_dividend_plans: bool = True,
     direct_only: bool = False,
+    include_dividend_plans: bool = True,
     sort_by: str = "relevance",
+    asset_class: str | None = None,
+    sub_category: str | None = None,
+    min_aum: float | None = None,
+    max_expense_ratio: float | None = None,
+    fund_house: str | None = None,
 ) -> dict:
-    """Search for mutual funds by name in the AMFI database.
+    """Search for mutual funds with comprehensive filtering and sorting.
 
     Parameters:
-    - query: Fund name keyword or category to search (e.g., "Parag Parikh
-      Flexi Cap", "liquid", "small cap direct").
+    - query: Fund name, category keyword, fund house, or fund manager name.
+      Examples: "Parag Parikh Flexi Cap", "liquid", "HDFC", "small cap".
     - user_id: The user's ID (from the profile context).
-    - limit: Maximum number of results to return (default: 5, max: 10).
-    - prefer_direct: If true, ranks direct plan funds higher (default: true).
-      Ignored when sort_by is set to anything other than 'relevance'.
-    - include_dividend_plans: If false, drops Dividend / IDCW / Reinvestment
-      plan rows (default: true — neutral, returns everything the API gives).
-    - direct_only: If true, hard-filters to direct plans only (default: false
-      — neutral). Use for recommendation queries.
-    - sort_by: 'relevance' (default, upstream order modulated by
-      prefer_direct) or 'expense_ratio' (ascending; lower is better).
+    - limit: Max results to return (default 5, max 20).
+    - direct_only: If True, only returns direct plan funds (default False).
+      Set True for recommendation queries.
+    - include_dividend_plans: If False, drops IDCW/Dividend plans (default True).
+    - sort_by: How to rank results. One of: 'relevance', 'expense_ratio',
+      'aum', 'return_1y', 'return_3y', 'return_5y', 'sharpe', 'consistency',
+      'max_drawdown', 'volatility'.
+    - asset_class: Filter by asset class — 'equity', 'debt', 'hybrid', 'other'.
+    - sub_category: Filter by SEBI sub-category — e.g. 'flexi_cap', 'large_cap',
+      'small_cap', 'mid_cap', 'liquid', 'elss', 'gilt', 'money_market'.
+    - min_aum: Minimum AUM in crores. Use to exclude tiny/new funds.
+    - max_expense_ratio: Maximum expense ratio as decimal (0.005 = 0.5%).
+    - fund_house: Filter by AMC/fund house name (partial match).
     """
+    # Authenticate
     try:
         ctx = resolve_context_from_env(user_id=user_id)
     except RuntimeError as exc:
         log.warning("mf_search auth FAILED: %s", str(exc))
         return _make_error_response("auth_error", str(exc))
 
-    # Clamp limit
-    limit = max(1, min(limit, 10))
+    # Validate limit
+    limit = max(1, min(limit, 20))
 
-    if sort_by not in ("relevance", "expense_ratio"):
+    # Validate sort_by
+    if sort_by not in VALID_SORT_OPTIONS:
         return _make_error_response(
             "validation_error",
-            f"Invalid sort_by={sort_by!r}. Use 'relevance' or 'expense_ratio'.",
+            f"Invalid sort_by='{sort_by}'. Valid options: {list(VALID_SORT_OPTIONS)}",
+        )
+
+    # Validate asset_class
+    if asset_class and asset_class not in VALID_ASSET_CLASSES:
+        return _make_error_response(
+            "validation_error",
+            f"Invalid asset_class='{asset_class}'. Valid: {list(VALID_ASSET_CLASSES)}",
         )
 
     try:
         return _mf_search_impl(
-            ctx, query, limit, prefer_direct,
-            include_dividend_plans, direct_only, sort_by,
+            ctx, query, limit, direct_only, include_dividend_plans,
+            sort_by, asset_class, sub_category, min_aum,
+            max_expense_ratio, fund_house,
         )
     except Exception as exc:
         log.error("Unhandled exception in mf_search (user_id=%s): %s", ctx.user_id, str(exc))
