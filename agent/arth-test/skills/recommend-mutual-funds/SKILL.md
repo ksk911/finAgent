@@ -51,7 +51,11 @@ This gives you the full universe to filter from. Note the `total_matches` count 
 
 ### Step 2 — Apply elimination filters (show your work)
 
-Narrow the list progressively, explaining each filter to the user. Apply these criteria in order:
+Narrow the list progressively. **Present the elimination as a clean summary to the user — NOT your internal reasoning process.** Don't show "Now let me apply..." or "Let me identify..." or intermediate analysis. Just show the final result:
+
+> Started with 23 aggressive hybrid funds → removed X for [reason] → removed Y for [reason] → **N candidates remain**
+
+Apply these criteria in order:
 
 1. **Track record gate** — Remove funds with less than 5 years of history (`min_inception_years=5`). New funds haven't been tested through a full market cycle.
 2. **AUM floor** — Remove funds below ₹500 Cr AUM (`min_aum=500`). Very small funds have liquidity risk and may close/merge.
