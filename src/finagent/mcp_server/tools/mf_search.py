@@ -220,10 +220,11 @@ def _mf_search_impl(
 ) -> dict:
     """Core search implementation — calls internal MF API."""
     query = query.strip()
-    if not query:
+    if not query and not sub_category:
         return _make_error_response(
             "validation_error",
-            "Please provide a fund name, category, or keyword to search.",
+            "Please provide a fund name, category, or keyword to search. "
+            "For category-based discovery, use the sub_category filter.",
         )
 
     ctx.log.info(
@@ -343,6 +344,39 @@ def _mf_search_impl(
         "- min_return_5y: Minimum 5Y CAGR % (e.g. 10.0)\n"
         "- min_inception_years: Minimum fund age in years (e.g. 5)\n"
         "- include_inactive: Set True to include closed/merged schemes\n"
+        "\n"
+        "CATEGORY SEARCH — IMPORTANT:\n"
+        "When the user asks about a fund category (e.g. 'aggressive hybrid', \n"
+        "'large cap', 'liquid fund'), use `sub_category` filter with query='' \n"
+        "instead of putting category names in `query`. The `query` param does \n"
+        "broad text matching which returns noisy results. `sub_category` does \n"
+        "exact matching and is much more reliable.\n"
+        "\n"
+        "Valid sub_category values:\n"
+        "- Equity: large_cap, mid_cap, small_cap, flexi_cap, multi_cap, \n"
+        "  large_mid_cap, focused, elss, value, contra, dividend_yield, \n"
+        "  sectoral, index, etf\n"
+        "- Debt: liquid, overnight, ultra_short, low_duration, \n"
+        "  short_duration, medium_duration, medium_to_long, long_duration, \n"
+        "  dynamic_bond, corporate_bond, credit_risk, banking_psu, gilt, \n"
+        "  floater, money_market\n"
+        "- Hybrid: aggressive_hybrid, conservative_hybrid, \n"
+        "  balanced_advantage, balanced_hybrid, multi_asset, arbitrage, \n"
+        "  equity_savings\n"
+        "- Other: children, retirement, other\n"
+        "\n"
+        "EXAMPLES:\n"
+        "- 'best aggressive hybrid fund' → query='', "
+        "sub_category='aggressive_hybrid', direct_only=True, sort_by='sharpe'\n"
+        "- 'top large cap funds' → query='', sub_category='large_cap', "
+        "direct_only=True, sort_by='return_3y'\n"
+        "- 'cheapest liquid fund' → query='', sub_category='liquid', "
+        "direct_only=True, sort_by='expense_ratio'\n"
+        "- 'Parag Parikh Flexi Cap' → query='Parag Parikh Flexi Cap' "
+        "(specific fund by name — use query)\n"
+        "\n"
+        "RULE: Use `query` ONLY for specific fund/AMC name searches. "
+        "For category-based discovery, ALWAYS use sub_category with query=''.\n"
         "\n"
         "PAGINATION:\n"
         "- limit: Max results per page (default 5, max 100)\n"

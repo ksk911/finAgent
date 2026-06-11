@@ -935,7 +935,7 @@ class ACPManager:
             if any(kw in text.lower() for kw in error_keywords):
                 log.warning("💬 [ACP] agent mentions error: %s", text[:200])
             elif len(text) > 20:
-                log.debug("💬 [ACP] agent_message_chunk: %s...", text[:50])
+                log.debug("💬 [ACP] agent_message_chunk: %r", text[:80])
 
         if not session_id:
             # Try to find the session from active prompts
