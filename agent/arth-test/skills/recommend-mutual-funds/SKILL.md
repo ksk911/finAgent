@@ -36,7 +36,7 @@ Don't ask multiple questions. One question, then proceed once answered.
 
 ### Step 1 — Cast the wide net
 
-Pull all funds in the category with a generous limit:
+Pull ALL funds in the category — do NOT pre-filter or pre-sort at this stage:
 ```
 mf_search(
   query="",
@@ -44,10 +44,15 @@ mf_search(
   direct_only=true,
   include_dividend_plans=false,
   sort_by="relevance",
-  limit=20
+  limit=20,
+  min_inception_years=5,
+  min_aum=500
 )
 ```
-This gives you the full universe to filter from. Note the `total_matches` count — you'll reference it to show the user how many you started with.
+
+**IMPORTANT:** Use `limit=20` (not 5), `sort_by="relevance"` (not sharpe or returns). The point is to get the full universe of established funds so YOU can do the filtering analysis. If you pre-sort by one metric and limit to 5, you're hiding your work and may miss good funds that score lower on that one metric but shine on others.
+
+Note the `total_matches` count — you'll reference it to show the user how many you started with.
 
 ### Step 2 — Apply elimination filters (show your work)
 
