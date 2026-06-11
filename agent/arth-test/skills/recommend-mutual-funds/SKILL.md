@@ -19,6 +19,8 @@ If the user has named a specific fund, use the `analyze-mutual-fund` skill inste
 
 ## Workflow
 
+**MANDATORY: Follow ALL steps below in order. Do NOT skip steps or take shortcuts. A response that jumps straight to "here are 2 funds" without showing the filtering process is WRONG.**
+
 ### Step 0 — Check context before searching
 
 Before calling any tool:
