@@ -1963,6 +1963,7 @@ $('chat-form').addEventListener('submit', async (e) => {
     // Streaming state
     let _currentTextEl = chatEl;
     let _currentTextContent = '';
+    let _allTextContent = '';  // Accumulates all text segments for eval/copy
     let _firstText = true;
     let _lineBuf = '';
     while (true) {
@@ -1992,12 +1993,12 @@ $('chat-form').addEventListener('submit', async (e) => {
               });
             }
             const msgWrapper = msgEl.closest('[data-chat-role]') || msgEl.parentElement;
-            if (msgWrapper) msgWrapper.dataset.chatMd = _currentTextContent;
+            if (msgWrapper) msgWrapper.dataset.chatMd = _allTextContent;
             if (window._devMode) {
               const fbBtn = document.createElement('button');
               fbBtn.className = 'eval-feedback-btn mt-3 px-3 py-1.5 text-[11px] font-semibold text-orange-600 bg-orange-50 border border-orange-200 rounded-full hover:bg-orange-100 hover:border-orange-300 flex items-center gap-1.5 transition-colors shadow-sm';
               fbBtn.innerHTML = '📝 <span>Evaluate</span>';
-              fbBtn.onclick = () => openEvalModal(q, _currentTextContent, msgBody);
+              fbBtn.onclick = () => openEvalModal(q, _allTextContent, msgBody);
               msgBody.appendChild(fbBtn);
             }
             break;
@@ -2017,6 +2018,11 @@ $('chat-form').addEventListener('submit', async (e) => {
                 el.querySelector('.status-icon').innerHTML = '<span class="text-emerald-400">✓</span>';
                 el.querySelectorAll('.thinking-dots').forEach(d => d.classList.remove('thinking-dots'));
               });
+              // Finalize the current text segment with markdown before moving on
+              if (_currentTextEl && _currentTextContent) {
+                _currentTextEl.classList.remove('whitespace-pre-wrap');
+                _currentTextEl.innerHTML = md(_currentTextContent.replace(/\[OPTIONS:.*?\]/g, ''));
+              }
               if (_firstText) { _firstText = false; chatEl.remove(); _currentTextEl = null; _currentTextContent = ''; }
               const toolEl = document.createElement('div');
               toolEl.className = 'tool-status-item running flex items-center gap-1.5 text-[11px] text-gray-500 py-0.5';
@@ -2036,6 +2042,11 @@ $('chat-form').addEventListener('submit', async (e) => {
                 el.querySelector('.status-icon').innerHTML = '<span class="text-emerald-400">✓</span>';
                 el.querySelectorAll('.thinking-dots').forEach(d => d.classList.remove('thinking-dots'));
               });
+              // Finalize the current text segment with markdown before moving on
+              if (_currentTextEl && _currentTextContent) {
+                _currentTextEl.classList.remove('whitespace-pre-wrap');
+                _currentTextEl.innerHTML = md(_currentTextContent.replace(/\[OPTIONS:.*?\]/g, ''));
+              }
               if (_firstText) { _firstText = false; chatEl.remove(); _currentTextEl = null; _currentTextContent = ''; }
               const actionContainer = document.createElement('div');
               actionContainer.className = 'action-result-item my-1';
@@ -2072,6 +2083,7 @@ $('chat-form').addEventListener('submit', async (e) => {
             _currentTextContent = '';
           }
           _currentTextContent += d;
+          _allTextContent += d;
           // During streaming: show plain text (no markdown parsing)
           _currentTextEl.textContent = _currentTextContent;
           $('chat-box').scrollTop = $('chat-box').scrollHeight;
