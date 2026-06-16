@@ -39,7 +39,6 @@ execnet==2.1.2
 fakeredis==2.34.1
 fastapi==0.136.1
 fastmcp-slim==3.3.0
--e git+ssh://git@github.com/suraj1074/finAgent.git@417af94d18b3aaead87c58ab36150fc23779d14c#egg=finagent&subdirectory=src
 frozenlist==1.8.0
 googleapis-common-protos==1.75.0
 greenlet==3.5.0
