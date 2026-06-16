@@ -85,14 +85,25 @@ def _resolve_db_path() -> str:
 def _resolve_skills_dir(agent_dir: Path) -> Path:
     """Resolve the absolute path to the skills directory.
 
-    If ``GITHUB_PAT`` or ``GH_TOKEN`` is set, fetch skills from
-    ``arth-knowledge-repo`` (sparse checkout, skills/ only) to
-    ``<repo>/.kiro/skills/``. Otherwise fall back to the local
-    ``agent/<name>/skills/`` directory.
+    Resolution order:
+    1. ``SKILLS_DIR`` env var — explicit override for any environment.
+    2. ``GITHUB_PAT`` / ``GH_TOKEN`` — fetch from arth-knowledge-repo (prod/beta).
+    3. Local checkout at ``../arth-knowledge-repo/skills`` (sibling of this repo).
+    4. Fallback to ``agent/<name>/skills/`` (limited, bundled skills).
 
     The remote fetch overwrites the local cache on every install,
     keeping prod in sync with the knowledge repo. v2.
     """
+    # 1. Explicit override
+    env_skills = os.environ.get("SKILLS_DIR")
+    if env_skills:
+        p = Path(env_skills)
+        if p.exists():
+            print(f"✓ Using SKILLS_DIR override: {p}", file=sys.stderr)
+            return p
+        print(f"WARNING: SKILLS_DIR={env_skills} does not exist, trying other sources", file=sys.stderr)
+
+    # 2. Remote fetch via GitHub token
     token = os.environ.get("GITHUB_PAT") or os.environ.get("GH_TOKEN")
 
     if token:
@@ -156,7 +167,18 @@ def _resolve_skills_dir(agent_dir: Path) -> Path:
                 print("WARNING: No cached skills available, falling back to local skills", file=sys.stderr)
                 break
 
-    # Fallback: local skills directory
+    # Fallback: local knowledge repo checkout (sibling directory)
+    # Supports both relative to repo root and common dev layouts
+    local_knowledge_paths = [
+        _REPO_ROOT.parent / "arth-knowledge-repo" / "skills",  # sibling: ../arth-knowledge-repo/skills
+        Path.home() / "Desktop" / "external" / "arth-knowledge-repo" / "skills",
+    ]
+    for local_path in local_knowledge_paths:
+        if local_path.exists() and any(local_path.iterdir()):
+            print(f"✓ Using local knowledge repo skills: {local_path}", file=sys.stderr)
+            return local_path
+
+    # Final fallback: bundled skills in agent directory
     return agent_dir / "skills"
 
 

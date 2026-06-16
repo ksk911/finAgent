@@ -11,49 +11,13 @@
 <script>
 marked.setOptions({ breaks: true, gfm: true });
 function md(src) {
-  // Buffer incomplete markdown tables during streaming.
-  // A table needs: header row, separator row (|---|), and at least one data row.
-  // If the last block looks like an incomplete table, render everything before it
-  // and show the table portion as a faded "loading" placeholder.
+  // Parse complete markdown to HTML. Only call this on final/complete text.
   var safe = src || '';
-  var tableStart = _findIncompleteTable(safe);
-  if (tableStart >= 0) {
-    var before = safe.substring(0, tableStart);
-    var partial = safe.substring(tableStart);
-    var html = marked.parse(before).replace(/<ul>/g, '<ul class="list-disc pl-5 my-2">').replace(/<ol>/g, '<ol class="list-decimal pl-5 my-2">');
-    html += '<div class="text-gray-400 text-xs font-mono whitespace-pre-wrap animate-pulse">' + _esc(partial) + '</div>';
-    return html;
-  }
-  return marked.parse(safe).replace(/<ul>/g, '<ul class="list-disc pl-5 my-2">').replace(/<ol>/g, '<ol class="list-decimal pl-5 my-2">');
+  return marked.parse(safe)
+    .replace(/<ul>/g, '<ul class="list-disc pl-5 my-2">')
+    .replace(/<ol>/g, '<ol class="list-decimal pl-5 my-2">');
 }
 function _esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-function _findIncompleteTable(text) {
-  // Look for a trailing block that starts with a pipe-row but doesn't have
-  // a complete table structure (header + separator + at least one data row).
-  var lines = text.split('\n');
-  var tableStartIdx = -1;
-  var hasSeparator = false;
-  var rowsAfterSep = 0;
-  for (var i = lines.length - 1; i >= 0; i--) {
-    var line = lines[i].trim();
-    if (!line) { break; } // blank line = end of block going backwards
-    if (line.indexOf('|') === -1) { break; } // not a table row
-    if (/^\|[\s\-:|]+\|$/.test(line) || /^\|?[\s\-:|]+\|/.test(line) && line.replace(/[^-]/g,'').length > 2) {
-      hasSeparator = true;
-    } else if (hasSeparator) {
-      rowsAfterSep++;
-    }
-    tableStartIdx = i;
-  }
-  // Table is complete if it has separator and at least 1 row after it
-  if (tableStartIdx >= 0 && (!hasSeparator || rowsAfterSep === 0)) {
-    // Find character offset of tableStartIdx
-    var offset = 0;
-    for (var j = 0; j < tableStartIdx; j++) { offset += lines[j].length + 1; }
-    return offset;
-  }
-  return -1;
-}
 </script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -1996,46 +1960,51 @@ $('chat-form').addEventListener('submit', async (e) => {
     const reader = res.body.getReader(); const decoder = new TextDecoder();
     let _sseBuf = [];
     let _thinkingSteps = [];
-    // Sequential rendering state: current text element accumulates text until interrupted
+    // Streaming state
     let _currentTextEl = chatEl;
     let _currentTextContent = '';
-    let _firstText = true; // first text chunk clears the "Analyzing..." placeholder
+    let _allTextContent = '';  // Accumulates all text segments for eval/copy
+    let _firstText = true;
+    let _lineBuf = '';
     while (true) {
       const {done, value} = await reader.read(); if (done) break;
-      const text = decoder.decode(value);
-      const lines = text.split('\n');
+      const text = decoder.decode(value, {stream: true});
+      _lineBuf += text;
+      const rawLines = _lineBuf.split('\n');
+      _lineBuf = rawLines.pop(); // keep incomplete last line for next read
+      const lines = rawLines;
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         if (!line.trim()) {
           if (_sseBuf.length === 0) continue;
           const d = _sseBuf.join('\n'); _sseBuf = [];
           if (d === '[DONE]') {
-            // Finalize: convert transient status into completed chips
+            // Final render: parse complete markdown
+            if (_currentTextEl && _currentTextContent) {
+              _currentTextEl.classList.remove('whitespace-pre-wrap');
+              _currentTextEl.innerHTML = md(_currentTextContent.replace(/\[OPTIONS:.*?\]/g, ''));
+            }
             statusEl.classList.add('hidden');
             if (_thinkingSteps.length > 0) {
-              // Find all tool-status elements and mark them as completed
               msgBody.querySelectorAll('.tool-status-item.running').forEach(el => {
                 el.classList.remove('running');
                 el.querySelector('.status-icon').innerHTML = '<span class="text-emerald-400">✓</span>';
                 el.querySelectorAll('.thinking-dots').forEach(d => d.classList.remove('thinking-dots'));
               });
             }
-            // Store raw markdown for copy-for-article
             const msgWrapper = msgEl.closest('[data-chat-role]') || msgEl.parentElement;
-            if (msgWrapper) msgWrapper.dataset.chatMd = _currentTextContent;
-            // Add feedback button (DEV_MODE only)
+            if (msgWrapper) msgWrapper.dataset.chatMd = _allTextContent;
             if (window._devMode) {
               const fbBtn = document.createElement('button');
               fbBtn.className = 'eval-feedback-btn mt-3 px-3 py-1.5 text-[11px] font-semibold text-orange-600 bg-orange-50 border border-orange-200 rounded-full hover:bg-orange-100 hover:border-orange-300 flex items-center gap-1.5 transition-colors shadow-sm';
               fbBtn.innerHTML = '📝 <span>Evaluate</span>';
-              fbBtn.onclick = () => openEvalModal(q, _currentTextContent, msgBody);
+              fbBtn.onclick = () => openEvalModal(q, _allTextContent, msgBody);
               msgBody.appendChild(fbBtn);
             }
             break;
           }
           if (d === '[ONBOARDING_COMPLETE]') { if (window.innerWidth > 640) setTimeout(() => switchTab('goals'), 3000); continue; }
           if (d.startsWith('[STATUS] ')) {
-            // Global status (e.g. onboarding) — show in statusEl
             statusEl.innerHTML = `<span class="thinking-dots font-bold text-emerald-600">⏳ ${esc(d.slice(9))}<span>.</span><span>.</span><span>.</span></span>`;
             statusEl.classList.remove('hidden');
             continue;
@@ -2044,25 +2013,21 @@ $('chat-form').addEventListener('submit', async (e) => {
             const stepText = d.slice(16).replace(/\.{3}$/, '');
             if (stepText && !_thinkingSteps.includes(stepText)) {
               _thinkingSteps.push(stepText);
-              // Mark previous running status as done
               msgBody.querySelectorAll('.tool-status-item.running').forEach(el => {
                 el.classList.remove('running');
                 el.querySelector('.status-icon').innerHTML = '<span class="text-emerald-400">✓</span>';
                 el.querySelectorAll('.thinking-dots').forEach(d => d.classList.remove('thinking-dots'));
               });
-              // If first event, clear the placeholder
-              if (_firstText) {
-                _firstText = false;
-                chatEl.remove();
-                _currentTextEl = null;
-                _currentTextContent = '';
+              // Finalize the current text segment with markdown before moving on
+              if (_currentTextEl && _currentTextContent) {
+                _currentTextEl.classList.remove('whitespace-pre-wrap');
+                _currentTextEl.innerHTML = md(_currentTextContent.replace(/\[OPTIONS:.*?\]/g, ''));
               }
-              // Append a new tool status element in sequence
+              if (_firstText) { _firstText = false; chatEl.remove(); _currentTextEl = null; _currentTextContent = ''; }
               const toolEl = document.createElement('div');
               toolEl.className = 'tool-status-item running flex items-center gap-1.5 text-[11px] text-gray-500 py-0.5';
               toolEl.innerHTML = `<span class="status-icon"><span class="thinking-dots text-blue-400">⚙️</span></span><span class="thinking-dots">${esc(stepText)}</span>`;
               msgBody.appendChild(toolEl);
-              // Reset current text element — next text will go into a new div after this tool status
               _currentTextEl = null;
               _currentTextContent = '';
             }
@@ -2072,25 +2037,21 @@ $('chat-form').addEventListener('submit', async (e) => {
           if (d.startsWith('[ACTION:')) {
             const m = d.match(/^\[ACTION:(\w+)\]\s*(.+)$/s);
             if (m) {
-              // Mark previous running status as done
               msgBody.querySelectorAll('.tool-status-item.running').forEach(el => {
                 el.classList.remove('running');
                 el.querySelector('.status-icon').innerHTML = '<span class="text-emerald-400">✓</span>';
                 el.querySelectorAll('.thinking-dots').forEach(d => d.classList.remove('thinking-dots'));
               });
-              // If first event, clear the placeholder
-              if (_firstText) {
-                _firstText = false;
-                chatEl.remove();
-                _currentTextEl = null;
-                _currentTextContent = '';
+              // Finalize the current text segment with markdown before moving on
+              if (_currentTextEl && _currentTextContent) {
+                _currentTextEl.classList.remove('whitespace-pre-wrap');
+                _currentTextEl.innerHTML = md(_currentTextContent.replace(/\[OPTIONS:.*?\]/g, ''));
               }
-              // Append action component in sequence
+              if (_firstText) { _firstText = false; chatEl.remove(); _currentTextEl = null; _currentTextContent = ''; }
               const actionContainer = document.createElement('div');
               actionContainer.className = 'action-result-item my-1';
               msgBody.appendChild(actionContainer);
               renderActionComponent(m[1], JSON.parse(m[2]), actionContainer);
-              // Reset current text element — next text goes after the action
               _currentTextEl = null;
               _currentTextContent = '';
             }
@@ -2113,21 +2074,18 @@ $('chat-form').addEventListener('submit', async (e) => {
             } catch(e) {}
             continue;
           }
-          // Plain text chunk — append to current text element or create new one
-          if (_firstText) {
-            _firstText = false;
-            chatEl.innerHTML = '';
-            _currentTextEl = chatEl;
-            _currentTextContent = '';
-          }
+          // Plain text chunk — show as raw text during streaming
+          if (_firstText) { _firstText = false; chatEl.innerHTML = ''; _currentTextEl = chatEl; _currentTextContent = ''; }
           if (!_currentTextEl) {
             _currentTextEl = document.createElement('div');
-            _currentTextEl.className = 'chat-text max-w-none prose prose-sm prose-emerald';
+            _currentTextEl.className = 'chat-text max-w-none prose prose-sm prose-emerald whitespace-pre-wrap';
             msgBody.appendChild(_currentTextEl);
             _currentTextContent = '';
           }
           _currentTextContent += d;
-          _currentTextEl.innerHTML = md(_currentTextContent.replace(/\[OPTIONS:.*?\]/g, ''));
+          _allTextContent += d;
+          // During streaming: show plain text (no markdown parsing)
+          _currentTextEl.textContent = _currentTextContent;
           $('chat-box').scrollTop = $('chat-box').scrollHeight;
           continue;
         }

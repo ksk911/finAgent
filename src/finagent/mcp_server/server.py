@@ -27,4 +27,5 @@ from finagent.mcp_server.tools import mf_analyze  # noqa: F401
 from finagent.mcp_server.tools import mf_search  # noqa: F401
 from finagent.mcp_server.tools import portfolio_view  # noqa: F401
 from finagent.mcp_server.tools import nps_lookup  # noqa: F401
+from finagent.mcp_server.tools import mf_overlap  # noqa: F401
 
