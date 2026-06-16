@@ -100,7 +100,7 @@ Holding 2 of these = Paying 2 fund managers for the same portfolio
 
 **What this means:**
 
-If you hold **any 2 funds from the high-overlap cluster**, you're paying fees twice for the same portfolio.
+If you hold **any 2 funds from the high-overlap cluster**, you're paying 2 fund managers for essentially the same portfolio with zero diversification benefit.
 
 Example: Mirae Asset (0.49% expense) + Canara Robeco (0.45% expense) = You're paying fees to 2 fund managers for 90% the same stocks.
 
@@ -126,10 +126,10 @@ I split funds into two groups:
 
 **Difference: 1.14 percentage points per year**
 
-Over 20 years on ₹10 lakh:
-- **Low expense (0.50%):** Final corpus ≈ ₹88.7 lakh
-- **High expense (1.00%):** Final corpus ≈ ₹81.8 lakh
-- **Cost of high fees:** ₹6.9 lakh
+Over 20 years on ₹10 lakh (assuming 11% gross returns):
+- **0.45% expense ratio:** Final corpus ≈ ₹74.3 lakh
+- **1.17% expense ratio:** Final corpus ≈ ₹65.2 lakh
+- **Cost of high fees:** ₹9.1 lakh
 
 Want to see the exact impact on your portfolio? [Arth's expense ratio calculator](https://askarth.com) shows you how much you're losing to fees across all your investments.
 
@@ -144,7 +144,7 @@ Want to see the exact impact on your portfolio? [Arth's expense ratio calculator
 2. HDFC: 0.98%
 3. Franklin: 0.95%
 
-**Insight:** In large-cap, **active management doesn't justify higher fees.** Most funds hold the same stocks. Paying 1.17% vs 0.45% = ₹7 lakh lost over 20 years for basically the same portfolio. According to [SEBI's mutual fund classification](https://www.sebi.gov.in/), large-cap funds must invest at least 80% in top 100 companies, which limits differentiation.
+**Insight:** In large-cap, **active management doesn't justify higher fees.** Most funds hold the same stocks. Paying 1.17% vs 0.45% = ₹9 lakh lost over 20 years for basically the same portfolio. According to [SEBI's mutual fund classification](https://www.sebi.gov.in/), large-cap funds must invest at least 80% in top 100 companies, which limits differentiation.
 
 ![Impact of expense ratio on mutual fund returns over 20 years](/static/img/blog/best-large-cap-mutual-funds-2026-comparison/3_expense_ratio_impact.png)
 
@@ -470,7 +470,7 @@ BUT Baroda BNP Paribas has the best floor (13.16% worst-case vs -5.33%)
 - Cost-conscious (every 0.1% matters)
 - Index-like exposure with slight active management
 
-**Over 20 years, you'll save ₹7 lakh vs UTI (1.17%).**
+**Over 20 years, you'll save ₹9 lakh vs UTI (1.17%).**
 
 ### For Consistency (Predictable Returns)
 
@@ -525,7 +525,7 @@ It's not #1 in any single dimension, but it's **never weak.** That consistency a
 After analyzing 20 large-cap funds, here's what matters:
 
 1. **90% hold the same stocks** → Holding 2 large-cap funds = paying 2 managers for the same portfolio with no diversification
-2. **Low expense wins** → ₹7L saved over 20 years by choosing 0.45% vs 1.17%
+2. **Low expense wins** → ₹9L saved over 20 years by choosing 0.45% vs 1.17%
 3. **ICICI Prudential wins overall** → Most balanced fund across all dimensions
 
 **Not sure which fund fits your portfolio?** [Analyze your complete portfolio with Arth](https://askarth.com), we'll show you overlap, hidden costs, and better alternatives across all your investments (EPF, NPS, MFs, stocks).
