@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from finagent.storage.message_ops import load_messages, get_active_conversation
+from finagent.storage.conversation_ops import get_conversation
 from finagent.api.deps import get_user_id, require_auth, DEMO_USER_ID
 
 log = logging.getLogger("finagent")
@@ -31,7 +32,17 @@ async def chat_history(request: Request):
         return JSONResponse({"messages": []})
     conversation_id = get_active_conversation(user_id)
     messages = load_messages(conversation_id, limit=50)
-    return JSONResponse({"messages": messages})
+    return JSONResponse({"messages": messages, "conversation_id": conversation_id})
+
+
+@router.get("/chat/history/{conversation_id}")
+async def chat_history_by_id(conversation_id: int, user_id: int = Depends(require_auth)):
+    """Return messages for a specific conversation owned by the user."""
+    conv = get_conversation(conversation_id)
+    if not conv or conv.user_id != user_id:
+        return JSONResponse({"messages": []}, status_code=404)
+    messages = load_messages(conversation_id, limit=50)
+    return JSONResponse({"messages": messages, "conversation_id": conversation_id})
 
 
 @router.post("/chat")

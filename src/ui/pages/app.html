@@ -685,17 +685,27 @@ function _esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/
   <div id="chat-resizer" class="hidden md:flex w-1 hover:w-1.5 bg-gray-100 hover:bg-emerald-400 cursor-col-resize transition-all z-40 shrink-0"></div>
 
   <div id="chat-sidebar-wrapper" class="fixed md:relative right-0 z-40 flex flex-col items-end md:items-stretch h-auto md:h-full shrink-0">
-    <div id="chat-widget" class="chat-closed w-full sm:w-[420px] md:w-[450px] h-full sm:h-[650px] md:h-full max-h-screen md:max-h-full bg-white sm:rounded-[2.5rem] md:rounded-none shadow-2xl md:shadow-none border border-gray-100 md:border-0 md:border-l flex flex-col overflow-hidden origin-bottom-right md:origin-right">
+    <div id="chat-widget" class="chat-closed w-full sm:w-[420px] md:w-[450px] h-full sm:h-[650px] md:h-full max-h-screen md:max-h-full bg-white sm:rounded-[2.5rem] md:rounded-none shadow-2xl md:shadow-none border border-gray-100 md:border-0 md:border-l flex flex-col overflow-hidden origin-bottom-right md:origin-right relative">
       <div class="bg-gray-900 text-white p-4 sm:p-6 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-3 sm:gap-4"><div class="w-10 h-10 sm:w-12 h-12 rounded-xl sm:rounded-2xl bg-emerald-500 flex items-center justify-center text-xl sm:text-2xl">🤖</div><div><h4 class="font-extrabold text-sm sm:text-base tracking-tight">Arth AI</h4><p class="text-[9px] text-emerald-400 font-bold uppercase tracking-widest">Active</p></div></div>
         <div class="flex items-center gap-1">
+          <button onclick="toggleHistoryPanel()" id="chat-history-btn" class="p-2 hover:bg-white/10 rounded-xl transition-all" title="Chat History"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></button>
           <button onclick="copyConversationForArticle()" id="chat-copy-article-btn" class="p-2 hover:bg-white/10 rounded-xl transition-all hidden" title="Copy for Article"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg></button>
           <button onclick="toggleChatFullscreen()" id="chat-fullscreen-btn" class="p-2 hover:bg-white/10 rounded-xl transition-all" title="Expand Chat"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5v-4m0 4h-4m4 0l-5-5"/></svg></button>
           <button onclick="newConversation()" class="p-2 hover:bg-white/10 rounded-xl transition-all" title="New Chat"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg></button>
           <button onclick="toggleChat()" class="p-2 hover:bg-white/10 rounded-xl transition-all" title="Close Chat"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg></button>
         </div>
       </div>
-      <div id="chat-box" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 custom-scrollbar bg-gray-50/30"><div id="suggestions-area" class="py-6 space-y-8"><div class="text-center px-4"><p class="text-base font-extrabold text-gray-800 mb-2">👋 I've audited your portfolio.</p><p class="text-xs text-gray-500">Ask me anything about your funds.</p></div><div id="smart-suggestions" class="grid grid-cols-1 gap-2"></div></div></div>
+      <div id="chat-box" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 custom-scrollbar bg-gray-50/30">
+        <!-- History Panel (overlay) -->
+        <div id="history-panel" class="hidden absolute inset-0 top-[72px] bg-white z-30 flex flex-col">
+          <div class="p-4 border-b flex items-center justify-between">
+            <h3 class="font-bold text-sm text-gray-800">Conversations</h3>
+            <button onclick="toggleHistoryPanel()" class="p-1 hover:bg-gray-100 rounded-lg"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+          </div>
+          <div id="history-list" class="flex-1 overflow-y-auto p-3 space-y-2"></div>
+        </div>
+        <div id="suggestions-area" class="py-6 space-y-8"><div class="text-center px-4"><p class="text-base font-extrabold text-gray-800 mb-2">👋 I've audited your portfolio.</p><p class="text-xs text-gray-500">Ask me anything about your funds.</p></div><div id="smart-suggestions" class="grid grid-cols-1 gap-2"></div></div></div>
       <div class="p-4 sm:p-5 bg-white border-t shrink-0"><form id="chat-form" class="relative group"><textarea id="chat-input" rows="1" placeholder="Type a question..." class="w-full bg-gray-100 rounded-xl pl-4 pr-12 py-3.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none transition-all resize-none overflow-hidden" style="max-height:120px" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,120)+'px'"></textarea><button type="submit" class="absolute right-2 top-2 p-1.5 bg-emerald-600 text-white rounded-lg"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 12h14M12 5l7 7-7 7"/></svg></button></form><p class="text-[8px] text-center text-gray-400 mt-3 font-bold uppercase tracking-widest opacity-60">Secure & Local</p></div>
     </div>
   </div>
@@ -789,6 +799,99 @@ async function newConversation() {
     // Reload suggestions if available
     if (typeof loadSuggestions === 'function') loadSuggestions();
   } catch(e) { console.error('New conversation error:', e); }
+}
+
+// --- Chat History Panel ---
+async function toggleHistoryPanel() {
+  const panel = $('history-panel');
+  if (panel.classList.contains('hidden')) {
+    panel.classList.remove('hidden');
+    await loadHistoryList();
+  } else {
+    panel.classList.add('hidden');
+  }
+}
+
+async function loadHistoryList() {
+  const list = $('history-list');
+  list.innerHTML = '<p class="text-xs text-gray-400 text-center py-4">Loading...</p>';
+  try {
+    const res = await fetch('/conversations');
+    if (!res.ok) { list.innerHTML = '<p class="text-xs text-red-400 text-center py-4">Failed to load</p>'; return; }
+    const data = await res.json();
+    if (!data.conversations || data.conversations.length === 0) {
+      list.innerHTML = '<p class="text-xs text-gray-400 text-center py-4">No conversations yet</p>';
+      return;
+    }
+    list.innerHTML = '';
+    data.conversations.forEach(c => {
+      const isActive = c.id === window._activeConversationId;
+      const date = c.last_message_at ? new Date(c.last_message_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'New';
+      const el = document.createElement('button');
+      el.className = `w-full text-left p-3 rounded-xl transition-all ${isActive ? 'bg-emerald-50 border border-emerald-200' : 'hover:bg-gray-50 border border-transparent'}`;
+      el.innerHTML = `<p class="text-sm font-medium text-gray-800 truncate">${esc(c.title || 'Conversation')}</p><p class="text-[10px] text-gray-400 mt-0.5">${date}</p>`;
+      el.onclick = () => switchConversation(c.id);
+      list.appendChild(el);
+    });
+  } catch(e) { list.innerHTML = '<p class="text-xs text-red-400 text-center py-4">Error loading history</p>'; }
+}
+
+async function switchConversation(conversationId) {
+  window._activeConversationId = conversationId;
+  $('history-panel').classList.add('hidden');
+  const box = $('chat-box');
+  // Keep history panel div, clear messages
+  const histPanel = $('history-panel');
+  box.innerHTML = '';
+  box.appendChild(histPanel);
+  try {
+    const res = await fetch(`/chat/history/${conversationId}`);
+    if (!res.ok) { addMsg('Failed to load conversation.', 'agent'); return; }
+    const data = await res.json();
+    if (!data.messages || data.messages.length === 0) {
+      box.innerHTML = '';
+      box.appendChild(histPanel);
+      const sa = document.createElement('div');
+      sa.id = 'suggestions-area';
+      sa.className = 'py-6 space-y-8';
+      sa.innerHTML = '<div class="text-center px-4"><p class="text-base font-extrabold text-gray-800 mb-2">👋 Continue this conversation.</p><p class="text-xs text-gray-500">Ask me anything about your finances.</p></div>';
+      box.appendChild(sa);
+      return;
+    }
+    const sa = $('suggestions-area'); if (sa) sa.remove();
+    data.messages.filter(m => m.content !== '__init__').forEach(m => {
+      if (m.role === 'user') { addMsg(m.content, 'user'); return; }
+      if (m.role === 'tool') return;
+      const meta = m.metadata || {};
+      if (meta.timeline && meta.timeline.length > 0) {
+        const msgEl = addMsg('', 'agent');
+        const msgWrap = document.createElement('div'); msgWrap.className = 'flex gap-2 items-start';
+        const icon = document.createElement('span'); icon.className = 'text-lg mt-0.5'; icon.textContent = '🤖';
+        const msgBody = document.createElement('div'); msgBody.className = 'flex-1 min-w-0 flex flex-col gap-1';
+        msgWrap.append(icon, msgBody); msgEl.innerHTML = ''; msgEl.appendChild(msgWrap);
+        meta.timeline.forEach(entry => {
+          if (entry.kind === 'text') {
+            const textEl = document.createElement('div');
+            textEl.className = 'chat-text max-w-none prose prose-sm prose-emerald';
+            textEl.innerHTML = marked.parse(entry.text || '');
+            msgBody.appendChild(textEl);
+          } else if (entry.kind === 'tool_status') {
+            const toolEl = document.createElement('div');
+            toolEl.className = 'tool-status-item flex items-center gap-1.5 text-[11px] text-gray-500 py-0.5';
+            toolEl.innerHTML = `<span class="text-emerald-400">✓</span><span>${esc(entry.label)}</span>`;
+            msgBody.appendChild(toolEl);
+          } else if (entry.kind === 'action') {
+            const ac = document.createElement('div'); ac.className = 'action-result-item my-1';
+            msgBody.appendChild(ac);
+            if (typeof renderActionComponent === 'function') renderActionComponent(entry.type, entry.data, ac);
+          }
+        });
+      } else {
+        addMsg(m.content, 'agent');
+      }
+    });
+    box.scrollTop = box.scrollHeight;
+  } catch(e) { console.error('Switch conversation error:', e); }
 }
 
 function copyConversationForArticle() {
@@ -1847,6 +1950,7 @@ function addMsg(text, sender) {
 async function loadChatHistory() {
   try {
     const data = await fetch('/chat/history').then(r => r.json());
+    if (data.conversation_id) window._activeConversationId = data.conversation_id;
     if (data.messages && data.messages.length > 0) {
       const sa = $('suggestions-area'); if (sa) sa.remove();
       const box = $('chat-box');
