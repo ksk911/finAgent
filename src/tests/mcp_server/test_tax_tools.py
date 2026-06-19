@@ -1,0 +1,397 @@
+"""Tests for MCP tax tools — verifies all six tools work end-to-end.
+
+Uses a temp SQLite DB so tests don't pollute real data.
+Run: cd src && .venv/bin/pytest tests/mcp_server/test_tax_tools.py -v
+"""
+
+import os
+import tempfile
+
+import pytest
+
+# Point DB at a temp file before any finagent imports
+_tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+os.environ["FINAGENT_DB_PATH"] = _tmp_db.name
+_tmp_db.close()
+
+from finagent.storage.database import get_engine, Base
+from finagent.storage.models import TaxFilingRecord, TaxDocumentRecord  # noqa: F401
+
+# Create tables in temp DB
+engine = get_engine()
+Base.metadata.create_all(engine)
+
+from finagent.mcp_server.tools.tax_tools import (
+    tax_filing_start,
+    tax_parse_document,
+    tax_update_filing,
+    tax_compute,
+    tax_check_deductions,
+    tax_generate_itr,
+)
+
+
+# ---------------------------------------------------------------------------
+# Fixtures
+# ---------------------------------------------------------------------------
+
+USER_ID = 42
+AY = "2026-27"
+
+
+@pytest.fixture(autouse=True)
+def _clean_db():
+    """Wipe tax tables between tests."""
+    from finagent.storage.database import get_session
+    with get_session() as db:
+        db.query(TaxDocumentRecord).delete()
+        db.query(TaxFilingRecord).delete()
+        db.commit()
+    yield
+
+
+# ---------------------------------------------------------------------------
+# Tool 1: tax_filing_start
+# ---------------------------------------------------------------------------
+
+
+class TestTaxFilingStart:
+    def test_creates_new_filing(self):
+        result = tax_filing_start(user_id=USER_ID, assessment_year=AY)
+        assert "agent_summary" in result
+        assert "ui_data" in result
+        assert "ui_component" in result
+        assert result["ui_component"] == "tax_filing_start"
+        assert result["ui_data"]["status"] == "draft"
+        assert result["ui_data"]["assessment_year"] == AY
+        assert "Form 16" in result["agent_summary"]
+
+    def test_returns_existing_if_in_progress(self):
+        # Create a filing first
+        tax_filing_start(user_id=USER_ID, assessment_year=AY)
+        # Update its status to something beyond draft
+        from finagent.storage.tax_ops import update_filing_status
+        update_filing_status(USER_ID, AY, "computed")
+        # Now start again — should detect existing
+        result = tax_filing_start(user_id=USER_ID, assessment_year=AY)
+        assert "already have a filing" in result["agent_summary"]
+        assert result["ui_data"]["status"] == "computed"
+
+    def test_auth_rejects_invalid_user(self):
+        result = tax_filing_start(user_id=-1)
+        assert result["error"] is True
+        assert result["error_type"] == "auth_error"
+
+    def test_auth_rejects_missing_user(self):
+        result = tax_filing_start(user_id=None)
+        assert result["error"] is True
+        assert result["error_type"] == "auth_error"
+
+
+# ---------------------------------------------------------------------------
+# Tool 3: tax_update_filing
+# ---------------------------------------------------------------------------
+
+
+class TestTaxManualInput:
+    def test_accepts_interest_values(self):
+        # Start a filing first
+        tax_filing_start(user_id=USER_ID, assessment_year=AY)
+        result = tax_update_filing(
+            user_id=USER_ID,
+            input_type="interest",
+            values={"savings_interest": 12400, "fd_interest": 38000},
+            assessment_year=AY,
+        )
+        assert "agent_summary" in result
+        assert "Recorded" in result["agent_summary"]
+        assert result["ui_data"]["input_type"] == "interest"
+        assert result["ui_data"]["status"] == "accepted"
+
+    def test_accepts_capital_gains(self):
+        tax_filing_start(user_id=USER_ID, assessment_year=AY)
+        result = tax_update_filing(
+            user_id=USER_ID,
+            input_type="capital_gains",
+            values={"equity_ltcg": 120000, "equity_stcg": 45000},
+            assessment_year=AY,
+        )
+        assert result["ui_data"]["status"] == "accepted"
+
+    def test_accepts_deductions(self):
+        tax_filing_start(user_id=USER_ID, assessment_year=AY)
+        result = tax_update_filing(
+            user_id=USER_ID,
+            input_type="deductions",
+            values={"ppf": 50000, "elss": 100000, "nps": 50000},
+            assessment_year=AY,
+        )
+        assert result["ui_data"]["status"] == "accepted"
+
+    def test_accepts_rent(self):
+        tax_filing_start(user_id=USER_ID, assessment_year=AY)
+        result = tax_update_filing(
+            user_id=USER_ID,
+            input_type="rent",
+            values={"monthly_rent": 25000},
+            assessment_year=AY,
+        )
+        assert result["ui_data"]["status"] == "accepted"
+
+    def test_rejects_invalid_input_type(self):
+        result = tax_update_filing(
+            user_id=USER_ID,
+            input_type="invalid_type",
+            values={"x": 1},
+        )
+        assert result["error"] is True
+        assert result["error_type"] == "validation_error"
+
+    def test_rejects_empty_values(self):
+        result = tax_update_filing(
+            user_id=USER_ID,
+            input_type="interest",
+            values={},
+        )
+        assert result["error"] is True
+
+    def test_persists_to_filing(self):
+        """Manual input should be persisted in the filing's data."""
+        tax_filing_start(user_id=USER_ID, assessment_year=AY)
+        tax_update_filing(
+            user_id=USER_ID,
+            input_type="interest",
+            values={"fd_interest": 50000},
+            assessment_year=AY,
+        )
+        from finagent.storage.tax_ops import get_tax_filing
+        filing = get_tax_filing(USER_ID, AY)
+        assert filing is not None
+        assert filing.other_income.fd_interest == 50000
+
+
+# ---------------------------------------------------------------------------
+# Tool 4: tax_compute
+# ---------------------------------------------------------------------------
+
+
+class TestTaxCompute:
+    def test_requires_existing_filing(self):
+        result = tax_compute(user_id=USER_ID, assessment_year=AY)
+        assert result["error"] is True
+        assert "No tax filing found" in result["message"]
+
+    def test_computes_regime_comparison(self):
+        """Start a filing, add salary data manually, then compute."""
+        tax_filing_start(user_id=USER_ID, assessment_year=AY)
+
+        # Manually set salary data via storage
+        from finagent.storage.tax_ops import get_tax_filing, save_tax_filing
+        filing = get_tax_filing(USER_ID, AY)
+        filing.salary.gross_salary = 1000000
+        filing.salary.tds_deducted = 80000
+        filing.deductions.epf_contribution = 96000
+        filing.deductions.ppf_contribution = 54000
+        save_tax_filing(filing)
+
+        result = tax_compute(user_id=USER_ID, assessment_year=AY)
+        assert "agent_summary" in result
+        assert result["ui_component"] == "tax_regime_comparison"
+        assert result["ui_data"]["status"] == "computed"
+        assert result["ui_data"]["regime_comparison"]["old_regime"] is not None
+        assert result["ui_data"]["regime_comparison"]["new_regime"] is not None
+        assert result["ui_data"]["recommended_regime"] in ("old", "new")
+        assert result["ui_data"]["itr_form"] in ("ITR-1", "ITR-2")
+
+    def test_includes_disclaimer(self):
+        tax_filing_start(user_id=USER_ID, assessment_year=AY)
+        from finagent.storage.tax_ops import get_tax_filing, save_tax_filing
+        filing = get_tax_filing(USER_ID, AY)
+        filing.salary.gross_salary = 500000
+        save_tax_filing(filing)
+
+        result = tax_compute(user_id=USER_ID, assessment_year=AY)
+        assert "not professional tax advice" in result["agent_summary"]
+
+
+# ---------------------------------------------------------------------------
+# Tool 5: tax_check_deductions
+# ---------------------------------------------------------------------------
+
+
+class TestTaxCheckDeductions:
+    def test_requires_existing_filing(self):
+        result = tax_check_deductions(user_id=USER_ID, assessment_year=AY)
+        assert result["error"] is True
+
+    def test_identifies_unused_deductions(self):
+        tax_filing_start(user_id=USER_ID, assessment_year=AY)
+        from finagent.storage.tax_ops import get_tax_filing, save_tax_filing
+        filing = get_tax_filing(USER_ID, AY)
+        filing.salary.gross_salary = 1500000
+        # Only partial 80C used
+        filing.deductions.epf_contribution = 50000
+        save_tax_filing(filing)
+
+        # Need to compute first to have regime data
+        tax_compute(user_id=USER_ID, assessment_year=AY)
+
+        result = tax_check_deductions(user_id=USER_ID, assessment_year=AY)
+        assert "agent_summary" in result
+        assert result["ui_component"] == "tax_deduction_optimizer"
+        assert len(result["ui_data"]["opportunities"]) > 0
+        # 80C should show a gap (150000 - 50000 = 100000)
+        sec_80c = next(
+            (o for o in result["ui_data"]["opportunities"] if o["section"] == "80C"),
+            None,
+        )
+        assert sec_80c is not None
+        assert sec_80c["gap"] == 100000
+
+    def test_no_opportunities_when_maxed(self):
+        tax_filing_start(user_id=USER_ID, assessment_year=AY)
+        from finagent.storage.tax_ops import get_tax_filing, save_tax_filing
+        filing = get_tax_filing(USER_ID, AY)
+        filing.salary.gross_salary = 1000000
+        filing.deductions.epf_contribution = 150000  # maxed 80C
+        filing.deductions.nps_additional = 50000  # maxed 80CCD(1B)
+        filing.deductions.self_premium = 25000  # maxed 80D self
+        filing.deductions.parents_premium = 25000  # maxed 80D parents
+        save_tax_filing(filing)
+
+        tax_compute(user_id=USER_ID, assessment_year=AY)
+        result = tax_check_deductions(user_id=USER_ID, assessment_year=AY)
+        assert "maximized" in result["agent_summary"]
+
+
+# ---------------------------------------------------------------------------
+# Tool 6: tax_generate_itr
+# ---------------------------------------------------------------------------
+
+
+class TestTaxGenerateItr:
+    def test_requires_existing_filing(self):
+        result = tax_generate_itr(user_id=USER_ID, assessment_year=AY)
+        assert result["error"] is True
+
+    def test_requires_computed_status(self):
+        tax_filing_start(user_id=USER_ID, assessment_year=AY)
+        result = tax_generate_itr(user_id=USER_ID, assessment_year=AY)
+        assert result["error"] is True
+        assert "tax_compute" in result["message"]
+
+    def test_generates_itr_after_compute(self):
+        tax_filing_start(user_id=USER_ID, assessment_year=AY)
+        from finagent.storage.tax_ops import get_tax_filing, save_tax_filing
+        filing = get_tax_filing(USER_ID, AY)
+        filing.salary.gross_salary = 1000000
+        filing.salary.tds_deducted = 80000
+        save_tax_filing(filing)
+
+        tax_compute(user_id=USER_ID, assessment_year=AY)
+        result = tax_generate_itr(user_id=USER_ID, assessment_year=AY)
+
+        assert "agent_summary" in result
+        assert result["ui_component"] == "tax_itr_download"
+        assert result["ui_data"]["status"] == "exported"
+        assert "/tax/itr-json/" in result["ui_data"]["download_path"]
+        # Should have filing instructions
+        assert len(result["ui_data"]["filing_instructions"]) >= 5
+
+
+# ---------------------------------------------------------------------------
+# Tool 2: tax_parse_document
+# ---------------------------------------------------------------------------
+
+
+class TestTaxParseDocument:
+    def test_rejects_nonexistent_file(self):
+        result = tax_parse_document(
+            user_id=USER_ID,
+            file_path="/nonexistent/file.pdf",
+        )
+        assert result["error"] is True
+        assert "File not found" in result["message"]
+
+    def test_handles_unrecognized_file(self):
+        # Create a temp file that no connector can handle
+        with tempfile.NamedTemporaryFile(
+            suffix=".txt", delete=False, mode="w"
+        ) as f:
+            f.write("random text content")
+            tmp_path = f.name
+
+        try:
+            result = tax_parse_document(
+                user_id=USER_ID,
+                file_path=tmp_path,
+            )
+            # Should get a parse error or document_error UI
+            assert (
+                result.get("ui_component") == "tax_document_error"
+                or result.get("error") is True
+            )
+        finally:
+            os.unlink(tmp_path)
+
+    def test_auth_rejects_invalid_user(self):
+        result = tax_parse_document(user_id=-1, file_path="/tmp/x.pdf")
+        assert result["error"] is True
+        assert result["error_type"] == "auth_error"
+
+
+# ---------------------------------------------------------------------------
+# Integration: Full filing flow
+# ---------------------------------------------------------------------------
+
+
+class TestFullFilingFlow:
+    """End-to-end flow: start → manual input → compute → check deductions → generate."""
+
+    def test_full_flow(self):
+        # Step 1: Start filing
+        r = tax_filing_start(user_id=USER_ID, assessment_year=AY)
+        assert r["ui_data"]["status"] == "draft"
+
+        # Step 2: Enter salary data directly (simulating Form 16 parse)
+        from finagent.storage.tax_ops import get_tax_filing, save_tax_filing
+        filing = get_tax_filing(USER_ID, AY)
+        filing.salary.gross_salary = 1800000
+        filing.salary.employer_name = "Tech Corp India"
+        filing.salary.tds_deducted = 180000
+        filing.deductions.epf_contribution = 96000
+        filing.deductions.ppf_contribution = 54000
+        save_tax_filing(filing)
+
+        # Step 3: Add bank interest manually
+        r = tax_update_filing(
+            user_id=USER_ID,
+            input_type="interest",
+            values={"savings_interest": 12400, "fd_interest": 38000},
+            assessment_year=AY,
+        )
+        assert r["ui_data"]["status"] == "accepted"
+
+        # Step 4: Add capital gains manually
+        r = tax_update_filing(
+            user_id=USER_ID,
+            input_type="capital_gains",
+            values={"equity_ltcg": 42000, "equity_stcg": 8200},
+            assessment_year=AY,
+        )
+        assert r["ui_data"]["status"] == "accepted"
+
+        # Step 5: Compute
+        r = tax_compute(user_id=USER_ID, assessment_year=AY)
+        assert r["ui_data"]["status"] == "computed"
+        assert r["ui_data"]["recommended_regime"] in ("old", "new")
+        assert r["ui_data"]["itr_form"] == "ITR-2"  # has capital gains
+
+        # Step 6: Check deductions
+        r = tax_check_deductions(user_id=USER_ID, assessment_year=AY)
+        assert r["ui_component"] == "tax_deduction_optimizer"
+
+        # Step 7: Generate ITR
+        r = tax_generate_itr(user_id=USER_ID, assessment_year=AY)
+        assert r["ui_data"]["status"] == "exported"
+        assert "incometax.gov.in" in r["agent_summary"]

@@ -1,0 +1,105 @@
+{
+  "assessment_year": "2026-27",
+  "financial_year": "2025-26",
+  "slabs": {
+    "old_regime": [
+      { "min": 0, "max": 250000, "rate": 0.0 },
+      { "min": 250001, "max": 500000, "rate": 0.05 },
+      { "min": 500001, "max": 1000000, "rate": 0.20 },
+      { "min": 1000001, "max": null, "rate": 0.30 }
+    ],
+    "new_regime": [
+      { "min": 0, "max": 400000, "rate": 0.0 },
+      { "min": 400001, "max": 800000, "rate": 0.05 },
+      { "min": 800001, "max": 1200000, "rate": 0.10 },
+      { "min": 1200001, "max": 1600000, "rate": 0.15 },
+      { "min": 1600001, "max": 2000000, "rate": 0.20 },
+      { "min": 2000001, "max": 2400000, "rate": 0.25 },
+      { "min": 2400001, "max": null, "rate": 0.30 }
+    ]
+  },
+  "standard_deduction": {
+    "old_regime": 75000,
+    "new_regime": 75000
+  },
+  "rebate_87a": {
+    "old_regime": {
+      "income_limit": 500000,
+      "max_rebate": 12500
+    },
+    "new_regime": {
+      "income_limit": 1200000,
+      "max_rebate": 60000,
+      "marginal_relief": true
+    }
+  },
+  "surcharge": {
+    "thresholds": [
+      { "min": 5000001, "max": 10000000, "rate": 0.10 },
+      { "min": 10000001, "max": 20000000, "rate": 0.15 },
+      { "min": 20000001, "max": 50000000, "rate": 0.25 },
+      { "min": 50000001, "max": null, "rate": 0.37 }
+    ],
+    "new_regime_cap": 0.25,
+    "marginal_relief": true
+  },
+  "cess": {
+    "rate": 0.04,
+    "name": "Health and Education Cess"
+  },
+  "deduction_limits": {
+    "80C": {
+      "max": 150000,
+      "description": "Life insurance, PPF, ELSS, tuition fees, etc."
+    },
+    "80CCD_1B": {
+      "max": 50000,
+      "description": "NPS additional contribution"
+    },
+    "80D": {
+      "self_below_60": 25000,
+      "self_60_or_above": 50000,
+      "parents_below_60": 25000,
+      "parents_60_or_above": 50000,
+      "preventive_health_checkup": 5000,
+      "description": "Health insurance premium"
+    },
+    "80E": {
+      "max": null,
+      "description": "Education loan interest (no upper limit)"
+    },
+    "80G": {
+      "rates": [0.50, 1.00],
+      "description": "Donations (50% or 100% deduction depending on institution)"
+    },
+    "80TTA": {
+      "max": 10000,
+      "description": "Savings account interest (non-senior citizens)"
+    },
+    "80TTB": {
+      "max": 50000,
+      "description": "Interest income for senior citizens (60+)"
+    },
+    "24b": {
+      "max": 200000,
+      "description": "Home loan interest (self-occupied property)"
+    }
+  },
+  "capital_gains": {
+    "equity_stcg": {
+      "section": "111A",
+      "rate": 0.20,
+      "description": "Short-term capital gains on listed equity"
+    },
+    "equity_ltcg": {
+      "section": "112A",
+      "rate": 0.125,
+      "exemption_limit": 125000,
+      "description": "Long-term capital gains on listed equity"
+    },
+    "debt_funds": {
+      "rate": null,
+      "description": "Taxed at slab rate (no special concessional rate)"
+    }
+  }
+}

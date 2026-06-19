@@ -56,6 +56,12 @@ from finagent.storage.eval_ops import (
     save_evaluation, load_evaluations, export_evaluations_to_json,
 )
 
+# Tax filing operations
+from finagent.storage.tax_ops import (
+    save_tax_filing, get_tax_filing, save_tax_document,
+    list_tax_documents, update_filing_status,
+)
+
 __all__ = [
     # Database
     "get_session", "get_engine", "init_db", "reset_engine", "close_engine",
@@ -86,4 +92,7 @@ __all__ = [
     "get_active_conversation", "clear_messages", "clear_conversations",
     # Evaluations
     "save_evaluation", "load_evaluations", "export_evaluations_to_json",
+    # Tax filing
+    "save_tax_filing", "get_tax_filing", "save_tax_document",
+    "list_tax_documents", "update_filing_status",
 ]

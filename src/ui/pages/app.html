@@ -97,6 +97,7 @@ function _esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/
         <button onclick="switchTab('funds')" class="tab-btn px-1 py-4 text-xs sm:text-sm font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-600" data-tab="funds">Portfolio</button>
         <button onclick="switchTab('goals')" class="tab-btn px-1 py-4 text-xs sm:text-sm font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-600" data-tab="goals">Goals</button>
         <button onclick="switchTab('profile')" class="tab-btn px-1 py-4 text-xs sm:text-sm font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-600" data-tab="profile">Profile</button>
+        <button onclick="switchTab('tax')" class="tab-btn px-1 py-4 text-xs sm:text-sm font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-600" data-tab="tax">Tax</button>
       </div>
     </div>
 
@@ -672,6 +673,397 @@ function _esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/
       </div>
       </div>
     </div>
+
+    <!-- Tax Tab -->
+    <div id="tab-tax" class="tab-content hidden max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 w-full overflow-x-hidden flex-1">
+      <div id="tax-loading" class="hidden text-center py-16"><div class="text-4xl mb-4">⏳</div><p class="text-gray-500">Loading tax data...</p></div>
+
+      <!-- Header -->
+      <div class="flex items-center justify-between mb-8">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-gray-900">Tax Filing (AY 2026-27)</h2>
+          <p class="text-xs text-gray-400 mt-1">Upload documents, review income, compare regimes, download ITR</p>
+        </div>
+        <span id="tax-status-badge" class="px-3 py-1 text-[10px] font-bold uppercase tracking-widest rounded-full bg-gray-100 text-gray-400">Not Started</span>
+      </div>
+
+      <!-- Document Upload Area — Two Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <!-- Form 16 Upload -->
+        <div class="bg-white rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm p-6">
+          <h3 class="text-sm font-extrabold text-gray-900 mb-1">📄 Form 16</h3>
+          <p class="text-[10px] text-gray-400 mb-4">Salary TDS certificate from your employer (PDF)</p>
+          <div id="tax-drop-zone-form16" class="border-2 border-dashed border-emerald-200 rounded-xl p-6 text-center hover:border-emerald-400 hover:bg-emerald-50/30 transition-all cursor-pointer">
+            <div class="text-3xl mb-2">📑</div>
+            <p class="text-xs font-bold text-gray-700 mb-1">Drag & drop Form 16 here</p>
+            <p class="text-[10px] text-gray-400 mb-3">or click to browse — PDF only</p>
+            <input type="file" id="tax-file-input-form16" accept=".pdf" class="hidden">
+            <button type="button" onclick="$('tax-file-input-form16').click()" class="bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-emerald-700 transition-colors">Choose File</button>
+          </div>
+          <div id="tax-form16-file-info" class="hidden mt-3 flex items-center gap-2 p-2 bg-emerald-50 border border-emerald-200 rounded-xl">
+            <span class="text-xs">📎</span>
+            <span id="tax-form16-file-name" class="text-xs text-emerald-800 font-bold flex-1 truncate"></span>
+            <button type="button" onclick="clearTaxFile('form16')" class="text-xs text-red-500 hover:text-red-700 font-bold">✕</button>
+          </div>
+          <div class="mt-3 flex items-center gap-2">
+            <label for="tax-pdf-password-form16" class="text-[10px] font-bold text-gray-500 whitespace-nowrap">🔒 Password</label>
+            <input type="password" id="tax-pdf-password-form16" placeholder="PAN in lowercase (e.g. abcde1234f)" class="border border-gray-200 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-200 transition-all flex-1" autocomplete="off">
+          </div>
+          <button type="button" id="tax-upload-btn-form16" onclick="uploadTaxDoc('form16')" disabled class="mt-4 w-full bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-emerald-700 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors">Upload Form 16</button>
+          <div id="tax-upload-progress-form16" class="hidden mt-3">
+            <div class="flex items-center gap-2">
+              <div class="flex-1 bg-gray-100 rounded-full h-1.5"><div id="tax-upload-bar-form16" class="bg-emerald-500 h-1.5 rounded-full transition-all" style="width:0%"></div></div>
+              <span id="tax-upload-text-form16" class="text-[10px] text-gray-500 font-bold">Uploading...</span>
+            </div>
+          </div>
+          <div id="tax-upload-results-form16" class="hidden mt-3 space-y-2"></div>
+        </div>
+
+        <!-- AIS Upload -->
+        <div class="bg-white rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm p-6">
+          <h3 class="text-sm font-extrabold text-gray-900 mb-1">🏛️ AIS (Annual Information Statement)</h3>
+          <p class="text-[10px] text-gray-400 mb-4">Download from income tax portal — JSON format</p>
+          <div id="tax-drop-zone-ais" class="border-2 border-dashed border-emerald-200 rounded-xl p-6 text-center hover:border-emerald-400 hover:bg-emerald-50/30 transition-all cursor-pointer">
+            <div class="text-3xl mb-2">🏦</div>
+            <p class="text-xs font-bold text-gray-700 mb-1">Drag & drop AIS here</p>
+            <p class="text-[10px] text-gray-400 mb-3">or click to browse — JSON only</p>
+            <input type="file" id="tax-file-input-ais" accept=".json" class="hidden">
+            <button type="button" onclick="$('tax-file-input-ais').click()" class="bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-emerald-700 transition-colors">Choose File</button>
+          </div>
+          <div id="tax-ais-file-info" class="hidden mt-3 flex items-center gap-2 p-2 bg-emerald-50 border border-emerald-200 rounded-xl">
+            <span class="text-xs">📎</span>
+            <span id="tax-ais-file-name" class="text-xs text-emerald-800 font-bold flex-1 truncate"></span>
+            <button type="button" onclick="clearTaxFile('ais')" class="text-xs text-red-500 hover:text-red-700 font-bold">✕</button>
+          </div>
+          <div class="mt-3 flex items-center gap-2">
+            <label for="tax-pdf-password-ais" class="text-[10px] font-bold text-gray-500 whitespace-nowrap">🔒 Password</label>
+            <input type="password" id="tax-pdf-password-ais" placeholder="Password if protected" class="border border-gray-200 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-200 transition-all flex-1" autocomplete="off">
+          </div>
+          <button type="button" id="tax-upload-btn-ais" onclick="uploadTaxDoc('ais')" disabled class="mt-4 w-full bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-emerald-700 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors">Upload AIS</button>
+          <div id="tax-upload-progress-ais" class="hidden mt-3">
+            <div class="flex items-center gap-2">
+              <div class="flex-1 bg-gray-100 rounded-full h-1.5"><div id="tax-upload-bar-ais" class="bg-emerald-500 h-1.5 rounded-full transition-all" style="width:0%"></div></div>
+              <span id="tax-upload-text-ais" class="text-[10px] text-gray-500 font-bold">Uploading...</span>
+            </div>
+          </div>
+          <div id="tax-upload-results-ais" class="hidden mt-3 space-y-2"></div>
+        </div>
+      </div>
+
+      <!-- Parsed Documents List -->
+      <div id="tax-documents-section" class="bg-white rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm p-6 sm:p-8 mb-6">
+        <h3 class="text-sm font-extrabold text-gray-900 mb-4">📋 Uploaded Documents</h3>
+        <div id="tax-documents-list" class="space-y-3">
+          <p id="tax-no-docs" class="text-xs text-gray-400 text-center py-6">No documents uploaded yet. Upload Form 16 or AIS above.</p>
+        </div>
+      </div>
+
+      <!-- Source Data Debug: Form 16 (collapsible) -->
+      <div id="tax-source-form16-section" class="hidden bg-white rounded-2xl sm:rounded-3xl border border-blue-100 shadow-sm p-6 sm:p-8 mb-6">
+        <button type="button" onclick="toggleTaxSourceSection('form16')" class="w-full flex items-center justify-between">
+          <h3 class="text-sm font-extrabold text-gray-900">📑 Form 16 — Parsed Data <span class="text-[9px] font-bold text-blue-500 ml-2">SOURCE (READ-ONLY)</span></h3>
+          <svg id="tax-source-chevron-form16" class="w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        </button>
+        <div id="tax-source-body-form16" class="hidden mt-4">
+          <pre id="tax-source-json-form16" class="text-[10px] text-gray-600 bg-gray-50 rounded-xl p-4 overflow-auto max-h-80 border border-gray-200 font-mono whitespace-pre-wrap"></pre>
+        </div>
+      </div>
+
+      <!-- Source Data Debug: AIS (collapsible) -->
+      <div id="tax-source-ais-section" class="hidden bg-white rounded-2xl sm:rounded-3xl border border-purple-100 shadow-sm p-6 sm:p-8 mb-6">
+        <button type="button" onclick="toggleTaxSourceSection('ais')" class="w-full flex items-center justify-between">
+          <h3 class="text-sm font-extrabold text-gray-900">🏛️ AIS — Parsed Data <span class="text-[9px] font-bold text-purple-500 ml-2">SOURCE (READ-ONLY)</span></h3>
+          <svg id="tax-source-chevron-ais" class="w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        </button>
+        <div id="tax-source-body-ais" class="hidden mt-4">
+          <pre id="tax-source-json-ais" class="text-[10px] text-gray-600 bg-gray-50 rounded-xl p-4 overflow-auto max-h-80 border border-gray-200 font-mono whitespace-pre-wrap"></pre>
+        </div>
+      </div>
+
+      <!-- Income & Deduction Details (Editable — Final Reconciled Data) -->
+      <div id="tax-inputs-section" class="bg-white rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm p-6 sm:p-8 mb-6">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="text-sm font-extrabold text-gray-900">📝 Income & Deduction Details</h3>
+          <span id="tax-inputs-source" class="px-2 py-0.5 text-[9px] font-bold uppercase tracking-widest rounded-full bg-gray-100 text-gray-400">Manual</span>
+        </div>
+        <p class="text-[10px] text-gray-400 mb-5">Final reconciled data — auto-filled from Form 16, refined by Arth agent. Edit as needed.</p>
+
+        <form onsubmit="submitTaxAllInputs(event)" class="space-y-6">
+          <!-- Salary Income (from Form 16) -->
+          <div>
+            <button type="button" onclick="toggleTaxSection('salary')" class="w-full flex items-center justify-between mb-3">
+              <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">💼 Salary Income</p>
+              <svg id="tax-chevron-salary" class="w-3.5 h-3.5 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="tax-section-salary" class="space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="tax-f-employer-name" class="text-[10px] text-gray-500 mb-1 block">Employer Name</label>
+                  <input type="text" id="tax-f-employer-name" name="employer_name" placeholder="e.g. Infosys Ltd" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-employer-tan" class="text-[10px] text-gray-500 mb-1 block">Employer TAN</label>
+                  <input type="text" id="tax-f-employer-tan" name="employer_tan" placeholder="e.g. BLRI12345F" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label for="tax-f-gross-salary" class="text-[10px] text-gray-500 mb-1 block">Gross Salary (₹)</label>
+                  <input type="number" id="tax-f-gross-salary" name="gross_salary" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-perquisites" class="text-[10px] text-gray-500 mb-1 block">Perquisites (₹)</label>
+                  <input type="number" id="tax-f-perquisites" name="perquisites" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-profits-in-lieu" class="text-[10px] text-gray-500 mb-1 block">Profits in Lieu (₹)</label>
+                  <input type="number" id="tax-f-profits-in-lieu" name="profits_in_lieu" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label for="tax-f-hra-exemption" class="text-[10px] text-gray-500 mb-1 block">HRA Exemption (₹)</label>
+                  <input type="number" id="tax-f-hra-exemption" name="hra_exemption" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-lta-exemption" class="text-[10px] text-gray-500 mb-1 block">LTA Exemption (₹)</label>
+                  <input type="number" id="tax-f-lta-exemption" name="lta_exemption" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-other-exemptions" class="text-[10px] text-gray-500 mb-1 block">Other Sec 10 Exemptions (₹)</label>
+                  <input type="number" id="tax-f-other-exemptions" name="other_exemptions" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label for="tax-f-standard-deduction" class="text-[10px] text-gray-500 mb-1 block">Standard Deduction (₹)</label>
+                  <input type="number" id="tax-f-standard-deduction" name="standard_deduction" placeholder="75000" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-professional-tax" class="text-[10px] text-gray-500 mb-1 block">Professional Tax (₹)</label>
+                  <input type="number" id="tax-f-professional-tax" name="professional_tax" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-entertainment-allowance" class="text-[10px] text-gray-500 mb-1 block">Entertainment Allowance (₹)</label>
+                  <input type="number" id="tax-f-entertainment-allowance" name="entertainment_allowance" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="tax-f-tds-deducted" class="text-[10px] text-gray-500 mb-1 block">TDS Deducted (₹)</label>
+                  <input type="number" id="tax-f-tds-deducted" name="tds_deducted" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-tds-deposited" class="text-[10px] text-gray-500 mb-1 block">TDS Deposited (₹)</label>
+                  <input type="number" id="tax-f-tds-deposited" name="tds_deposited" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Chapter VI-A Deductions -->
+          <div>
+            <button type="button" onclick="toggleTaxSection('deductions')" class="w-full flex items-center justify-between mb-3">
+              <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">🏛️ Deductions (Chapter VI-A)</p>
+              <svg id="tax-chevron-deductions" class="w-3.5 h-3.5 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="tax-section-deductions" class="space-y-3">
+              <p class="text-[10px] text-gray-400 italic">Section 80C (combined limit ₹1.5L)</p>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div>
+                  <label for="tax-f-epf" class="text-[10px] text-gray-500 mb-1 block">EPF Contribution</label>
+                  <input type="number" id="tax-f-epf" name="epf_contribution" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-ppf" class="text-[10px] text-gray-500 mb-1 block">PPF Contribution</label>
+                  <input type="number" id="tax-f-ppf" name="ppf_contribution" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-elss" class="text-[10px] text-gray-500 mb-1 block">ELSS Investment</label>
+                  <input type="number" id="tax-f-elss" name="elss_investment" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-lic" class="text-[10px] text-gray-500 mb-1 block">Life Insurance</label>
+                  <input type="number" id="tax-f-lic" name="life_insurance" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-nsc" class="text-[10px] text-gray-500 mb-1 block">NSC</label>
+                  <input type="number" id="tax-f-nsc" name="nsc" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-tuition" class="text-[10px] text-gray-500 mb-1 block">Tuition Fees</label>
+                  <input type="number" id="tax-f-tuition" name="tuition_fees" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-hlp" class="text-[10px] text-gray-500 mb-1 block">Home Loan Principal</label>
+                  <input type="number" id="tax-f-hlp" name="home_loan_principal" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-ssy" class="text-[10px] text-gray-500 mb-1 block">Sukanya Samriddhi</label>
+                  <input type="number" id="tax-f-ssy" name="sukanya_samriddhi" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-tsfd" class="text-[10px] text-gray-500 mb-1 block">Tax Saver FD</label>
+                  <input type="number" id="tax-f-tsfd" name="tax_saver_fd" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+              </div>
+              <p class="text-[10px] text-gray-400 italic mt-4">Other deductions</p>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div>
+                  <label for="tax-f-nps" class="text-[10px] text-gray-500 mb-1 block">NPS 80CCD(1B) (max ₹50K)</label>
+                  <input type="number" id="tax-f-nps" name="nps_additional" placeholder="0" min="0" max="50000" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-80d-self" class="text-[10px] text-gray-500 mb-1 block">Health Insurance (Self)</label>
+                  <input type="number" id="tax-f-80d-self" name="self_premium" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-80d-parents" class="text-[10px] text-gray-500 mb-1 block">Health Insurance (Parents)</label>
+                  <input type="number" id="tax-f-80d-parents" name="parents_premium" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-80e" class="text-[10px] text-gray-500 mb-1 block">Education Loan Interest (80E)</label>
+                  <input type="number" id="tax-f-80e" name="education_loan_interest" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-80g-100" class="text-[10px] text-gray-500 mb-1 block">Donations 100% (80G)</label>
+                  <input type="number" id="tax-f-80g-100" name="donations_100_pct" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-80g-50" class="text-[10px] text-gray-500 mb-1 block">Donations 50% (80G)</label>
+                  <input type="number" id="tax-f-80g-50" name="donations_50_pct" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-f-hli" class="text-[10px] text-gray-500 mb-1 block">Home Loan Interest Sec 24(b)</label>
+                  <input type="number" id="tax-f-hli" name="home_loan_interest" placeholder="0" min="0" max="200000" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interest Income -->
+          <div>
+            <button type="button" onclick="toggleTaxSection('interest')" class="w-full flex items-center justify-between mb-3">
+              <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">🏦 Interest & Other Income</p>
+              <svg id="tax-chevron-interest" class="w-3.5 h-3.5 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="tax-section-interest" class="space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label for="tax-m-savings-interest" class="text-[10px] text-gray-500 mb-1 block">Savings Interest</label>
+                  <input type="number" id="tax-m-savings-interest" name="savings_interest" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-m-fd-interest" class="text-[10px] text-gray-500 mb-1 block">FD Interest</label>
+                  <input type="number" id="tax-m-fd-interest" name="fd_interest" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-m-rd-interest" class="text-[10px] text-gray-500 mb-1 block">RD Interest</label>
+                  <input type="number" id="tax-m-rd-interest" name="rd_interest" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label for="tax-m-dividend" class="text-[10px] text-gray-500 mb-1 block">Dividend Income</label>
+                  <input type="number" id="tax-m-dividend" name="dividend_income" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-m-rental-income" class="text-[10px] text-gray-500 mb-1 block">Rental Income</label>
+                  <input type="number" id="tax-m-rental-income" name="rental_income" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-m-other-sources" class="text-[10px] text-gray-500 mb-1 block">Other Sources</label>
+                  <input type="number" id="tax-m-other-sources" name="other_sources" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Capital Gains -->
+          <div>
+            <button type="button" onclick="toggleTaxSection('capgains')" class="w-full flex items-center justify-between mb-3">
+              <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">📈 Capital Gains</p>
+              <svg id="tax-chevron-capgains" class="w-3.5 h-3.5 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="tax-section-capgains" class="space-y-3">
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label for="tax-m-equity-stcg" class="text-[10px] text-gray-500 mb-1 block">Equity STCG</label>
+                  <input type="number" id="tax-m-equity-stcg" name="equity_stcg" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-m-equity-ltcg" class="text-[10px] text-gray-500 mb-1 block">Equity LTCG</label>
+                  <input type="number" id="tax-m-equity-ltcg" name="equity_ltcg" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-m-debt-stcg" class="text-[10px] text-gray-500 mb-1 block">Debt STCG</label>
+                  <input type="number" id="tax-m-debt-stcg" name="debt_stcg" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+                <div>
+                  <label for="tax-m-debt-ltcg" class="text-[10px] text-gray-500 mb-1 block">Debt LTCG</label>
+                  <input type="number" id="tax-m-debt-ltcg" name="debt_ltcg" placeholder="0" min="0" step="1" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Save All -->
+          <div class="flex items-center gap-3 pt-3 border-t border-gray-100">
+            <button type="submit" id="tax-save-all-btn" class="bg-emerald-600 text-white px-6 py-2.5 rounded-xl text-xs font-bold hover:bg-emerald-700 transition-colors">💾 Save All Changes</button>
+            <button type="button" onclick="computeTax()" class="bg-gray-800 text-white px-6 py-2.5 rounded-xl text-xs font-bold hover:bg-gray-900 transition-colors">⚡ Save & Compute Tax</button>
+            <span id="tax-inputs-status" class="text-[10px] text-gray-400 hidden"></span>
+          </div>
+        </form>
+      </div>
+
+      <!-- Income Summary Section -->
+      <div id="tax-income-section" class="hidden bg-white rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm p-6 sm:p-8 mb-6">
+        <div class="flex items-center justify-between mb-5">
+          <h3 class="text-sm font-extrabold text-gray-900">💰 Income Summary</h3>
+          <button onclick="computeTax()" class="bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-emerald-700 transition-colors">Compute Tax</button>
+        </div>
+        <div id="tax-income-cards" class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <!-- Filled dynamically -->
+        </div>
+        <div id="tax-income-total" class="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between">
+          <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Gross Total Income</span>
+          <span id="tax-gross-total" class="text-lg font-extrabold text-gray-900">₹0</span>
+        </div>
+      </div>
+
+      <!-- Regime Comparison Section -->
+      <div id="tax-regime-section" class="hidden bg-white rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm p-6 sm:p-8 mb-6">
+        <h3 class="text-sm font-extrabold text-gray-900 mb-5">⚖️ Regime Comparison</h3>
+        <div id="tax-regime-cards" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Old vs New regime cards -->
+        </div>
+        <div id="tax-regime-recommendation" class="hidden mt-4 p-4 bg-emerald-50 border border-emerald-200 rounded-xl">
+          <p id="tax-regime-rec-text" class="text-sm font-bold text-emerald-800"></p>
+        </div>
+      </div>
+
+      <!-- Validation Status -->
+      <div id="tax-validation-section" class="hidden bg-white rounded-2xl sm:rounded-3xl border border-gray-100 shadow-sm p-6 sm:p-8 mb-6">
+        <h3 class="text-sm font-extrabold text-gray-900 mb-4">✅ Validation Status</h3>
+        <div id="tax-validation-list" class="space-y-2">
+          <!-- Filled dynamically -->
+        </div>
+      </div>
+
+      <!-- Download ITR JSON Button -->
+      <div class="text-center mt-8">
+        <button id="tax-download-btn" onclick="downloadITR()" disabled class="bg-gray-300 text-gray-500 px-8 py-4 rounded-2xl text-sm font-extrabold cursor-not-allowed transition-all">
+          📥 Download ITR JSON
+        </button>
+        <p id="tax-download-hint" class="text-[10px] text-gray-400 mt-2">Fix all validation errors to enable download</p>
+      </div>
+
+      <!-- Disclaimer -->
+      <div class="mt-8 p-4 bg-amber-50 border border-amber-200 rounded-xl">
+        <p class="text-[10px] text-amber-700">⚠️ This is a computation tool, not professional tax advice. For complex cases (NRI, business income, disputes), consult a CA.</p>
+      </div>
+    </div>
+
     <footer class="bg-gray-900 text-gray-400 text-xs py-8 px-6 mt-auto">
       <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
         <div class="flex items-center gap-2"><span class="text-lg font-extrabold text-white">अ</span><span class="font-bold text-gray-300">Arth</span></div>
@@ -988,11 +1380,13 @@ function renderTabs(hasHoldings) {
         {id: 'funds',    label: 'Portfolio'},
         {id: 'goals',    label: 'Goals'},
         {id: 'profile',  label: 'Profile'},
+        {id: 'tax',      label: 'Tax'},
       ]
     : [
         {id: 'overview', label: 'Home'},
         {id: 'goals',    label: 'Goals'},
         {id: 'profile',  label: 'Profile'},
+        {id: 'tax',      label: 'Tax'},
       ];
 
   // Determine which tab is currently active before re-rendering
@@ -3012,6 +3406,7 @@ switchTab = function(tab) {
   _origSwitchTab(tab);
   if (tab === 'goals') { loadGoals(); closeGoalDetail(); }
   if (tab === 'profile') loadProfile();
+  if (tab === 'tax') loadTaxData();
 };
 
 function _inr(n) { return n ? '₹' + parseInt(n).toLocaleString('en-IN') : '₹0'; }
@@ -3140,6 +3535,692 @@ if (window.visualViewport && window.innerWidth <= 640) {
   };
   window.visualViewport.addEventListener('resize', sync);
 }
+
+// === Tax Filing Functions ===
+let _taxDataLoaded = false;
+
+async function loadTaxData() {
+  if (_taxDataLoaded) return;
+  const loading = $('tax-loading');
+  loading && loading.classList.remove('hidden');
+  try {
+    const [summaryRes, docsRes] = await Promise.all([
+      fetch('/tax/summary/2026-27').catch(() => null),
+      fetch('/tax/documents/2026-27').catch(() => null)
+    ]);
+
+    loading && loading.classList.add('hidden');
+
+    let summary = null;
+    let documents = [];
+
+    if (summaryRes && summaryRes.ok) {
+      const summaryData = await summaryRes.json();
+      summary = summaryData.summary || null;
+    }
+    if (docsRes && docsRes.ok) {
+      const docsData = await docsRes.json();
+      documents = docsData.documents || [];
+    }
+
+    renderTaxDocuments(documents);
+    loadTaxSourceData(); // Load raw Form 16 + AIS for debug display
+    if (summary) {
+      populateTaxInputs(summary);
+      renderTaxIncome(summary);
+      renderTaxRegime(summary);
+      renderTaxValidation(summary);
+      updateTaxDownloadButton(summary);
+      updateTaxStatusBadge(summary);
+    }
+    _taxDataLoaded = true;
+    trackEvent('tax_tab_loaded');
+  } catch (e) {
+    loading && loading.classList.add('hidden');
+    console.error('Failed to load tax data:', e);
+  }
+}
+
+async function loadTaxSourceData() {
+  try {
+    const res = await fetch('/tax/source-data/2026-27');
+    if (!res.ok) return;
+    const data = await res.json();
+
+    // Form 16 source display
+    const form16Section = $('tax-source-form16-section');
+    if (data.form16 && form16Section) {
+      form16Section.classList.remove('hidden');
+      $('tax-source-json-form16').textContent = JSON.stringify(data.form16, null, 2);
+    }
+
+    // AIS source display
+    const aisSection = $('tax-source-ais-section');
+    if (data.ais && aisSection) {
+      aisSection.classList.remove('hidden');
+      $('tax-source-json-ais').textContent = JSON.stringify(data.ais, null, 2);
+    }
+  } catch (e) {
+    console.error('Failed to load source data:', e);
+  }
+}
+
+function toggleTaxSourceSection(type) {
+  const body = $(`tax-source-body-${type}`);
+  const chevron = $(`tax-source-chevron-${type}`);
+  if (!body) return;
+  body.classList.toggle('hidden');
+  if (chevron) {
+    chevron.style.transform = body.classList.contains('hidden') ? '' : 'rotate(180deg)';
+  }
+}
+
+function renderTaxDocuments(documents) {
+  const list = $('tax-documents-list');
+  const noDocsEl = $('tax-no-docs');
+  if (!documents || documents.length === 0) {
+    noDocsEl && noDocsEl.classList.remove('hidden');
+    return;
+  }
+  noDocsEl && noDocsEl.classList.add('hidden');
+
+  const statusIcons = {
+    parsing: '🔄',
+    extracted: '✅',
+    needs_confirmation: '⚠️',
+    error: '❌'
+  };
+
+  list.innerHTML = documents.map(doc => `
+    <div class="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-100">
+      <div class="flex items-center gap-3">
+        <span class="text-lg">${statusIcons[doc.status] || '📄'}</span>
+        <div>
+          <p class="text-sm font-bold text-gray-800">${doc.filename || 'Unknown'}</p>
+          <p class="text-[10px] text-gray-400 uppercase tracking-widest">${doc.doc_type || 'Auto-detecting...'}</p>
+        </div>
+      </div>
+      <span class="px-2 py-1 text-[9px] font-bold uppercase tracking-widest rounded-full ${
+        doc.status === 'extracted' ? 'bg-emerald-100 text-emerald-700' :
+        doc.status === 'error' ? 'bg-red-100 text-red-700' :
+        doc.status === 'needs_confirmation' ? 'bg-amber-100 text-amber-700' :
+        'bg-gray-100 text-gray-500'
+      }">${(doc.status || 'unknown').replace('_', ' ')}</span>
+    </div>
+  `).join('');
+}
+
+function renderTaxIncome(summary) {
+  const section = $('tax-income-section');
+  if (!summary.income) return;
+  section.classList.remove('hidden');
+
+  const income = summary.income;
+  // API returns nested: salary: {gross_salary, ...}, capital_gains: {equity_stcg, ...}, other_income: {savings_interest, ...}
+  const salaryTotal = (income.salary && typeof income.salary === 'object') ? (income.salary.gross_salary || income.salary.net_taxable_salary || 0) : (income.salary || 0);
+
+  const otherIncome = income.other_income || {};
+  const interestTotal = (otherIncome.savings_interest || 0) + (otherIncome.fd_interest || 0) + (otherIncome.rd_interest || 0);
+  const rentalIncome = otherIncome.rental_income || 0;
+  const otherSources = (otherIncome.dividend_income || 0) + (otherIncome.other_sources || 0) + rentalIncome;
+
+  const cg = income.capital_gains || {};
+  const cgTotal = (cg.equity_stcg || 0) + (cg.equity_ltcg || 0) + (cg.debt_stcg || 0) + (cg.debt_ltcg || 0) + (cg.property_stcg || 0) + (cg.property_ltcg || 0);
+
+  const cards = [
+    { label: 'Salary', value: salaryTotal, icon: '💼' },
+    { label: 'Interest', value: interestTotal, icon: '🏦' },
+    { label: 'Capital Gains', value: cgTotal, icon: '📈' },
+    { label: 'Other Sources', value: otherSources, icon: '📋' },
+  ];
+
+  $('tax-income-cards').innerHTML = cards.map(c => `
+    <div class="bg-gray-50 rounded-xl p-4 text-center">
+      <div class="text-2xl mb-2">${c.icon}</div>
+      <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">${c.label}</p>
+      <p class="text-base font-extrabold text-gray-900 mt-1">${_inr(c.value)}</p>
+    </div>
+  `).join('');
+
+  const grossTotal = cards.reduce((sum, c) => sum + c.value, 0);
+  $('tax-gross-total').textContent = _inr(grossTotal);
+}
+
+function renderTaxRegime(summary) {
+  const section = $('tax-regime-section');
+  const computation = summary.computation || {};
+  if (!computation.old_regime && !computation.new_regime) return;
+  section.classList.remove('hidden');
+
+  const oldR = computation.old_regime || {};
+  const newR = computation.new_regime || {};
+  const recommended = computation.recommended_regime || '';
+
+  $('tax-regime-cards').innerHTML = `
+    <div class="relative bg-gray-50 rounded-xl p-5 border ${recommended === 'old' ? 'border-emerald-300 ring-2 ring-emerald-100' : 'border-gray-100'}">
+      ${recommended === 'old' ? '<span class="absolute -top-2 left-4 px-2 py-0.5 bg-emerald-600 text-white text-[9px] font-bold rounded-full uppercase">Recommended</span>' : ''}
+      <h4 class="text-sm font-extrabold text-gray-900 mb-3">Old Regime</h4>
+      <div class="space-y-2">
+        <div class="flex justify-between"><span class="text-[10px] text-gray-400 uppercase tracking-widest">Taxable Income</span><span class="text-xs font-bold text-gray-800">${_inr(oldR.taxable_income)}</span></div>
+        <div class="flex justify-between"><span class="text-[10px] text-gray-400 uppercase tracking-widest">Tax Amount</span><span class="text-xs font-bold text-gray-800">${_inr(oldR.total_tax_liability)}</span></div>
+        <div class="flex justify-between"><span class="text-[10px] text-gray-400 uppercase tracking-widest">TDS Paid</span><span class="text-xs font-bold text-gray-800">${_inr(oldR.tds_already_paid)}</span></div>
+        <div class="flex justify-between border-t pt-2 mt-2"><span class="text-[10px] font-bold text-gray-500 uppercase tracking-widest">${(oldR.tax_refund_or_payable || 0) >= 0 ? 'Balance Payable' : 'Refund'}</span><span class="text-sm font-extrabold ${(oldR.tax_refund_or_payable || 0) >= 0 ? 'text-red-600' : 'text-emerald-600'}">${_inr(Math.abs(oldR.tax_refund_or_payable || 0))}</span></div>
+      </div>
+    </div>
+    <div class="relative bg-gray-50 rounded-xl p-5 border ${recommended === 'new' ? 'border-emerald-300 ring-2 ring-emerald-100' : 'border-gray-100'}">
+      ${recommended === 'new' ? '<span class="absolute -top-2 left-4 px-2 py-0.5 bg-emerald-600 text-white text-[9px] font-bold rounded-full uppercase">Recommended</span>' : ''}
+      <h4 class="text-sm font-extrabold text-gray-900 mb-3">New Regime</h4>
+      <div class="space-y-2">
+        <div class="flex justify-between"><span class="text-[10px] text-gray-400 uppercase tracking-widest">Taxable Income</span><span class="text-xs font-bold text-gray-800">${_inr(newR.taxable_income)}</span></div>
+        <div class="flex justify-between"><span class="text-[10px] text-gray-400 uppercase tracking-widest">Tax Amount</span><span class="text-xs font-bold text-gray-800">${_inr(newR.total_tax_liability)}</span></div>
+        <div class="flex justify-between"><span class="text-[10px] text-gray-400 uppercase tracking-widest">TDS Paid</span><span class="text-xs font-bold text-gray-800">${_inr(newR.tds_already_paid)}</span></div>
+        <div class="flex justify-between border-t pt-2 mt-2"><span class="text-[10px] font-bold text-gray-500 uppercase tracking-widest">${(newR.tax_refund_or_payable || 0) >= 0 ? 'Balance Payable' : 'Refund'}</span><span class="text-sm font-extrabold ${(newR.tax_refund_or_payable || 0) >= 0 ? 'text-red-600' : 'text-emerald-600'}">${_inr(Math.abs(newR.tax_refund_or_payable || 0))}</span></div>
+      </div>
+    </div>
+  `;
+
+  if (computation.savings_from_recommendation) {
+    const recSection = $('tax-regime-recommendation');
+    recSection.classList.remove('hidden');
+    $('tax-regime-rec-text').textContent = `💡 ${recommended === 'new' ? 'New' : 'Old'} Regime saves you ${_inr(computation.savings_from_recommendation)}`;
+  }
+}
+
+function renderTaxValidation(summary) {
+  const section = $('tax-validation-section');
+  const errors = summary.validation_errors || [];
+  const warnings = summary.validation_warnings || [];
+  if (errors.length === 0 && warnings.length === 0) return;
+  section.classList.remove('hidden');
+
+  const severityConfig = {
+    error: { bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-700', icon: '❌' },
+    warning: { bg: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-700', icon: '⚠️' },
+  };
+
+  const items = [
+    ...errors.map(msg => ({ severity: 'error', message: msg })),
+    ...warnings.map(msg => ({ severity: 'warning', message: msg })),
+  ];
+
+  $('tax-validation-list').innerHTML = items.map(v => {
+    const cfg = severityConfig[v.severity] || severityConfig.warning;
+    return `<div class="flex items-start gap-3 p-3 ${cfg.bg} ${cfg.border} border rounded-xl">
+      <span class="text-sm mt-0.5">${cfg.icon}</span>
+      <p class="text-xs font-medium ${cfg.text}">${v.message}</p>
+    </div>`;
+  }).join('');
+}
+
+function updateTaxDownloadButton(summary) {
+  const btn = $('tax-download-btn');
+  const hint = $('tax-download-hint');
+  const hasErrors = (summary.validation_errors && summary.validation_errors.length > 0);
+  const itrForm = summary.itr_form || 'ITR-2';
+
+  if (!hasErrors && summary.income) {
+    btn.disabled = false;
+    btn.className = 'bg-emerald-600 text-white px-8 py-4 rounded-2xl text-sm font-extrabold hover:bg-emerald-700 transition-all cursor-pointer';
+    btn.textContent = `📥 Download ${itrForm} JSON`;
+    hint.textContent = `Ready to download — upload to Income Tax Portal and verify with Aadhaar OTP`;
+  } else {
+    btn.disabled = true;
+    btn.className = 'bg-gray-300 text-gray-500 px-8 py-4 rounded-2xl text-sm font-extrabold cursor-not-allowed transition-all';
+    btn.textContent = `📥 Download ${itrForm} JSON`;
+    hint.textContent = 'Fix all validation errors to enable download';
+  }
+}
+
+function updateTaxStatusBadge(summary) {
+  const badge = $('tax-status-badge');
+  if (!badge) return;
+  const status = summary.status || 'not_started';
+  const config = {
+    not_started: { label: 'Not Started', cls: 'bg-gray-100 text-gray-400' },
+    draft: { label: 'Draft', cls: 'bg-gray-100 text-gray-500' },
+    documents_parsed: { label: 'Docs Parsed', cls: 'bg-amber-100 text-amber-700' },
+    in_progress: { label: 'In Progress', cls: 'bg-amber-100 text-amber-700' },
+    computed: { label: 'Computed', cls: 'bg-emerald-100 text-emerald-700' },
+    ready: { label: 'Ready', cls: 'bg-emerald-100 text-emerald-700' },
+    filed: { label: 'Filed', cls: 'bg-blue-100 text-blue-700' },
+  };
+  const cfg = config[status] || config.not_started;
+  badge.textContent = cfg.label;
+  badge.className = `px-3 py-1 text-[10px] font-bold uppercase tracking-widest rounded-full ${cfg.cls}`;
+}
+
+// --- Tax Upload (two separate uploaders: form16 + ais) ---
+const _taxPendingFiles = { form16: null, ais: null };
+
+function clearTaxFile(docType) {
+  _taxPendingFiles[docType] = null;
+  const info = $(`tax-${docType}-file-info`);
+  if (info) info.classList.add('hidden');
+  const btn = $(`tax-upload-btn-${docType}`);
+  if (btn) btn.disabled = true;
+  // Reset file input
+  const input = $(`tax-file-input-${docType}`);
+  if (input) input.value = '';
+}
+
+function _stageTaxFile(docType, files) {
+  if (!files || files.length === 0) return;
+  const file = files[0]; // Only one file per uploader
+  _taxPendingFiles[docType] = file;
+  const info = $(`tax-${docType}-file-info`);
+  const nameEl = $(`tax-${docType}-file-name`);
+  if (info && nameEl) {
+    nameEl.textContent = file.name;
+    info.classList.remove('hidden');
+  }
+  const btn = $(`tax-upload-btn-${docType}`);
+  if (btn) btn.disabled = false;
+}
+
+async function uploadTaxDoc(docType) {
+  const file = _taxPendingFiles[docType];
+  if (!file) return;
+
+  const btn = $(`tax-upload-btn-${docType}`);
+  const progress = $(`tax-upload-progress-${docType}`);
+  const bar = $(`tax-upload-bar-${docType}`);
+  const text = $(`tax-upload-text-${docType}`);
+
+  btn.disabled = true;
+  btn.textContent = 'Uploading...';
+  progress.classList.remove('hidden');
+  bar.style.width = '10%';
+  text.textContent = 'Uploading...';
+
+  try {
+    const formData = new FormData();
+    formData.append('files', file);
+    formData.append('doc_type', docType);
+
+    const password = $(`tax-pdf-password-${docType}`)?.value || '';
+    if (password) formData.append('password', password);
+
+    bar.style.width = '50%';
+    const res = await fetch('/tax/upload', { method: 'POST', body: formData });
+    bar.style.width = '90%';
+
+    if (res.ok) {
+      const data = await res.json();
+      bar.style.width = '100%';
+      text.textContent = 'Done!';
+      trackEvent('tax_documents_uploaded', { count: 1, doc_type: docType });
+
+      if (data.results && data.results.length > 0) {
+        _showTaxUploadResult(docType, data.results);
+      }
+
+      // Clear staged file
+      clearTaxFile(docType);
+
+      _taxDataLoaded = false;
+      setTimeout(() => {
+        progress.classList.add('hidden');
+        loadTaxData();
+      }, 2500);
+    } else {
+      text.textContent = 'Upload failed';
+      bar.style.width = '0%';
+      setTimeout(() => progress.classList.add('hidden'), 3000);
+    }
+  } catch (e) {
+    console.error('Tax upload error:', e);
+    text.textContent = 'Upload failed';
+    bar.style.width = '0%';
+    setTimeout(() => progress.classList.add('hidden'), 3000);
+  }
+
+  btn.textContent = docType === 'form16' ? 'Upload Form 16' : 'Upload AIS';
+  btn.disabled = !_taxPendingFiles[docType];
+}
+
+function _showTaxUploadResult(docType, results) {
+  const container = $(`tax-upload-results-${docType}`);
+  if (!container) return;
+  container.classList.remove('hidden');
+
+  container.innerHTML = results.map(r => {
+    if (r.error) {
+      return `<div class="flex items-center gap-2 p-2 bg-red-50 border border-red-200 rounded-xl">
+        <span class="text-xs">❌</span>
+        <div class="flex-1">
+          <p class="text-[10px] font-bold text-red-800">${r.filename}</p>
+          <p class="text-[10px] text-red-600">${r.error}</p>
+        </div>
+      </div>`;
+    }
+    const confidencePct = Math.round((r.confidence || 0) * 100);
+    const confidenceColor = confidencePct >= 80 ? 'text-emerald-600' : confidencePct >= 50 ? 'text-amber-600' : 'text-red-600';
+    return `<div class="flex items-center gap-2 p-2 bg-emerald-50 border border-emerald-200 rounded-xl">
+      <span class="text-xs">✅</span>
+      <div class="flex-1">
+        <p class="text-[10px] font-bold text-emerald-800">${r.filename}</p>
+        <p class="text-[10px] text-gray-500">${r.items_extracted || 0} items extracted</p>
+      </div>
+      <span class="text-[10px] font-bold ${confidenceColor}">${confidencePct}%</span>
+    </div>`;
+  }).join('');
+
+  setTimeout(() => { container.classList.add('hidden'); }, 5000);
+}
+
+async function computeTax() {
+  try {
+    trackEvent('tax_compute_clicked');
+    const btns = document.querySelectorAll('[onclick="computeTax()"]');
+    btns.forEach(btn => { btn.disabled = true; btn.textContent = 'Computing...'; });
+
+    // Save any edited inputs first
+    await _saveAllTaxInputsSilently();
+
+    const res = await fetch('/tax/compute/2026-27', { method: 'POST' });
+    if (res.ok) {
+      const data = await res.json();
+      // Render regime comparison directly from compute response
+      if (data.comparison) {
+        renderTaxRegime({ computation: data.comparison });
+        renderTaxValidation(data.comparison);
+        updateTaxDownloadButton(data.comparison);
+      }
+      // Also reload full data for consistency
+      _taxDataLoaded = false;
+      loadTaxData();
+    } else {
+      const errData = await res.json().catch(() => null);
+      alert(errData?.detail || 'Tax computation failed. Please try again.');
+    }
+
+    btns.forEach(btn => { btn.disabled = false; btn.textContent = btn.id === 'tax-save-all-btn' ? '💾 Save All Changes' : 'Compute Tax'; });
+  } catch (e) {
+    console.error('Tax compute error:', e);
+    alert('Tax computation failed. Please try again.');
+  }
+}
+
+async function _saveAllTaxInputsSilently() {
+  const body = {};
+  const allFields = {
+    employer_name: 'tax-f-employer-name', employer_tan: 'tax-f-employer-tan',
+    gross_salary: 'tax-f-gross-salary', perquisites: 'tax-f-perquisites',
+    profits_in_lieu: 'tax-f-profits-in-lieu', hra_exemption: 'tax-f-hra-exemption',
+    lta_exemption: 'tax-f-lta-exemption', other_exemptions: 'tax-f-other-exemptions',
+    standard_deduction: 'tax-f-standard-deduction', professional_tax: 'tax-f-professional-tax',
+    entertainment_allowance: 'tax-f-entertainment-allowance',
+    tds_deducted: 'tax-f-tds-deducted', tds_deposited: 'tax-f-tds-deposited',
+    epf_contribution: 'tax-f-epf', ppf_contribution: 'tax-f-ppf',
+    elss_investment: 'tax-f-elss', life_insurance: 'tax-f-lic',
+    nsc: 'tax-f-nsc', tuition_fees: 'tax-f-tuition',
+    home_loan_principal: 'tax-f-hlp', sukanya_samriddhi: 'tax-f-ssy',
+    tax_saver_fd: 'tax-f-tsfd', nps_additional: 'tax-f-nps',
+    self_premium: 'tax-f-80d-self', parents_premium: 'tax-f-80d-parents',
+    education_loan_interest: 'tax-f-80e', donations_100_pct: 'tax-f-80g-100',
+    donations_50_pct: 'tax-f-80g-50', home_loan_interest: 'tax-f-hli',
+    savings_interest: 'tax-m-savings-interest', fd_interest: 'tax-m-fd-interest',
+    rd_interest: 'tax-m-rd-interest', dividend_income: 'tax-m-dividend',
+    rental_income: 'tax-m-rental-income', other_sources: 'tax-m-other-sources',
+    equity_stcg: 'tax-m-equity-stcg', equity_ltcg: 'tax-m-equity-ltcg',
+    debt_stcg: 'tax-m-debt-stcg', debt_ltcg: 'tax-m-debt-ltcg',
+  };
+  for (const [field, id] of Object.entries(allFields)) {
+    const el = $(id);
+    if (el && el.value) {
+      const val = (el.type === 'number') ? parseFloat(el.value) : el.value;
+      if (val && (typeof val === 'string' || val > 0)) body[field] = val;
+    }
+  }
+  if (Object.keys(body).length > 0) {
+    await fetch('/tax/manual-input/2026-27', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).catch(() => {});
+  }
+}
+
+async function downloadITR() {
+  try {
+    trackEvent('tax_itr_download');
+    const res = await fetch('/tax/itr-json/2026-27');
+    if (!res.ok) { alert('Failed to generate ITR JSON. Please try again.'); return; }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'ITR_2026-27.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error('ITR download error:', e);
+    alert('Failed to download ITR JSON. Please try again.');
+  }
+}
+
+function toggleTaxSection(id) {
+  const section = $('tax-section-' + id);
+  const chevron = $('tax-chevron-' + id);
+  if (!section) return;
+  section.classList.toggle('hidden');
+  if (chevron) {
+    chevron.style.transform = section.classList.contains('hidden') ? '' : 'rotate(180deg)';
+  }
+}
+
+function populateTaxInputs(summary) {
+  if (!summary) return;
+  const sourceBadge = $('tax-inputs-source');
+
+  // Salary fields (from Form 16)
+  const salary = (summary.income && summary.income.salary) || {};
+  if (salary && salary.gross_salary > 0) {
+    if (sourceBadge) { sourceBadge.textContent = 'From Form 16'; sourceBadge.className = 'px-2 py-0.5 text-[9px] font-bold uppercase tracking-widest rounded-full bg-emerald-100 text-emerald-700'; }
+  }
+  const salaryMap = {
+    'tax-f-employer-name': salary.employer_name,
+    'tax-f-employer-tan': salary.employer_tan,
+    'tax-f-gross-salary': salary.gross_salary,
+    'tax-f-perquisites': salary.perquisites,
+    'tax-f-profits-in-lieu': salary.profits_in_lieu,
+    'tax-f-hra-exemption': salary.hra_exemption,
+    'tax-f-lta-exemption': salary.lta_exemption,
+    'tax-f-other-exemptions': salary.other_exemptions,
+    'tax-f-standard-deduction': salary.standard_deduction || 75000,
+    'tax-f-professional-tax': salary.professional_tax,
+    'tax-f-entertainment-allowance': salary.entertainment_allowance,
+    'tax-f-tds-deducted': salary.tds_deducted,
+    'tax-f-tds-deposited': salary.tds_deposited,
+  };
+  for (const [id, val] of Object.entries(salaryMap)) {
+    const el = $(id);
+    if (el && (val || val === 0)) el.value = val;
+  }
+
+  // Deduction fields
+  const ded = summary.deductions || {};
+  const dedMap = {
+    'tax-f-epf': ded.epf_contribution,
+    'tax-f-ppf': ded.ppf_contribution,
+    'tax-f-elss': ded.elss_investment,
+    'tax-f-lic': ded.life_insurance,
+    'tax-f-nsc': ded.nsc,
+    'tax-f-tuition': ded.tuition_fees,
+    'tax-f-hlp': ded.home_loan_principal,
+    'tax-f-ssy': ded.sukanya_samriddhi,
+    'tax-f-tsfd': ded.tax_saver_fd,
+    'tax-f-nps': ded.nps_additional,
+    'tax-f-80d-self': ded.self_premium,
+    'tax-f-80d-parents': ded.parents_premium,
+    'tax-f-80e': ded.education_loan_interest,
+    'tax-f-80g-100': ded.donations_100_pct,
+    'tax-f-80g-50': ded.donations_50_pct,
+    'tax-f-hli': ded.home_loan_interest,
+  };
+  for (const [id, val] of Object.entries(dedMap)) {
+    const el = $(id);
+    if (el && (val || val === 0)) el.value = val;
+  }
+
+  // Other income fields
+  const other = (summary.income && summary.income.other_income) || {};
+  const otherMap = {
+    'tax-m-savings-interest': other.savings_interest,
+    'tax-m-fd-interest': other.fd_interest,
+    'tax-m-rd-interest': other.rd_interest,
+    'tax-m-dividend': other.dividend_income,
+    'tax-m-rental-income': other.rental_income,
+    'tax-m-other-sources': other.other_sources,
+  };
+  for (const [id, val] of Object.entries(otherMap)) {
+    const el = $(id);
+    if (el && (val || val === 0)) el.value = val;
+  }
+
+  // Capital gains
+  const cg = (summary.income && summary.income.capital_gains) || {};
+  const cgMap = {
+    'tax-m-equity-stcg': cg.equity_stcg,
+    'tax-m-equity-ltcg': cg.equity_ltcg,
+    'tax-m-debt-stcg': cg.debt_stcg,
+    'tax-m-debt-ltcg': cg.debt_ltcg,
+  };
+  for (const [id, val] of Object.entries(cgMap)) {
+    const el = $(id);
+    if (el && (val || val === 0)) el.value = val;
+  }
+}
+
+async function submitTaxAllInputs(event) {
+  event.preventDefault();
+  const btn = $('tax-save-all-btn');
+  const status = $('tax-inputs-status');
+  btn.disabled = true;
+  btn.textContent = 'Saving...';
+  if (status) status.classList.add('hidden');
+
+  const body = {};
+
+  // Collect all salary fields
+  const salaryFields = {
+    employer_name: 'tax-f-employer-name',
+    employer_tan: 'tax-f-employer-tan',
+    gross_salary: 'tax-f-gross-salary',
+    perquisites: 'tax-f-perquisites',
+    profits_in_lieu: 'tax-f-profits-in-lieu',
+    hra_exemption: 'tax-f-hra-exemption',
+    lta_exemption: 'tax-f-lta-exemption',
+    other_exemptions: 'tax-f-other-exemptions',
+    standard_deduction: 'tax-f-standard-deduction',
+    professional_tax: 'tax-f-professional-tax',
+    entertainment_allowance: 'tax-f-entertainment-allowance',
+    tds_deducted: 'tax-f-tds-deducted',
+    tds_deposited: 'tax-f-tds-deposited',
+  };
+  for (const [field, id] of Object.entries(salaryFields)) {
+    const el = $(id);
+    if (el && el.value) {
+      body[field] = (el.type === 'number') ? parseFloat(el.value) : el.value;
+    }
+  }
+
+  // Collect deduction fields
+  const dedFields = {
+    epf_contribution: 'tax-f-epf',
+    ppf_contribution: 'tax-f-ppf',
+    elss_investment: 'tax-f-elss',
+    life_insurance: 'tax-f-lic',
+    nsc: 'tax-f-nsc',
+    tuition_fees: 'tax-f-tuition',
+    home_loan_principal: 'tax-f-hlp',
+    sukanya_samriddhi: 'tax-f-ssy',
+    tax_saver_fd: 'tax-f-tsfd',
+    nps_additional: 'tax-f-nps',
+    self_premium: 'tax-f-80d-self',
+    parents_premium: 'tax-f-80d-parents',
+    education_loan_interest: 'tax-f-80e',
+    donations_100_pct: 'tax-f-80g-100',
+    donations_50_pct: 'tax-f-80g-50',
+    home_loan_interest: 'tax-f-hli',
+  };
+  for (const [field, id] of Object.entries(dedFields)) {
+    const el = $(id);
+    if (el && el.value && parseFloat(el.value) > 0) {
+      body[field] = parseFloat(el.value);
+    }
+  }
+
+  // Collect other income + capital gains
+  const otherFields = {
+    savings_interest: 'tax-m-savings-interest',
+    fd_interest: 'tax-m-fd-interest',
+    rd_interest: 'tax-m-rd-interest',
+    dividend_income: 'tax-m-dividend',
+    rental_income: 'tax-m-rental-income',
+    other_sources: 'tax-m-other-sources',
+    equity_stcg: 'tax-m-equity-stcg',
+    equity_ltcg: 'tax-m-equity-ltcg',
+    debt_stcg: 'tax-m-debt-stcg',
+    debt_ltcg: 'tax-m-debt-ltcg',
+  };
+  for (const [field, id] of Object.entries(otherFields)) {
+    const el = $(id);
+    if (el && el.value && parseFloat(el.value) > 0) {
+      body[field] = parseFloat(el.value);
+    }
+  }
+
+  if (Object.keys(body).length === 0) {
+    btn.disabled = false;
+    btn.textContent = '💾 Save All Changes';
+    if (status) { status.textContent = 'No values entered'; status.className = 'text-[10px] text-amber-600 font-bold'; status.classList.remove('hidden'); }
+    return;
+  }
+
+  try {
+    const res = await fetch('/tax/manual-input/2026-27', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+    if (res.ok) {
+      if (status) { status.textContent = '✓ All changes saved'; status.className = 'text-[10px] text-emerald-600 font-bold'; status.classList.remove('hidden'); }
+      trackEvent('tax_all_inputs_saved', { fields: Object.keys(body).length });
+      _taxDataLoaded = false;
+      loadTaxData();
+    } else {
+      if (status) { status.textContent = 'Save failed — please try again'; status.className = 'text-[10px] text-red-600 font-bold'; status.classList.remove('hidden'); }
+    }
+  } catch (e) {
+    console.error('Tax inputs save error:', e);
+    if (status) { status.textContent = 'Save failed — please try again'; status.className = 'text-[10px] text-red-600 font-bold'; status.classList.remove('hidden'); }
+  }
+
+  btn.disabled = false;
+  btn.textContent = '💾 Save All Changes';
+}
+
+// Wire up drag-and-drop on both tax upload zones
+(function initTaxDropZones() {
+  ['form16', 'ais'].forEach(docType => {
+    const zone = $(`tax-drop-zone-${docType}`);
+    const input = $(`tax-file-input-${docType}`);
+    if (!zone || !input) return;
+
+    ['dragenter', 'dragover'].forEach(evt => {
+      zone.addEventListener(evt, (e) => { e.preventDefault(); e.stopPropagation(); zone.classList.add('border-emerald-400', 'bg-emerald-50/50'); });
+    });
+    ['dragleave', 'drop'].forEach(evt => {
+      zone.addEventListener(evt, (e) => { e.preventDefault(); e.stopPropagation(); zone.classList.remove('border-emerald-400', 'bg-emerald-50/50'); });
+    });
+    zone.addEventListener('drop', (e) => { _stageTaxFile(docType, e.dataTransfer.files); });
+    input.addEventListener('change', (e) => { _stageTaxFile(docType, e.target.files); });
+  });
+})();
 
 // === Profile Accordion Sections ===
 function toggleSection(id) {

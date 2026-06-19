@@ -220,6 +220,42 @@ class Evaluation(Base):
     )
 
 
+class TaxFilingRecord(Base):
+    """Persisted tax filing for a user for one assessment year."""
+    __tablename__ = "tax_filings"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    assessment_year = Column(String, nullable=False)  # "2026-27"
+    status = Column(String, nullable=False, default="draft")
+    data = Column(JSON, nullable=False)  # Full TaxFiling serialized
+    created_at = Column(DateTime, default=func.now())
+    updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "assessment_year", name="uq_tax_filing_user_ay"),
+        Index("idx_tax_filing_user_ay", "user_id", "assessment_year"),
+    )
+
+
+class TaxDocumentRecord(Base):
+    """Uploaded tax document metadata and extraction results."""
+    __tablename__ = "tax_documents"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    assessment_year = Column(String, nullable=False)
+    filename = Column(String, nullable=False)
+    doc_type = Column(String, nullable=False)  # form16, bank_interest, mf_cg, stock_pnl, ais
+    extraction_json = Column(JSON, default=dict)
+    confidence = Column(Float, default=0.0)
+    uploaded_at = Column(DateTime, default=func.now())
+
+    __table_args__ = (
+        Index("idx_tax_doc_user_ay", "user_id", "assessment_year"),
+    )
+
+
 class UserAsset(Base):
     """Unified asset storage for all financial data types."""
     __tablename__ = "user_assets"
