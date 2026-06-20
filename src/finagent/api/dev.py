@@ -1,7 +1,7 @@
 """Dev routes — seed and reset for development/testing."""
 import logging
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from finagent.models.goal import Goal
@@ -61,3 +61,219 @@ async def dev_reset():
     clear_goals(dev_uid)
     log.info(f"DEV_MODE: cleared dev user {dev_uid}")
     return JSONResponse({"status": "ok"})
+
+
+@router.post("/dev/tax-seed")
+async def dev_tax_seed(request: Request):
+    """Seed Form 16 and AIS data for tax testing. DEV_MODE only.
+
+    Accepts JSON with 'form16' and/or 'ais' keys.
+    Stores them as parsed documents (same as if uploaded via Tax tab)
+    and updates the TaxFiling accordingly.
+
+    Body format:
+    {
+      "assessment_year": "2026-27",  // optional, defaults to 2026-27
+      "form16": {
+        "employer_name": "...",
+        "employer_tan": "...",
+        "gross_salary": 1800000,
+        "perquisites": 0,
+        "profits_in_lieu": 0,
+        "hra_exemption": 120000,
+        "lta_exemption": 0,
+        "other_exemptions": 0,
+        "standard_deduction": 75000,
+        "professional_tax": 2400,
+        "entertainment_allowance": 0,
+        "tds_deducted": 180000,
+        "tds_deposited": 180000,
+        "epf_contribution": 121200,
+        "ppf_contribution": 0,
+        "elss_investment": 0,
+        "life_insurance": 0,
+        "nsc": 0,
+        "tuition_fees": 0,
+        "home_loan_principal": 0,
+        "sukanya_samriddhi": 0,
+        "tax_saver_fd": 0,
+        "nps_additional": 50000,
+        "self_premium": 25000,
+        "parents_premium": 0,
+        "education_loan_interest": 0,
+        "donations_100_pct": 0,
+        "donations_50_pct": 0,
+        "home_loan_interest": 0
+      },
+      "ais": {
+        "salary_entries": [
+          {"employer_name": "...", "employer_tan": "...", "amount_paid": 1800000, "tds_deducted": 180000}
+        ],
+        "interest_entries": [
+          {"payer_name": "HDFC Bank", "payer_tan": "...", "interest_amount": 45000, "tds_deducted": 4500, "type": "fd"},
+          {"payer_name": "ICICI Bank", "payer_tan": "...", "interest_amount": 12400, "tds_deducted": 0, "type": "savings"}
+        ],
+        "dividend_entries": [
+          {"payer_name": "Infosys Ltd", "amount": 5000, "tds_deducted": 0}
+        ],
+        "capital_gains_entries": [],
+        "other_entries": [],
+        "advance_tax_paid": 0,
+        "self_assessment_tax_paid": 0
+      }
+    }
+    """
+    if not _DEV_MODE:
+        raise HTTPException(status_code=404)
+
+    body = await request.json()
+    dev_uid = _get_dev_user_id()
+    ay = body.get("assessment_year", "2026-27")
+
+    from finagent.models.tax import TaxFiling, SalaryIncome, Deductions
+    from finagent.storage.tax_ops import (
+        save_tax_filing,
+        save_tax_document,
+        get_tax_filing,
+        update_filing_status,
+    )
+
+    # Ensure a draft filing exists
+    filing = get_tax_filing(dev_uid, ay)
+    if filing is None:
+        filing = TaxFiling(user_id=dev_uid, assessment_year=ay)
+        save_tax_filing(filing)
+
+    results = {"assessment_year": ay, "form16_seeded": False, "ais_seeded": False}
+
+    # ── Form 16 data ──
+    form16_data = body.get("form16")
+    if form16_data:
+        # Build the extraction JSON in the same format as Form16Connector produces
+        salary_fields = {
+            "employer_name": form16_data.get("employer_name", ""),
+            "employer_tan": form16_data.get("employer_tan", ""),
+            "assessment_year": ay,
+            "gross_salary": form16_data.get("gross_salary", 0),
+            "perquisites": form16_data.get("perquisites", 0),
+            "profits_in_lieu": form16_data.get("profits_in_lieu", 0),
+            "hra_exemption": form16_data.get("hra_exemption", 0),
+            "lta_exemption": form16_data.get("lta_exemption", 0),
+            "other_exemptions": form16_data.get("other_exemptions", 0),
+            "standard_deduction": form16_data.get("standard_deduction", 75000),
+            "professional_tax": form16_data.get("professional_tax", 0),
+            "entertainment_allowance": form16_data.get("entertainment_allowance", 0),
+            "tds_deducted": form16_data.get("tds_deducted", 0),
+            "tds_deposited": form16_data.get("tds_deposited", 0),
+        }
+        deductions_fields = {
+            "epf_contribution": form16_data.get("epf_contribution", 0),
+            "ppf_contribution": form16_data.get("ppf_contribution", 0),
+            "elss_investment": form16_data.get("elss_investment", 0),
+            "life_insurance": form16_data.get("life_insurance", 0),
+            "nsc": form16_data.get("nsc", 0),
+            "tuition_fees": form16_data.get("tuition_fees", 0),
+            "home_loan_principal": form16_data.get("home_loan_principal", 0),
+            "sukanya_samriddhi": form16_data.get("sukanya_samriddhi", 0),
+            "tax_saver_fd": form16_data.get("tax_saver_fd", 0),
+            "nps_additional": form16_data.get("nps_additional", 0),
+            "self_premium": form16_data.get("self_premium", 0),
+            "parents_premium": form16_data.get("parents_premium", 0),
+            "preventive_health": form16_data.get("preventive_health", 0),
+            "education_loan_interest": form16_data.get("education_loan_interest", 0),
+            "donations_100_pct": form16_data.get("donations_100_pct", 0),
+            "donations_50_pct": form16_data.get("donations_50_pct", 0),
+            "savings_interest_deduction": form16_data.get("savings_interest_deduction", 0),
+            "home_loan_interest": form16_data.get("home_loan_interest", 0),
+        }
+
+        extraction_json = [{
+            "salary": salary_fields,
+            "deductions": deductions_fields,
+            "confidence": 0.95,
+        }]
+
+        save_tax_document(
+            user_id=dev_uid,
+            ay=ay,
+            filename="test-form16.pdf",
+            doc_type="form16",
+            extraction_result=extraction_json,
+            confidence=0.95,
+        )
+
+        # Also update the TaxFiling with salary + deductions (like _apply_form16_to_filing)
+        filing = get_tax_filing(dev_uid, ay)
+        filing.salary = SalaryIncome(**salary_fields)
+        filing.deductions = Deductions(**{k: v for k, v in deductions_fields.items()})
+        save_tax_filing(filing)
+
+        results["form16_seeded"] = True
+        log.info(f"DEV_MODE: seeded Form 16 data for user={dev_uid} AY={ay}")
+
+    # ── AIS data ──
+    ais_data = body.get("ais")
+    if ais_data:
+        # Store as extraction JSON in the same format as AISConnector produces
+        extraction_json = [{
+            "ais_data": {
+                "pan": ais_data.get("pan", "ABCDE1234F"),
+                "name": ais_data.get("name", "Test User"),
+                "assessment_year": ay,
+                "salary_entries": ais_data.get("salary_entries", []),
+                "interest_entries": ais_data.get("interest_entries", []),
+                "dividend_entries": ais_data.get("dividend_entries", []),
+                "capital_gains_entries": ais_data.get("capital_gains_entries", []),
+                "other_entries": ais_data.get("other_entries", []),
+                "advance_tax_paid": ais_data.get("advance_tax_paid", 0),
+                "self_assessment_tax_paid": ais_data.get("self_assessment_tax_paid", 0),
+                "total_tds_reported": ais_data.get("total_tds_reported", 0),
+            },
+            "confidence": 0.90,
+        }]
+
+        save_tax_document(
+            user_id=dev_uid,
+            ay=ay,
+            filename="test-ais.json",
+            doc_type="ais",
+            extraction_result=extraction_json,
+            confidence=0.90,
+        )
+
+        results["ais_seeded"] = True
+        log.info(f"DEV_MODE: seeded AIS data for user={dev_uid} AY={ay}")
+
+    # Update filing status
+    update_filing_status(dev_uid, ay, "documents_parsed")
+    results["status"] = "ok"
+
+    return JSONResponse(results)
+
+
+@router.post("/dev/tax-reset")
+async def dev_tax_reset(request: Request):
+    """Clear all tax data for the dev user. DEV_MODE only."""
+    if not _DEV_MODE:
+        raise HTTPException(status_code=404)
+
+    body = await request.json() if request.headers.get("content-type") == "application/json" else {}
+    dev_uid = _get_dev_user_id()
+    ay = body.get("assessment_year", "2026-27")
+
+    from finagent.storage.database import get_session
+    from finagent.storage.models import TaxFilingRecord, TaxDocumentRecord
+
+    with get_session() as db:
+        db.query(TaxDocumentRecord).filter(
+            TaxDocumentRecord.user_id == dev_uid,
+            TaxDocumentRecord.assessment_year == ay,
+        ).delete()
+        db.query(TaxFilingRecord).filter(
+            TaxFilingRecord.user_id == dev_uid,
+            TaxFilingRecord.assessment_year == ay,
+        ).delete()
+        db.commit()
+
+    log.info(f"DEV_MODE: cleared tax data for user={dev_uid} AY={ay}")
+    return JSONResponse({"status": "ok", "assessment_year": ay})
