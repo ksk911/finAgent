@@ -382,15 +382,15 @@ class TestOptimizerExactAmounts:
     def test_low_deduction_new_wins_exact(self):
         """₹15L salary + no deductions → new regime wins.
 
-        Old regime: ₹15L - ₹75K = ₹14.25L taxable
-        - Tax: 0 + 12,500 + 1,00,000 + 1,27,500 = ₹2,40,000
-        - Cess: ₹9,600 → Total: ₹2,49,600
+        Old regime: ₹15L - ₹50K std deduction = ₹14.50L taxable
+        - Tax: 0 + 12,500 + 1,00,000 + 1,35,000 = ₹2,47,500
+        - Cess: ₹9,900 → Total: ₹2,57,400
 
-        New regime: ₹15L - ₹75K = ₹14.25L taxable
+        New regime: ₹15L - ₹75K std deduction = ₹14.25L taxable
         - Tax: 0 + 20,000 + 40,000 + 33,750 = ₹93,750
         - Cess: ₹3,750 → Total: ₹97,500
 
-        New saves ₹1,52,100.
+        New saves ₹1,59,900.
         Validates: Requirements 6.1, 6.3
         """
         filing = _make_filing(gross_salary=1500000)
@@ -399,8 +399,8 @@ class TestOptimizerExactAmounts:
         assert filing.recommended_regime == TaxRegime.NEW
         # Verify exact amounts
         assert filing.new_regime.total_tax_liability == pytest.approx(97500, abs=1)
-        assert filing.old_regime.total_tax_liability == pytest.approx(249600, abs=1)
-        assert filing.savings_from_recommendation == pytest.approx(152100, abs=1)
+        assert filing.old_regime.total_tax_liability == pytest.approx(257400, abs=1)
+        assert filing.savings_from_recommendation == pytest.approx(159900, abs=1)
 
 
 class TestEdgeCases:

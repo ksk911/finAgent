@@ -207,6 +207,28 @@ async def tax_compute(ay: str, user_id: int = Depends(require_auth)):
     except Exception as e:
         log.warning(f"Assembler failed: {e}")
 
+    # Populate advance tax / self-assessment tax from AIS
+    try:
+        documents = list_tax_documents(user_id, ay)
+        for doc in documents:
+            if doc.get("doc_type") == "ais":
+                ais_json = doc.get("extraction_json", {})
+                # AIS extraction can be: a dict with "ais_data" key,
+                # a list containing such a dict, or a flat dict
+                ais_data = None
+                if isinstance(ais_json, list) and len(ais_json) > 0:
+                    ais_data = ais_json[0].get("ais_data", ais_json[0])
+                elif isinstance(ais_json, dict):
+                    ais_data = ais_json.get("ais_data", ais_json)
+                if ais_data:
+                    if ais_data.get("advance_tax_paid", 0) > 0:
+                        filing.advance_tax_paid = float(ais_data["advance_tax_paid"])
+                    if ais_data.get("self_assessment_tax_paid", 0) > 0:
+                        filing.self_assessment_tax_paid = float(ais_data["self_assessment_tax_paid"])
+                break
+    except Exception as e:
+        log.info(f"AIS advance tax lookup skipped: {e}")
+
     # Try reconciler (may not be implemented yet)
     issues = []
     try:
@@ -256,7 +278,7 @@ async def tax_compute(ay: str, user_id: int = Depends(require_auth)):
 
 @router.get("/tax/itr-json/{ay}")
 async def tax_itr_json(ay: str, user_id: int = Depends(require_auth)):
-    """Download ITR JSON. Blocked if validation errors exist."""
+    """Download ITR JSON. Generates on-demand if filing is computed but JSON not yet built."""
     filing = get_tax_filing(user_id, ay)
     if filing is None:
         raise HTTPException(status_code=404, detail=f"No tax filing found for AY {ay}")
@@ -270,11 +292,64 @@ async def tax_itr_json(ay: str, user_id: int = Depends(require_auth)):
             },
         )
 
+    # If filing is computed but ITR JSON hasn't been generated yet, build it now
     if filing.itr_json is None:
-        raise HTTPException(
-            status_code=400,
-            detail="ITR JSON has not been generated yet. Run /tax/compute first.",
-        )
+        if filing.status not in ("computed", "validated", "exported"):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Filing status is '{filing.status}'. Run /tax/compute first to compute taxes before exporting.",
+            )
+
+        # Run validation
+        validation_errors: list[str] = []
+        try:
+            from finagent.tax.engine.validator import validate_filing
+            validation_errors, _ = validate_filing(filing)
+        except (ImportError, NotImplementedError):
+            # Validator not built — basic checks only
+            if filing.salary.gross_salary <= 0:
+                validation_errors.append(
+                    "Gross salary is zero — Form 16 may not be parsed."
+                )
+
+        if validation_errors:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "message": "Cannot export ITR JSON — validation errors exist",
+                    "errors": validation_errors,
+                },
+            )
+
+        # Generate ITR JSON
+        itr_json = None
+        itr_form = filing.itr_form.value
+        try:
+            if filing.itr_form.value == "ITR-1":
+                from finagent.tax.engine.itr1_builder import build_itr1_json
+                itr_json = build_itr1_json(filing)
+            else:
+                from finagent.tax.engine.itr2_builder import build_itr2_json
+                itr_json = build_itr2_json(filing)
+        except (ImportError, NotImplementedError):
+            # Builder not available yet — generate a placeholder
+            itr_json = {
+                "status": "builder_not_implemented",
+                "message": f"{itr_form} builder available in Phase 3b.",
+                "assessment_year": ay,
+                "itr_form": itr_form,
+            }
+        except Exception as e:
+            log.error(f"ITR builder failed: {e}\n{traceback.format_exc()}")
+            raise HTTPException(
+                status_code=500,
+                detail=f"Failed to generate {itr_form} JSON: {str(e)}",
+            )
+
+        # Persist
+        filing.itr_json = itr_json
+        filing.status = "exported"
+        save_tax_filing(filing)
 
     return JSONResponse(
         content=filing.itr_json,

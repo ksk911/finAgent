@@ -1,0 +1,90 @@
+{
+  "assessment_year": "2026-27",
+  "financial_year": "2025-26",
+  "regime": "old",
+  "slabs": [
+    { "min": 0, "max": 250000, "rate": 0.0 },
+    { "min": 250001, "max": 500000, "rate": 0.05 },
+    { "min": 500001, "max": 1000000, "rate": 0.20 },
+    { "min": 1000001, "max": null, "rate": 0.30 }
+  ],
+  "standard_deduction": 50000,
+  "rebate_87a": {
+    "income_limit": 500000,
+    "max_rebate": 12500
+  },
+  "surcharge": {
+    "thresholds": [
+      { "min": 5000001, "max": 10000000, "rate": 0.10 },
+      { "min": 10000001, "max": 20000000, "rate": 0.15 },
+      { "min": 20000001, "max": 50000000, "rate": 0.25 },
+      { "min": 50000001, "max": null, "rate": 0.37 }
+    ],
+    "max_rate": 0.37,
+    "marginal_relief": true
+  },
+  "cess": {
+    "rate": 0.04,
+    "name": "Health and Education Cess"
+  },
+  "deduction_limits": {
+    "80C": {
+      "max": 150000,
+      "description": "Life insurance, PPF, ELSS, tuition fees, etc."
+    },
+    "80CCD_1B": {
+      "max": 50000,
+      "description": "NPS self contribution (additional beyond 80C)"
+    },
+    "80CCD_2": {
+      "max_pct_of_basic_govt": 0.14,
+      "max_pct_of_basic_private": 0.10,
+      "description": "Employer NPS contribution — 14% (govt) or 10% (private) of Basic+DA"
+    },
+    "80D": {
+      "self_below_60": 25000,
+      "self_60_or_above": 50000,
+      "parents_below_60": 25000,
+      "parents_60_or_above": 50000,
+      "preventive_health_checkup": 5000,
+      "description": "Health insurance premium"
+    },
+    "80E": {
+      "max": null,
+      "description": "Education loan interest (no upper limit)"
+    },
+    "80G": {
+      "rates": [0.50, 1.00],
+      "description": "Donations (50% or 100% depending on institution)"
+    },
+    "80TTA": {
+      "max": 10000,
+      "description": "Savings account interest (non-senior citizens)"
+    },
+    "80TTB": {
+      "max": 50000,
+      "description": "Interest income for senior citizens (60+)"
+    },
+    "24b": {
+      "max": 200000,
+      "description": "Home loan interest (self-occupied property)"
+    }
+  },
+  "capital_gains": {
+    "equity_stcg": {
+      "section": "111A",
+      "rate": 0.20,
+      "description": "Short-term capital gains on listed equity"
+    },
+    "equity_ltcg": {
+      "section": "112A",
+      "rate": 0.125,
+      "exemption_limit": 125000,
+      "description": "Long-term capital gains on listed equity (above ₹1.25L)"
+    },
+    "debt_funds": {
+      "rate": null,
+      "description": "Taxed at slab rate (no concessional rate)"
+    }
+  }
+}

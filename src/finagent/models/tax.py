@@ -38,7 +38,7 @@ class SalaryIncome:
     other_exemptions: float = 0
 
     # Section 16 deductions
-    standard_deduction: float = 75000  # ₹75K from FY 2024-25 under new regime
+    standard_deduction: float = 0  # Set from Form 16; calculator applies regime-appropriate fallback
     professional_tax: float = 0
     entertainment_allowance: float = 0
 
@@ -118,6 +118,10 @@ class Deductions:
     # Section 80CCD(1B) — NPS additional (max ₹50K)
     nps_additional: float = 0
 
+    # Section 80CCD(2) — Employer NPS contribution (max 14% of basic for govt, 10% for others)
+    # Allowed under BOTH old and new regimes
+    employer_nps_80ccd2: float = 0
+
     # Section 80D — Medical insurance
     self_premium: float = 0  # Max ₹25K (₹50K if senior)
     parents_premium: float = 0  # Max ₹25K (₹50K if senior parent)
@@ -155,6 +159,7 @@ class TaxComputation:
     tax_refund_or_payable: float = 0  # Negative = refund
     effective_tax_rate: float = 0
     rebate_87a: float = 0  # Up to ₹25K (new) / ₹12.5K (old)
+    deduction_breakdown: dict = field(default_factory=dict)  # e.g. {"80C": 150000, "80CCD(2)": 357978}
 
 
 @dataclass
@@ -172,6 +177,10 @@ class TaxFiling:
     capital_gains: CapitalGains = field(default_factory=CapitalGains)
     other_income: OtherIncome = field(default_factory=OtherIncome)
     deductions: Deductions = field(default_factory=Deductions)
+
+    # Taxes already paid (from AIS)
+    advance_tax_paid: float = 0
+    self_assessment_tax_paid: float = 0
 
     # Computation results (both regimes computed, user picks or we recommend)
     old_regime: TaxComputation | None = None

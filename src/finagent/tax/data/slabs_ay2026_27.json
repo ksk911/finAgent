@@ -19,7 +19,7 @@
     ]
   },
   "standard_deduction": {
-    "old_regime": 75000,
+    "old_regime": 50000,
     "new_regime": 75000
   },
   "rebate_87a": {
@@ -55,6 +55,11 @@
     "80CCD_1B": {
       "max": 50000,
       "description": "NPS additional contribution"
+    },
+    "80CCD_2": {
+      "max_pct_of_basic": 0.14,
+      "max_pct_of_basic_private": 0.10,
+      "description": "Employer NPS contribution (14% of basic for govt, 10% for others). Allowed in both regimes."
     },
     "80D": {
       "self_below_60": 25000,

@@ -1,0 +1,57 @@
+{
+  "assessment_year": "2026-27",
+  "financial_year": "2025-26",
+  "regime": "new",
+  "slabs": [
+    { "min": 0, "max": 400000, "rate": 0.0 },
+    { "min": 400001, "max": 800000, "rate": 0.05 },
+    { "min": 800001, "max": 1200000, "rate": 0.10 },
+    { "min": 1200001, "max": 1600000, "rate": 0.15 },
+    { "min": 1600001, "max": 2000000, "rate": 0.20 },
+    { "min": 2000001, "max": 2400000, "rate": 0.25 },
+    { "min": 2400001, "max": null, "rate": 0.30 }
+  ],
+  "standard_deduction": 75000,
+  "rebate_87a": {
+    "income_limit": 1200000,
+    "max_rebate": 60000,
+    "marginal_relief": true
+  },
+  "surcharge": {
+    "thresholds": [
+      { "min": 5000001, "max": 10000000, "rate": 0.10 },
+      { "min": 10000001, "max": 20000000, "rate": 0.15 },
+      { "min": 20000001, "max": 50000000, "rate": 0.25 },
+      { "min": 50000001, "max": null, "rate": 0.25 }
+    ],
+    "max_rate": 0.25,
+    "marginal_relief": true
+  },
+  "cess": {
+    "rate": 0.04,
+    "name": "Health and Education Cess"
+  },
+  "deduction_limits": {
+    "80CCD_2": {
+      "max_pct_of_basic": 0.14,
+      "description": "Employer NPS contribution — 14% of Basic+DA for all employees"
+    }
+  },
+  "capital_gains": {
+    "equity_stcg": {
+      "section": "111A",
+      "rate": 0.20,
+      "description": "Short-term capital gains on listed equity"
+    },
+    "equity_ltcg": {
+      "section": "112A",
+      "rate": 0.125,
+      "exemption_limit": 125000,
+      "description": "Long-term capital gains on listed equity (above ₹1.25L)"
+    },
+    "debt_funds": {
+      "rate": null,
+      "description": "Taxed at slab rate (no concessional rate)"
+    }
+  }
+}

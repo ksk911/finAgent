@@ -322,9 +322,10 @@ class Form16Connector(Connector):
                     if remaining > 0:
                         employer_nps = remaining
 
-        # If employer NPS (80CCD(2)) found, add to nps_additional
-        if employer_nps > 0 and nps_additional == 0:
-            nps_additional = employer_nps
+        # If employer NPS (80CCD(2)) found, keep it separate — it has its own limit
+        # and is allowed under both regimes. Only fall back to nps_additional if
+        # we couldn't distinguish the two (e.g., total-only inference above).
+        # Do NOT merge employer_nps into nps_additional.
 
         return Deductions(
             epf_contribution=epf,
@@ -337,6 +338,7 @@ class Form16Connector(Connector):
             sukanya_samriddhi=0.0,
             tax_saver_fd=0.0,
             nps_additional=nps_additional,
+            employer_nps_80ccd2=employer_nps,
             self_premium=self_premium,
             parents_premium=parents_premium,
             education_loan_interest=education_loan,

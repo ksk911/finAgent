@@ -312,7 +312,7 @@ def tax_parse_document(
         '- interest: {"savings_interest": 12400, "fd_interest": 38000}\n'
         '- rent: {"monthly_rent": 25000}\n'
         '- capital_gains: {"equity_ltcg": 120000, "equity_stcg": 45000}\n'
-        '- deductions: {"ppf": 50000, "elss": 100000, "nps": 50000}\n'
+        '- deductions: {"ppf": 50000, "elss": 100000, "nps": 50000, "employer_nps": 200000}\n'
         '- other_income: {"dividend": 15000}'
     )
 )
@@ -447,6 +447,29 @@ def tax_compute(
     except (ImportError, NotImplementedError):
         ctx.log.info("tax_compute: assembler not available, using existing filing")
 
+    # Step 1b: Populate advance tax / self-assessment tax from AIS (if available)
+    try:
+        from finagent.storage.tax_ops import list_tax_documents
+        documents = list_tax_documents(ctx.user_id, assessment_year)
+        for doc in documents:
+            if doc.get("doc_type") == "ais":
+                ais_json = doc.get("extraction_json", {})
+                # AIS extraction can be: a dict with "ais_data" key,
+                # a list containing such a dict, or a flat dict
+                ais_data = None
+                if isinstance(ais_json, list) and len(ais_json) > 0:
+                    ais_data = ais_json[0].get("ais_data", ais_json[0])
+                elif isinstance(ais_json, dict):
+                    ais_data = ais_json.get("ais_data", ais_json)
+                if ais_data:
+                    if ais_data.get("advance_tax_paid", 0) > 0:
+                        filing.advance_tax_paid = float(ais_data["advance_tax_paid"])
+                    if ais_data.get("self_assessment_tax_paid", 0) > 0:
+                        filing.self_assessment_tax_paid = float(ais_data["self_assessment_tax_paid"])
+                break
+    except (ImportError, Exception) as exc:
+        ctx.log.info("tax_compute: AIS advance tax lookup skipped: %s", exc)
+
     # Step 2: Run reconciler
     issues = []
     try:
@@ -492,6 +515,12 @@ def tax_compute(
             f"(saves ₹{savings:,.0f}). {reason}"
         )
     summary_parts.append(f"ITR form: {filing.itr_form.value}.")
+    summary_parts.append(
+        "Note: 'TDS Already Paid' is from Form 16 + AIS. "
+        "'Advance Tax' and 'Self-Assessment Tax' are from AIS. "
+        "Balance payable = total tax - TDS - advance tax - self-assessment tax. "
+        "Negative balance = refund due."
+    )
 
     if issues:
         errors = [i for i in issues if hasattr(i, "severity")
@@ -1125,6 +1154,8 @@ def _apply_manual_input(filing, input_type: str, values: dict) -> None:
             filing.deductions.elss_investment = float(values["elss"])
         if "nps" in values:
             filing.deductions.nps_additional = float(values["nps"])
+        if "employer_nps" in values:
+            filing.deductions.employer_nps_80ccd2 = float(values["employer_nps"])
         if "life_insurance" in values:
             filing.deductions.life_insurance = float(values["life_insurance"])
         if "health_insurance_self" in values:
@@ -1151,6 +1182,7 @@ def _build_regime_comparison(filing) -> dict:
         comparison["old_regime"] = {
             "gross_total_income": filing.old_regime.gross_total_income,
             "total_deductions": filing.old_regime.total_deductions,
+            "deduction_breakdown": filing.old_regime.deduction_breakdown,
             "taxable_income": filing.old_regime.taxable_income,
             "tax_on_income": filing.old_regime.tax_on_income,
             "surcharge": filing.old_regime.surcharge,
@@ -1158,6 +1190,8 @@ def _build_regime_comparison(filing) -> dict:
             "rebate_87a": filing.old_regime.rebate_87a,
             "total_tax_liability": filing.old_regime.total_tax_liability,
             "tds_already_paid": filing.old_regime.tds_already_paid,
+            "advance_tax_paid": filing.old_regime.advance_tax_paid,
+            "self_assessment_tax_paid": filing.old_regime.self_assessment_tax,
             "tax_refund_or_payable": filing.old_regime.tax_refund_or_payable,
             "effective_tax_rate": filing.old_regime.effective_tax_rate,
         }
@@ -1166,6 +1200,7 @@ def _build_regime_comparison(filing) -> dict:
         comparison["new_regime"] = {
             "gross_total_income": filing.new_regime.gross_total_income,
             "total_deductions": filing.new_regime.total_deductions,
+            "deduction_breakdown": filing.new_regime.deduction_breakdown,
             "taxable_income": filing.new_regime.taxable_income,
             "tax_on_income": filing.new_regime.tax_on_income,
             "surcharge": filing.new_regime.surcharge,
@@ -1173,6 +1208,8 @@ def _build_regime_comparison(filing) -> dict:
             "rebate_87a": filing.new_regime.rebate_87a,
             "total_tax_liability": filing.new_regime.total_tax_liability,
             "tds_already_paid": filing.new_regime.tds_already_paid,
+            "advance_tax_paid": filing.new_regime.advance_tax_paid,
+            "self_assessment_tax_paid": filing.new_regime.self_assessment_tax,
             "tax_refund_or_payable": filing.new_regime.tax_refund_or_payable,
             "effective_tax_rate": filing.new_regime.effective_tax_rate,
         }

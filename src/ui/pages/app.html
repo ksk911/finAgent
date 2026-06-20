@@ -3638,7 +3638,7 @@ switchTab = function(tab) {
   _origSwitchTab(tab);
   if (tab === 'goals') { loadGoals(); closeGoalDetail(); }
   if (tab === 'profile') loadProfile();
-  if (tab === 'tax') loadTaxData();
+  if (tab === 'tax') { _taxDataLoaded = false; loadTaxData(); }
 };
 
 function _inr(n) { return n ? '₹' + parseInt(n).toLocaleString('en-IN') : '₹0'; }
@@ -3936,6 +3936,8 @@ function renderTaxRegime(summary) {
         <div class="flex justify-between"><span class="text-[10px] text-gray-400 uppercase tracking-widest">Taxable Income</span><span class="text-xs font-bold text-gray-800">${_inr(oldR.taxable_income)}</span></div>
         <div class="flex justify-between"><span class="text-[10px] text-gray-400 uppercase tracking-widest">Tax Amount</span><span class="text-xs font-bold text-gray-800">${_inr(oldR.total_tax_liability)}</span></div>
         <div class="flex justify-between"><span class="text-[10px] text-gray-400 uppercase tracking-widest">TDS Paid</span><span class="text-xs font-bold text-gray-800">${_inr(oldR.tds_already_paid)}</span></div>
+        ${(oldR.advance_tax_paid || 0) > 0 ? `<div class="flex justify-between"><span class="text-[10px] text-gray-400 uppercase tracking-widest">Advance Tax Paid</span><span class="text-xs font-bold text-gray-800">${_inr(oldR.advance_tax_paid)}</span></div>` : ''}
+        ${(oldR.self_assessment_tax_paid || oldR.self_assessment_tax || 0) > 0 ? `<div class="flex justify-between"><span class="text-[10px] text-gray-400 uppercase tracking-widest">Self-Assessment Tax</span><span class="text-xs font-bold text-gray-800">${_inr(oldR.self_assessment_tax_paid || oldR.self_assessment_tax)}</span></div>` : ''}
         <div class="flex justify-between border-t pt-2 mt-2"><span class="text-[10px] font-bold text-gray-500 uppercase tracking-widest">${(oldR.tax_refund_or_payable || 0) >= 0 ? 'Balance Payable' : 'Refund'}</span><span class="text-sm font-extrabold ${(oldR.tax_refund_or_payable || 0) >= 0 ? 'text-red-600' : 'text-emerald-600'}">${_inr(Math.abs(oldR.tax_refund_or_payable || 0))}</span></div>
       </div>
     </div>
@@ -3946,6 +3948,8 @@ function renderTaxRegime(summary) {
         <div class="flex justify-between"><span class="text-[10px] text-gray-400 uppercase tracking-widest">Taxable Income</span><span class="text-xs font-bold text-gray-800">${_inr(newR.taxable_income)}</span></div>
         <div class="flex justify-between"><span class="text-[10px] text-gray-400 uppercase tracking-widest">Tax Amount</span><span class="text-xs font-bold text-gray-800">${_inr(newR.total_tax_liability)}</span></div>
         <div class="flex justify-between"><span class="text-[10px] text-gray-400 uppercase tracking-widest">TDS Paid</span><span class="text-xs font-bold text-gray-800">${_inr(newR.tds_already_paid)}</span></div>
+        ${(newR.advance_tax_paid || 0) > 0 ? `<div class="flex justify-between"><span class="text-[10px] text-gray-400 uppercase tracking-widest">Advance Tax Paid</span><span class="text-xs font-bold text-gray-800">${_inr(newR.advance_tax_paid)}</span></div>` : ''}
+        ${(newR.self_assessment_tax_paid || newR.self_assessment_tax || 0) > 0 ? `<div class="flex justify-between"><span class="text-[10px] text-gray-400 uppercase tracking-widest">Self-Assessment Tax</span><span class="text-xs font-bold text-gray-800">${_inr(newR.self_assessment_tax_paid || newR.self_assessment_tax)}</span></div>` : ''}
         <div class="flex justify-between border-t pt-2 mt-2"><span class="text-[10px] font-bold text-gray-500 uppercase tracking-widest">${(newR.tax_refund_or_payable || 0) >= 0 ? 'Balance Payable' : 'Refund'}</span><span class="text-sm font-extrabold ${(newR.tax_refund_or_payable || 0) >= 0 ? 'text-red-600' : 'text-emerald-600'}">${_inr(Math.abs(newR.tax_refund_or_payable || 0))}</span></div>
       </div>
     </div>

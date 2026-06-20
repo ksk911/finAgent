@@ -161,15 +161,15 @@ class TestExactAmounts:
     """
 
     def test_old_regime_10l_salary_150k_80c(self, slabs):
-        """Old regime: ₹10L salary + ₹1.5L 80C → exact tax ₹70,200.
+        """Old regime: ₹10L salary + ₹1.5L 80C → exact tax ₹75,400.
 
         Computation:
         - Gross: ₹10,00,000
-        - Std deduction (old): ₹75,000 → Net salary: ₹9,25,000
-        - 80C deduction: ₹1,50,000 → Taxable: ₹7,75,000
-        - Tax: 0-2.5L@0% + 2.5L-5L@5% + 5L-7.75L@20% = 0 + 12,500 + 55,000 = ₹67,500
-        - Cess 4%: ₹2,700
-        - Total: ₹70,200
+        - Std deduction (old): ₹50,000 → Net salary: ₹9,50,000
+        - 80C deduction: ₹1,50,000 → Taxable: ₹8,00,000
+        - Tax: 0-2.5L@0% + 2.5L-5L@5% + 5L-8L@20% = 0 + 12,500 + 60,000 = ₹72,500
+        - Cess 4%: ₹2,900
+        - Total: ₹75,400
 
         Validates: Requirements 6.1, 11.4
         """
@@ -177,12 +177,12 @@ class TestExactAmounts:
         filing = _make_filing(gross_salary=1000000, deductions=deductions)
         result = compute_tax(filing, TaxRegime.OLD, slabs)
 
-        assert result.taxable_income == pytest.approx(775000, abs=1)
-        assert result.tax_on_income == pytest.approx(67500, abs=1)
+        assert result.taxable_income == pytest.approx(800000, abs=1)
+        assert result.tax_on_income == pytest.approx(72500, abs=1)
         assert result.surcharge == pytest.approx(0, abs=1)
-        assert result.cess == pytest.approx(2700, abs=1)
+        assert result.cess == pytest.approx(2900, abs=1)
         assert result.rebate_87a == pytest.approx(0, abs=1)
-        assert result.total_tax_liability == pytest.approx(70200, abs=1)
+        assert result.total_tax_liability == pytest.approx(75400, abs=1)
 
     def test_new_regime_15l_salary_exact(self, slabs):
         """New regime: ₹15L salary → exact tax ₹97,500.
@@ -251,24 +251,24 @@ class TestExactAmounts:
 
         Computation:
         - Gross: ₹55,00,000
-        - Std deduction: ₹75,000 → Taxable: ₹54,25,000
-        - Slab tax: 0 + 12,500 + 1,00,000 + 13,27,500 = ₹14,40,000
-        - Surcharge: 10% of ₹14,40,000 = ₹1,44,000
-        - Cess: (₹14,40,000 + ₹1,44,000) × 4% = ₹63,360
-        - Total: ₹16,47,360
+        - Std deduction (old): ₹50,000 → Taxable: ₹54,50,000
+        - Slab tax: 0 + 12,500 + 1,00,000 + 13,35,000 = ₹14,47,500
+        - Surcharge: 10% of ₹14,47,500 = ₹1,44,750
+        - Cess: (₹14,47,500 + ₹1,44,750) × 4% = ₹63,690
+        - Total: ₹16,55,940
 
         Validates: Requirements 6.4, 11.4
         """
         filing = _make_filing(gross_salary=5500000)
         result = compute_tax(filing, TaxRegime.OLD, slabs)
 
-        assert result.taxable_income == pytest.approx(5425000, abs=1)
-        assert result.tax_on_income == pytest.approx(1440000, abs=1)
+        assert result.taxable_income == pytest.approx(5450000, abs=1)
+        assert result.tax_on_income == pytest.approx(1447500, abs=1)
         # Surcharge should be approximately 10% of tax_on_income
         assert result.surcharge == pytest.approx(result.tax_on_income * 0.10, rel=0.01)
-        assert result.surcharge == pytest.approx(144000, abs=1)
-        assert result.cess == pytest.approx(63360, abs=1)
-        assert result.total_tax_liability == pytest.approx(1647360, abs=1)
+        assert result.surcharge == pytest.approx(144750, abs=1)
+        assert result.cess == pytest.approx(63690, abs=1)
+        assert result.total_tax_liability == pytest.approx(1655940, abs=1)
 
     def test_capital_gains_ltcg_taxed_separately_at_12_5_pct(self, slabs):
         """Capital gains: ₹15L salary + ₹3L LTCG → LTCG taxed at 12.5%.
