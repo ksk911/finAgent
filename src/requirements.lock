@@ -90,6 +90,7 @@ packaging==26.2
 pathable==0.5.0
 pathvalidate==3.3.1
 pdfminer.six==20240706
+pdfplumber==0.11.10
 pillow==12.2.0
 platformdirs==4.9.6
 pluggy==1.6.0
@@ -110,6 +111,8 @@ pyfiglet==1.0.4
 Pygments==2.20.0
 PyJWT==2.12.1
 PyMuPDF==1.24.14
+pypdf==6.13.2
+pypdfium2==5.10.1
 pyperclip==1.11.0
 pytest==9.0.3
 pytest-asyncio==1.3.0
