@@ -249,7 +249,6 @@ async def tax_compute(ay: str, user_id: int = Depends(require_auth)):
     # Regime optimizer (implemented)
     try:
         filing = compare_regimes(filing)
-        filing.determine_itr_form()
         filing.status = "computed"
         save_tax_filing(filing)
     except Exception as e:
@@ -323,6 +322,11 @@ async def tax_itr_json(ay: str, user_id: int = Depends(require_auth)):
 
         # Generate ITR JSON
         itr_json = None
+        if filing.itr_form is None:
+            raise HTTPException(
+                status_code=400,
+                detail="ITR form type has not been determined yet. The agent must confirm whether ITR-1 or ITR-2 applies before export.",
+            )
         itr_form = filing.itr_form.value
         try:
             if filing.itr_form.value == "ITR-1":

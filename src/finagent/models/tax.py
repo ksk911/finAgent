@@ -169,7 +169,7 @@ class TaxFiling:
     user_id: int = 0
     assessment_year: str = "2026-27"
     financial_year: str = "2025-26"
-    itr_form: ITRForm = ITRForm.ITR1
+    itr_form: ITRForm | None = None
     status: str = "draft"  # draft | documents_parsed | computed | validated | exported
 
     # Income sources
@@ -196,12 +196,24 @@ class TaxFiling:
     def determine_itr_form(self) -> ITRForm:
         """Auto-detect which ITR form is needed.
 
-        ITR-1 when ALL of: total income ≤ ₹50L, no capital gains, salary only.
-        ITR-2 when ANY of: capital gains exist, income > ₹50L.
+        ITR-1 when ALL of:
+        - Total income ≤ ₹50L
+        - No capital gains except equity LTCG u/s 112A ≤ ₹1.25L (AY 2026-27)
+        - No business income, no foreign assets
+
+        ITR-2 when ANY of:
+        - Equity STCG exists
+        - Equity LTCG > ₹1.25L
+        - Debt or property capital gains exist
+        - Salary > ₹50L
+        - Equity transactions listed (Schedule 112A detail needed)
         """
+        # LTCG u/s 112A up to ₹1.25L is allowed in ITR-1 from AY 2026-27
+        equity_ltcg_exceeds_limit = self.capital_gains.equity_ltcg > 125000
+
         needs_itr2 = (
             self.capital_gains.equity_stcg > 0
-            or self.capital_gains.equity_ltcg > 0
+            or equity_ltcg_exceeds_limit
             or self.capital_gains.debt_stcg > 0
             or self.capital_gains.debt_ltcg > 0
             or self.capital_gains.property_stcg > 0

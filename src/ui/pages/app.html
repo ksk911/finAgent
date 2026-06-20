@@ -3992,9 +3992,14 @@ function updateTaxDownloadButton(summary) {
   const btn = $('tax-download-btn');
   const hint = $('tax-download-hint');
   const hasErrors = (summary.validation_errors && summary.validation_errors.length > 0);
-  const itrForm = summary.itr_form || 'ITR-2';
+  const itrForm = summary.itr_form || null;
 
-  if (!hasErrors && summary.income) {
+  if (!itrForm) {
+    // ITR form not yet determined — hide button until compute runs
+    btn.disabled = true;
+    btn.className = 'bg-gray-300 text-gray-500 px-8 py-4 rounded-2xl text-sm font-extrabold cursor-not-allowed transition-all hidden';
+    hint.textContent = '';
+  } else if (!hasErrors && summary.income) {
     btn.disabled = false;
     btn.className = 'bg-emerald-600 text-white px-8 py-4 rounded-2xl text-sm font-extrabold hover:bg-emerald-700 transition-all cursor-pointer';
     btn.textContent = `📥 Download ${itrForm} JSON`;
@@ -5249,6 +5254,7 @@ async function taxTestSeedOnly() {
     const result = await res.json();
     resultEl.classList.remove('hidden');
     jsonEl.textContent = JSON.stringify(result, null, 2);
+    _taxDataLoaded = false; // Force Tax tab to re-fetch on next visit
     showToast('Tax data seeded — switch to Tax tab to see it');
   } catch(e) {
     resultEl.classList.remove('hidden');
@@ -5282,6 +5288,7 @@ async function taxTestSeedAndCompute() {
 
     resultEl.classList.remove('hidden');
     jsonEl.textContent = JSON.stringify(computeResult, null, 2);
+    _taxDataLoaded = false; // Force Tax tab to re-fetch on next visit
     showToast('Tax seeded & computed — check Tax tab for full view');
   } catch(e) {
     resultEl.classList.remove('hidden');
@@ -5300,6 +5307,7 @@ async function taxTestReset() {
     const result = await res.json();
     $('tt-result').classList.remove('hidden');
     $('tt-result-json').textContent = JSON.stringify(result, null, 2);
+    _taxDataLoaded = false; // Force Tax tab to re-fetch on next visit
     showToast('Tax data cleared');
   } catch(e) {
     showToast('Reset failed: ' + e.message);

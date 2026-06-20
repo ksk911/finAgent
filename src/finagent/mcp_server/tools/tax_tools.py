@@ -857,6 +857,9 @@ def tax_generate_itr(
 
     # Step 2: Generate ITR JSON
     itr_json = None
+    if filing.itr_form is None:
+        # Auto-determine if not yet set
+        filing.determine_itr_form()
     itr_form = filing.itr_form.value
 
     try:

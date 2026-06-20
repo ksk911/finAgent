@@ -67,6 +67,9 @@ async def dev_reset():
 async def dev_tax_seed(request: Request):
     """Seed Form 16 and AIS data for tax testing. DEV_MODE only.
 
+    Seeds for the currently logged-in user (not hardcoded dev user).
+    Overwrites any existing tax data for that user + assessment year.
+
     Accepts JSON with 'form16' and/or 'ais' keys.
     Stores them as parsed documents (same as if uploaded via Tax tab)
     and updates the TaxFiling accordingly.
@@ -126,9 +129,27 @@ async def dev_tax_seed(request: Request):
     if not _DEV_MODE:
         raise HTTPException(status_code=404)
 
+    from finagent.api.deps import get_user_id
     body = await request.json()
-    dev_uid = _get_dev_user_id()
+    # Use the currently logged-in user (falls back to dev user if no session)
+    uid = get_user_id(request)
+    if uid is None:
+        uid = _get_dev_user_id()
     ay = body.get("assessment_year", "2026-27")
+
+    # Clear existing tax data for this user + AY (overwrite semantics)
+    from finagent.storage.database import get_session as _get_db_session
+    from finagent.storage.models import TaxFilingRecord, TaxDocumentRecord
+    with _get_db_session() as db:
+        db.query(TaxDocumentRecord).filter(
+            TaxDocumentRecord.user_id == uid,
+            TaxDocumentRecord.assessment_year == ay,
+        ).delete()
+        db.query(TaxFilingRecord).filter(
+            TaxFilingRecord.user_id == uid,
+            TaxFilingRecord.assessment_year == ay,
+        ).delete()
+        db.commit()
 
     from finagent.models.tax import TaxFiling, SalaryIncome, Deductions
     from finagent.storage.tax_ops import (
@@ -139,9 +160,9 @@ async def dev_tax_seed(request: Request):
     )
 
     # Ensure a draft filing exists
-    filing = get_tax_filing(dev_uid, ay)
+    filing = get_tax_filing(uid, ay)
     if filing is None:
-        filing = TaxFiling(user_id=dev_uid, assessment_year=ay)
+        filing = TaxFiling(user_id=uid, assessment_year=ay)
         save_tax_filing(filing)
 
     results = {"assessment_year": ay, "form16_seeded": False, "ais_seeded": False}
@@ -194,7 +215,7 @@ async def dev_tax_seed(request: Request):
         }]
 
         save_tax_document(
-            user_id=dev_uid,
+            user_id=uid,
             ay=ay,
             filename="test-form16.pdf",
             doc_type="form16",
@@ -203,13 +224,13 @@ async def dev_tax_seed(request: Request):
         )
 
         # Also update the TaxFiling with salary + deductions (like _apply_form16_to_filing)
-        filing = get_tax_filing(dev_uid, ay)
+        filing = get_tax_filing(uid, ay)
         filing.salary = SalaryIncome(**salary_fields)
         filing.deductions = Deductions(**{k: v for k, v in deductions_fields.items()})
         save_tax_filing(filing)
 
         results["form16_seeded"] = True
-        log.info(f"DEV_MODE: seeded Form 16 data for user={dev_uid} AY={ay}")
+        log.info(f"DEV_MODE: seeded Form 16 data for user={uid} AY={ay}")
 
     # ── AIS data ──
     ais_data = body.get("ais")
@@ -233,7 +254,7 @@ async def dev_tax_seed(request: Request):
         }]
 
         save_tax_document(
-            user_id=dev_uid,
+            user_id=uid,
             ay=ay,
             filename="test-ais.json",
             doc_type="ais",
@@ -242,10 +263,10 @@ async def dev_tax_seed(request: Request):
         )
 
         results["ais_seeded"] = True
-        log.info(f"DEV_MODE: seeded AIS data for user={dev_uid} AY={ay}")
+        log.info(f"DEV_MODE: seeded AIS data for user={uid} AY={ay}")
 
     # Update filing status
-    update_filing_status(dev_uid, ay, "documents_parsed")
+    update_filing_status(uid, ay, "documents_parsed")
     results["status"] = "ok"
 
     return JSONResponse(results)
@@ -253,12 +274,15 @@ async def dev_tax_seed(request: Request):
 
 @router.post("/dev/tax-reset")
 async def dev_tax_reset(request: Request):
-    """Clear all tax data for the dev user. DEV_MODE only."""
+    """Clear all tax data for the current user. DEV_MODE only."""
     if not _DEV_MODE:
         raise HTTPException(status_code=404)
 
+    from finagent.api.deps import get_user_id
     body = await request.json() if request.headers.get("content-type") == "application/json" else {}
-    dev_uid = _get_dev_user_id()
+    uid = get_user_id(request)
+    if uid is None:
+        uid = _get_dev_user_id()
     ay = body.get("assessment_year", "2026-27")
 
     from finagent.storage.database import get_session
@@ -266,14 +290,14 @@ async def dev_tax_reset(request: Request):
 
     with get_session() as db:
         db.query(TaxDocumentRecord).filter(
-            TaxDocumentRecord.user_id == dev_uid,
+            TaxDocumentRecord.user_id == uid,
             TaxDocumentRecord.assessment_year == ay,
         ).delete()
         db.query(TaxFilingRecord).filter(
-            TaxFilingRecord.user_id == dev_uid,
+            TaxFilingRecord.user_id == uid,
             TaxFilingRecord.assessment_year == ay,
         ).delete()
         db.commit()
 
-    log.info(f"DEV_MODE: cleared tax data for user={dev_uid} AY={ay}")
+    log.info(f"DEV_MODE: cleared tax data for user={uid} AY={ay}")
     return JSONResponse({"status": "ok", "assessment_year": ay})

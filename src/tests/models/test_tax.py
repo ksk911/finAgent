@@ -38,7 +38,7 @@ class TestTaxFilingDefaults:
     def test_default_status_and_form(self):
         filing = TaxFiling()
         assert filing.status == "draft"
-        assert filing.itr_form == ITRForm.ITR1
+        assert filing.itr_form is None
 
     def test_default_income_sources(self):
         filing = TaxFiling()

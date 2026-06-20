@@ -110,7 +110,7 @@ def _deserialize_filing(data: dict) -> TaxFiling:
         elif f.name == "recommended_regime":
             kwargs[f.name] = TaxRegime(val) if val else None
         elif f.name == "itr_form":
-            kwargs[f.name] = ITRForm(val)
+            kwargs[f.name] = ITRForm(val) if val else None
         else:
             kwargs[f.name] = val
 
