@@ -1,6 +1,7 @@
 """Tax filing API endpoints — upload, summarize, compute, export."""
 import dataclasses
 import logging
+import shutil
 import tempfile
 import traceback
 from enum import Enum
@@ -124,6 +125,28 @@ async def tax_upload(
     return JSONResponse({"status": "ok", "results": results})
 
 
+def _save_raw_file(user_id: int, src: Path, filename: str) -> Path:
+    """Save a raw uploaded file that the generic parser couldn't handle.
+
+    The agent can access these via its read tool (scoped to __AGENT_DIR__/**)
+    and use the pdf/xlsx skills with shell tools for manual extraction.
+    """
+    # __file__ = src/finagent/api/tax.py → repo_root = ../../../
+    repo_root = Path(__file__).resolve().parent.parent.parent.parent
+    uploads_root = repo_root / "agent" / "arth" / "uploads"
+    user_dir = uploads_root / str(user_id) / "raw"
+    user_dir.mkdir(parents=True, exist_ok=True)
+
+    # Prefix with timestamp to avoid collisions
+    from datetime import datetime
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    dest = user_dir / f"{ts}_{filename}"
+    import shutil
+    shutil.copy2(src, dest)
+    log.info(f"Saved raw file for manual agent extraction: {dest}")
+    return dest
+
+
 @router.post("/tax/upload-other")
 async def tax_upload_other(
     user_id: int = Depends(require_auth),
@@ -154,7 +177,33 @@ async def tax_upload_other(
             parsed = parse_document(tmp_path, password=pwd)
 
             if "error" in parsed:
-                results.append({"filename": file.filename, "error": parsed["error"]})
+                # Parser failed — save raw file for agent to handle manually
+                saved_path = _save_raw_file(user_id, tmp_path, file.filename or "unknown")
+                doc_id = save_tax_document(
+                    user_id=user_id,
+                    ay=assessment_year,
+                    filename=file.filename or "unknown",
+                    doc_type="other_failed",
+                    extraction_result={
+                        "error": parsed["error"],
+                        "file_path": str(saved_path),
+                        "instruction": (
+                            "Generic parser could not extract this file. "
+                            "Use the 'pdf' skill (for PDFs) or 'xlsx' skill (for spreadsheets) "
+                            f"to extract data from: {saved_path}. "
+                            "You have shell access with pdftotext, qpdf, python3, etc."
+                        ),
+                    },
+                    confidence=0.0,
+                )
+                _ensure_filing_exists(user_id, assessment_year)
+                results.append({
+                    "filename": file.filename,
+                    "error": parsed["error"],
+                    "doc_id": doc_id,
+                    "fallback": True,
+                    "file_path": str(saved_path),
+                })
                 continue
 
             doc_id = save_tax_document(
@@ -172,7 +221,6 @@ async def tax_upload_other(
                 "filename": file.filename,
                 "doc_type": parsed.get("type", "other"),
                 "doc_id": doc_id,
-                "json_path": str(json_path),
                 "pages": parsed.get("pages"),
                 "sheets": list(parsed.get("sheets", {}).keys()) if parsed.get("sheets") else None,
                 "size_chars": len(str(parsed)),

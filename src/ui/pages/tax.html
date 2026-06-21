@@ -156,10 +156,13 @@
               <div id="tax-drop-zone-other_docs" class="upload-zone">
                 <p class="text-sm font-bold text-gray-600 mb-3">Drag & drop or click to upload</p>
                 <p class="text-xs text-gray-400 mb-3">Accepts: PDF, Excel (.xlsx/.xls), CSV, TSV</p>
-                <input type="file" id="tax-file-input-other_docs" accept=".pdf,.xlsx,.xls,.csv,.tsv" class="hidden" multiple>
-                <button type="button" onclick="$('tax-file-input-other_docs').click()" class="bg-emerald-600 text-white px-5 py-2.5 rounded-lg text-sm font-bold hover:bg-emerald-700">Choose Files</button>
+                <input type="file" id="tax-file-input-other_docs" accept=".pdf,.xlsx,.xls,.csv,.tsv" class="hidden">
+                <button type="button" onclick="$('tax-file-input-other_docs').click()" class="bg-emerald-600 text-white px-5 py-2.5 rounded-lg text-sm font-bold hover:bg-emerald-700">Choose File</button>
               </div>
-              <div id="tax-other_docs-file-info" class="hidden mt-4 space-y-2"></div>
+              <div id="tax-other_docs-file-info" class="hidden mt-4 flex items-center gap-3 p-3 bg-emerald-50 border border-emerald-200 rounded-xl">
+                <span>📎</span><span id="tax-other_docs-file-name" class="text-sm text-emerald-800 font-bold flex-1 truncate"></span>
+                <button onclick="clearTaxFile('other_docs')" class="text-sm text-red-500 font-bold">✕</button>
+              </div>
               <div class="relative mt-4">
                 <input type="password" id="tax-pdf-password-other_docs" placeholder="🔒 PDF password (if any, applies to all PDFs)" class="tax-input pr-10" autocomplete="off">
                 <button type="button" onclick="togglePasswordVisibility('tax-pdf-password-other_docs', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm" aria-label="Show password">👁️</button>
