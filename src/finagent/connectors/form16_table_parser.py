@@ -675,3 +675,192 @@ def parse_form16_part_a_tables(tables: list[list[list]]) -> dict | None:
         "total_tds": {"deducted": tds_deducted, "deposited": tds_deposited},
         "extraction_source": "table_parser",
     }
+
+
+# ---------------------------------------------------------------------------
+# Salary Breakup Parser (Form 12BA / Part B Annexure)
+# ---------------------------------------------------------------------------
+
+
+def parse_salary_breakup(tables: list[list[list]], full_text: str = "") -> list[dict]:
+    """Parse salary component breakup from Form 16 Annexure / Form 12BA.
+
+    The salary breakup typically appears after Part B in the PDF, under headings
+    like "ANNEXURE TO FORM NO. 16" with component-wise salary details
+    (Basic, HRA, LTA, Special Allowance, NPS contribution, etc.).
+
+    Uses a dual strategy:
+    1. Text-based extraction (primary) — looks for the Annexure section in full PDF text
+    2. Table-based extraction (fallback) — scans tables for salary component patterns
+
+    Args:
+        tables: All tables extracted from the PDF by pdfplumber.
+        full_text: Full text extracted from all PDF pages (preferred for Annexure parsing).
+
+    Returns:
+        List of {"component": "ANN_BASIC", "amount": 3579762.0} dicts.
+        Empty list if no breakup data found.
+    """
+    # Strategy 1: Text-based extraction (works for Amazon, most corporate Form 16s)
+    if full_text:
+        result = _parse_breakup_from_text(full_text)
+        if result:
+            return result
+
+    # Strategy 2: Table-based extraction (fallback for structured PDFs)
+    return _parse_breakup_from_tables(tables)
+
+
+def _parse_breakup_from_text(full_text: str) -> list[dict]:
+    """Extract salary breakup from the Annexure section using text parsing.
+
+    Looks for the section after "ANNEXURE TO FORM NO. 16" or "Salary Details for the period"
+    containing component lines like "ANN_BASIC 35,79,762.00".
+    """
+    # Find annexure section
+    annexure_start = -1
+    for marker in ("ANNEXURE TO FORM NO. 16", "Salary Details for the period",
+                   "Details of Salary Paid and Any Other Exemption"):
+        idx = full_text.find(marker)
+        if idx >= 0:
+            annexure_start = idx
+            break
+
+    if annexure_start == -1:
+        return []
+
+    annexure_text = full_text[annexure_start:]
+
+    # Find the 17(1) salary section
+    sec17_start = -1
+    for marker in ("Sec 17(1)", "section 17(1)", "17(1)"):
+        idx = annexure_text.find(marker)
+        if idx >= 0:
+            sec17_start = idx
+            break
+
+    if sec17_start == -1:
+        return []
+
+    # Extract chunk between 17(1) marker and "Total" or end of section
+    chunk = annexure_text[sec17_start:sec17_start + 2000]
+
+    # Pattern: COMPONENT_NAME followed by amount in Indian format (e.g. "35,79,762.00")
+    # Handles: "ANN_BASIC 35,79,762.00", "LTA 7,45,785.00", etc.
+    pattern = re.compile(
+        r'([A-Z][A-Z0-9_]+(?:\s+[A-Z0-9_]+)?)\s+([\d,]+\.\d{2})',
+        re.MULTILINE
+    )
+    matches = pattern.findall(chunk)
+
+    components = []
+    for name, amount_str in matches:
+        # Skip "Total" row
+        if name.upper() == "TOTAL":
+            continue
+        amount = float(amount_str.replace(',', ''))
+        if amount > 0:
+            components.append({"component": name.strip(), "amount": amount})
+
+    if components:
+        log.info("Salary breakup (text): extracted %d components", len(components))
+
+    return components
+
+
+def _parse_breakup_from_tables(tables: list[list[list]]) -> list[dict]:
+    """Fallback: extract salary breakup from table structure."""
+    breakup_rows: list[list] = []
+    in_breakup = False
+    breakup_ended = False
+
+    for table in tables:
+        for row in table:
+            row_text = " ".join(str(c) for c in row if c)
+
+            if not in_breakup and not breakup_ended:
+                if ("Break up" in row_text or "Salary Break" in row_text or
+                    ("Annexure" in row_text and "Part B" in row_text)):
+                    in_breakup = True
+                    continue
+                if "Nature of salary" in row_text or "Nature of Salary" in row_text:
+                    in_breakup = True
+                    continue
+
+            if in_breakup and not breakup_ended:
+                if ("Verification" in row_text or "I hereby certify" in row_text or
+                    "Digital Signature" in row_text):
+                    breakup_ended = True
+                    continue
+
+            if in_breakup and not breakup_ended:
+                breakup_rows.append(row)
+
+    if not breakup_rows:
+        breakup_rows = _find_breakup_by_content(tables)
+
+    if not breakup_rows:
+        log.debug("No salary breakup data found in tables")
+        return []
+
+    components: list[dict] = []
+    for row in breakup_rows:
+        cells = [str(c).strip() if c else "" for c in row]
+        joined = " ".join(cells).lower()
+        if ("nature" in joined and "amount" in joined) or not any(cells):
+            continue
+
+        component_name = ""
+        amount = 0.0
+
+        for cell in cells:
+            if not cell:
+                continue
+            val = _parse_number(cell)
+            if val > 0 and component_name:
+                amount = val
+                break
+            elif val == 0 and cell and not cell.replace(".", "").replace("-", "").isdigit():
+                clean = cell.strip().strip(".")
+                if clean and len(clean) > 1 and not clean.isdigit():
+                    if clean.lower() not in ("amount", "rs", "inr", "total", "sr", "no", "s.no"):
+                        component_name = clean
+
+        if component_name and amount == 0:
+            amount = _last_nonzero_amount(row)
+
+        if component_name and amount > 0:
+            component_name = re.sub(r"^\d+[\.\)]\s*", "", component_name).strip()
+            if component_name:
+                components.append({"component": component_name, "amount": amount})
+
+    log.info("Salary breakup (tables): extracted %d components", len(components))
+    return components
+    """Heuristic: find salary breakup table by content patterns.
+
+    Looks for tables containing typical salary component names like
+    Basic, HRA, LTA, Special Allowance, etc.
+    """
+    salary_keywords = {
+        "basic", "hra", "house rent", "lta", "leave travel",
+        "special allowance", "conveyance", "transport",
+        "dearness", "medical", "nps", "pension",
+    }
+
+    best_table = []
+    best_score = 0
+
+    for table in tables:
+        score = 0
+        for row in table:
+            row_text = " ".join(str(c) for c in row if c).lower()
+            for kw in salary_keywords:
+                if kw in row_text:
+                    score += 1
+                    break
+
+        if score > best_score and score >= 3:
+            best_score = score
+            best_table = table
+
+    return best_table

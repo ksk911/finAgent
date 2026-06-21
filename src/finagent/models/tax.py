@@ -46,6 +46,10 @@ class SalaryIncome:
     tds_deducted: float = 0
     tds_deposited: float = 0
 
+    # Salary breakup from Form 16 Annexure / Form 12BA
+    # List of {"component": "Basic Pay", "amount": 3579762} dicts
+    salary_breakup: list[dict] = field(default_factory=list)
+
 
 @dataclass
 class CapitalGains:

@@ -287,6 +287,7 @@ class Form16Connector(Connector):
             professional_tax=professional_tax,
             tds_deducted=tds_deducted,
             tds_deposited=tds_deposited,
+            salary_breakup=_safe_get(form16, "salary_breakup", []) or [],
         )
 
     def _map_deductions(self, result) -> Deductions:

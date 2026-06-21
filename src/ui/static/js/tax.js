@@ -16,6 +16,11 @@ function _fmtInr(v) {
 
 // --- Tab Switching ---
 function switchTaxTab(tab) {
+  // Gate: require both Form 16 and AIS before allowing tabs beyond Documents
+  if (tab !== 'documents' && !_hasRequiredDocs()) {
+    _showDocGateWarning();
+    return;
+  }
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.tab-pill').forEach(b => { b.classList.remove('active'); b.classList.add('inactive'); });
   const panel = $('tab-' + tab);
@@ -24,7 +29,31 @@ function switchTaxTab(tab) {
   if (btn) { btn.classList.add('active'); btn.classList.remove('inactive'); }
   document.querySelector('main').scrollTo({ top: 0, behavior: 'smooth' });
   if (tab === 'personal') prefillPersonalInfo();
+  if (tab === 'income') prefillIncomeFields();
   if (typeof trackEvent === 'function') trackEvent('tax_tab_switch', { tab });
+}
+
+function _hasRequiredDocs() {
+  // Check if both Form 16 and AIS have been uploaded (badge shows "Uploaded")
+  const f16Badge = $('badge-form16');
+  const aisBadge = $('badge-ais');
+  return f16Badge && f16Badge.textContent.trim() === 'Uploaded'
+      && aisBadge && aisBadge.textContent.trim() === 'Uploaded';
+}
+
+function _showDocGateWarning() {
+  // Brief toast/flash to tell user to upload documents first
+  let toast = $('doc-gate-toast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'doc-gate-toast';
+    toast.className = 'fixed top-20 left-1/2 -translate-x-1/2 bg-amber-50 border border-amber-300 text-amber-800 px-5 py-3 rounded-xl shadow-lg text-sm font-semibold z-50 transition-opacity duration-300';
+    toast.textContent = 'Please upload both Form 16 and AIS before proceeding.';
+    document.body.appendChild(toast);
+  }
+  toast.style.opacity = '1';
+  toast.classList.remove('hidden');
+  setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.classList.add('hidden'), 300); }, 3000);
 }
 
 // --- Card Accordion ---
@@ -45,6 +74,9 @@ function clearTaxFile(t) {
   if (btn) btn.disabled = true;
   const inp = $(`tax-file-input-${t}`);
   if (inp) inp.value = '';
+  // Clear any upload error
+  const errEl = $(`tax-upload-error-${t}`);
+  if (errEl) errEl.classList.add('hidden');
 }
 
 function _stageTaxFile(t, files) {
@@ -56,6 +88,9 @@ function _stageTaxFile(t, files) {
     nameEl.textContent = files[0].name;
     info.classList.remove('hidden');
   }
+  // Clear any previous upload error when a new file is selected
+  const errEl = $(`tax-upload-error-${t}`);
+  if (errEl) errEl.classList.add('hidden');
   _updateUploadBtnState(t);
 }
 
@@ -125,9 +160,11 @@ async function uploadTaxDoc(t) {
   const prog = $(`tax-upload-progress-${t}`);
   const bar = $(`tax-upload-bar-${t}`);
   const txt = $(`tax-upload-text-${t}`);
+  const errEl = $(`tax-upload-error-${t}`);
 
   btn.disabled = true;
   btn.textContent = 'Uploading...';
+  if (errEl) errEl.classList.add('hidden');
   prog.classList.remove('hidden');
   bar.style.width = '10%';
 
@@ -155,11 +192,11 @@ async function uploadTaxDoc(t) {
       const data = await res.json();
       const result = data.results && data.results[0];
       if (result && result.error) {
-        // Parsing failed — show error
+        // Parsing failed — show inline error
         bar.style.width = '0%';
         txt.textContent = '';
         prog.classList.add('hidden');
-        alert('Upload failed: ' + result.error);
+        _showUploadError(t, result.error);
         btn.textContent = t === 'form16' ? 'Upload Form 16' : 'Upload AIS';
         btn.disabled = !_taxPendingFiles[t];
         return;
@@ -183,20 +220,71 @@ async function uploadTaxDoc(t) {
       }, 1000);
       // After Form 16 upload, pre-fill PAN/DOB for AIS decryption
       if (t === 'form16') prefillAISCredentials();
-      // After any upload, refresh personal info fields from source data
-      prefillPersonalInfo();
       if (typeof trackEvent === 'function') trackEvent('tax_doc_uploaded', { doc_type: t });
     } else {
       txt.textContent = 'Failed';
+      _showUploadError(t, 'Upload failed. Please try again.');
       setTimeout(() => prog.classList.add('hidden'), 3000);
     }
   } catch (e) {
     console.error(e);
     txt.textContent = 'Failed';
+    _showUploadError(t, 'Network error. Please check your connection and try again.');
     setTimeout(() => prog.classList.add('hidden'), 3000);
   }
   btn.textContent = t === 'form16' ? 'Upload Form 16' : 'Upload AIS';
   btn.disabled = !_taxPendingFiles[t];
+}
+
+function _showUploadError(docType, errorMsg) {
+  const errEl = $(`tax-upload-error-${docType}`);
+  if (!errEl) return;
+
+  // Detect password-related errors and show a friendlier message
+  const lowerErr = errorMsg.toLowerCase();
+  const isPasswordError = lowerErr.includes('password') || lowerErr.includes('decrypt')
+    || lowerErr.includes('encrypted') || lowerErr.includes('no text could be extracted')
+    || lowerErr.includes('pdfminer') || lowerErr === 'processing failed:'
+    || (lowerErr.startsWith('processing failed') && lowerErr.trim().length <= 20);
+
+  if (isPasswordError && docType === 'form16') {
+    errEl.innerHTML = '🔒 This PDF appears to be password-protected. Please enter the password above and try again.';
+  } else if (isPasswordError && docType === 'ais') {
+    errEl.innerHTML = '🔒 AIS decryption failed. Please check the PAN and Date of Birth entered above — they must match exactly what\'s on the income tax portal.';
+  } else {
+    errEl.textContent = errorMsg;
+  }
+
+  errEl.classList.remove('hidden');
+
+  // Highlight the password field for form16
+  if (isPasswordError && docType === 'form16') {
+    const pwField = $('tax-pdf-password-form16');
+    if (pwField) {
+      pwField.classList.add('border-red-400', 'ring-1', 'ring-red-300');
+      pwField.focus();
+      pwField.addEventListener('input', () => {
+        pwField.classList.remove('border-red-400', 'ring-1', 'ring-red-300');
+        errEl.classList.add('hidden');
+      }, { once: true });
+    }
+  }
+
+  // Highlight PAN/DOB fields for AIS
+  if (isPasswordError && docType === 'ais') {
+    const panField = $('tax-ais-pan');
+    const dobField = $('tax-ais-dob');
+    [panField, dobField].forEach(f => {
+      if (f) {
+        f.classList.add('border-red-400', 'ring-1', 'ring-red-300');
+        f.addEventListener('input', () => {
+          f.classList.remove('border-red-400', 'ring-1', 'ring-red-300');
+          errEl.classList.add('hidden');
+        }, { once: true });
+      }
+    });
+    if (panField) panField.focus();
+  }
 }
 
 // Show uploaded file entry in the list
@@ -315,14 +403,15 @@ async function prefillPersonalInfo() {
     if (!res.ok) return;
     const data = await res.json();
 
-    // From AIS first — most reliable, directly from IT department
+    // From AIS first — authoritative source from IT department (overrides Form 16)
     const ais = data.ais;
     if (ais) {
       const aisEntry = Array.isArray(ais) ? ais[0] : ais;
       if (aisEntry) {
         const aisData = aisEntry.ais_data || aisEntry;
-        if (aisData.name) _setIfEmpty('pi-name', aisData.name);
-        if (aisData.pan) _setIfEmpty('pi-pan', aisData.pan.toUpperCase());
+        // AIS name/PAN override any previously filled value (e.g. from Form 16 upload)
+        if (aisData.name) { const el = $('pi-name'); if (el) el.value = aisData.name; }
+        if (aisData.pan) { const el = $('pi-pan'); if (el) el.value = aisData.pan.toUpperCase(); }
         if (aisData.aadhaar) _setAadhaarHint(aisData.aadhaar);
         if (aisData.mobile) _setIfEmpty('pi-mobile', aisData.mobile);
         if (aisData.email) _setIfEmpty('pi-email', aisData.email);
@@ -372,6 +461,531 @@ function _updateIdentityBadge() {
   if ($('pi-pan')?.value) {
     _setCardAutoFilled('identity');
   }
+}
+
+// --- Income Sources Pre-fill + Reconciliation Flags ---
+let _incomePrefilledOnce = false;
+
+async function prefillIncomeFields() {
+  if (_incomePrefilledOnce) return;
+  _incomePrefilledOnce = true;
+
+  try {
+    const res = await fetch('/tax/source-data/2026-27');
+    if (!res.ok) return;
+    const data = await res.json();
+
+    const form16 = data.form16;
+    const aisRaw = data.ais;
+    const f16 = Array.isArray(form16) ? form16[0] : form16;
+    const aisEntry = Array.isArray(aisRaw) ? aisRaw[0] : aisRaw;
+    const ais = aisEntry ? (aisEntry.ais_data || aisEntry) : null;
+    const sal = f16 ? f16.salary : null;
+
+    const flags = []; // reconciliation issues
+
+    // --- Salary (primary source: Form 16) ---
+    if (sal) {
+      _setIfEmpty('tax-f-employer-name', sal.employer_name || '');
+      _setIfEmpty('tax-f-employer-tan', sal.employer_tan || '');
+      _setIfEmpty('tax-f-gross-salary', sal.gross_salary ? _fmtInr(sal.gross_salary) : '');
+      _setIfEmpty('tax-f-perquisites', sal.perquisites ? _fmtInr(sal.perquisites) : '');
+      _setIfEmpty('tax-f-hra-exemption', sal.hra_exemption ? _fmtInr(sal.hra_exemption) : '');
+      _setIfEmpty('tax-f-lta-exemption', sal.lta_exemption ? _fmtInr(sal.lta_exemption) : '');
+      _setIfEmpty('tax-f-standard-deduction', sal.standard_deduction ? _fmtInr(sal.standard_deduction) : '');
+      _setIfEmpty('tax-f-professional-tax', sal.professional_tax ? _fmtInr(sal.professional_tax) : '');
+      _setIfEmpty('tax-f-tds-deducted', sal.tds_deducted ? _fmtInr(sal.tds_deducted) : '');
+      // Summary amount on collapsed header
+      const salTotal = (sal.gross_salary || 0) + (sal.perquisites || 0);
+      const el = $('salary-summary-amount');
+      if (el) el.textContent = _inr(salTotal);
+      // Summary cards
+      const sGross = $('salary-s-gross');
+      if (sGross) sGross.textContent = _inr(sal.gross_salary);
+      const sPerq = $('salary-s-perq');
+      if (sPerq) sPerq.textContent = sal.perquisites ? _inr(sal.perquisites) : '₹0';
+      const sExempt = $('salary-s-exempt');
+      const totalExempt = (sal.hra_exemption || 0) + (sal.lta_exemption || 0) + (sal.other_exemptions || 0);
+      if (sExempt) sExempt.textContent = totalExempt ? _inr(totalExempt) : '₹0';
+      const sTds = $('salary-s-tds');
+      if (sTds) sTds.textContent = _inr(sal.tds_deducted);
+      _setBadge('salary', 'Review', 'badge-autofilled');
+    }
+
+    // Salary breakup from Form 16 Annexure
+    if (f16 && f16.salary && f16.salary.salary_breakup && f16.salary.salary_breakup.length > 0) {
+      _renderSalaryBreakup(f16.salary.salary_breakup);
+    }
+
+    // Reconcile: compare salary between Form 16 and AIS
+    if (sal && ais && ais.salary_entries && ais.salary_entries.length > 0) {
+      const aisSalary = ais.salary_entries.reduce((sum, e) => sum + (e.amount_paid || 0), 0);
+      const f16Gross = sal.gross_salary || 0;
+      if (Math.abs(aisSalary - f16Gross) > 1000) {
+        const f16Total = f16Gross + (sal.perquisites || 0);
+        if (Math.abs(aisSalary - f16Total) >= 1000) {
+          flags.push({
+            card: 'salary',
+            severity: 'warning',
+            message: `Salary mismatch: Form 16 gross + perquisites = ${_inr(f16Total)}, AIS reports ${_inr(aisSalary)}. Verify with employer if difference is significant.`,
+            askArth: 'My Form 16 and AIS salary numbers don\'t match. Help me reconcile — which figure should I use for ITR filing?',
+          });
+        }
+      }
+      // TDS cross-check
+      const aisTDS = ais.salary_entries.reduce((sum, e) => sum + (e.tds_deducted || 0), 0);
+      const f16TDS = sal.tds_deducted || 0;
+      if (Math.abs(aisTDS - f16TDS) > 100) {
+        flags.push({
+          card: 'salary',
+          severity: 'info',
+          message: `TDS: Form 16 = ${_inr(f16TDS)}, AIS = ${_inr(aisTDS)}. Minor differences are normal due to timing.`,
+        });
+      }
+    }
+
+    // --- Interest Income (source: AIS) ---
+    if (ais && ais.interest_entries && ais.interest_entries.length > 0) {
+      let savings = 0, fd = 0, rd = 0;
+      ais.interest_entries.forEach(e => {
+        const amt = e.interest_amount || 0;
+        if (e.type === 'fd') fd += amt;
+        else if (e.type === 'rd') rd += amt;
+        else savings += amt;
+      });
+      if (savings) _setIfEmpty('tax-m-savings-interest', _fmtInr(savings));
+      if (fd) _setIfEmpty('tax-m-fd-interest', _fmtInr(fd));
+      if (rd) _setIfEmpty('tax-m-rd-interest', _fmtInr(rd));
+      // Summary amount
+      const totalInterest = savings + fd + rd;
+      const intEl = $('interest-summary-amount');
+      if (intEl) intEl.textContent = _inr(totalInterest);
+      // Bank-wise detail table
+      _renderDetailTable('interest-detail-table', 'Bank/Payer', 'Amount',
+        ais.interest_entries.map(e => [e.payer_name || 'Unknown', _inr(e.interest_amount || 0)]));
+      _setBadge('interest', 'Review', 'badge-autofilled');
+
+      if (totalInterest > 0) {
+        flags.push({
+          card: 'interest',
+          severity: 'info',
+          message: `${_inr(totalInterest)} interest from ${ais.interest_entries.length} source(s). Not in Form 16 — report separately.`,
+        });
+      }
+    }
+
+    // --- Capital Gains (source: AIS) ---
+    if (ais && ais.capital_gains_entries && ais.capital_gains_entries.length > 0) {
+      let eqSTCG = 0, eqLTCG = 0, mfSTCG = 0, mfLTCG = 0, debtSTCG = 0, debtLTCG = 0;
+      ais.capital_gains_entries.forEach(e => {
+        const gain = e.gain || 0;
+        if (e.type === 'equity') {
+          if (e.purchase_value === 0) eqLTCG += gain;
+          else eqSTCG += gain;
+        } else if (e.type === 'mf') {
+          if (e.purchase_value === 0) mfLTCG += gain;
+          else mfSTCG += gain;
+        } else {
+          debtSTCG += gain;
+        }
+      });
+      if (eqSTCG) _setIfEmpty('tax-m-equity-stcg', _fmtInr(Math.round(eqSTCG)));
+      if (eqLTCG) _setIfEmpty('tax-m-equity-ltcg', _fmtInr(Math.round(eqLTCG)));
+      if (mfSTCG) _setIfEmpty('tax-m-mf-stcg', _fmtInr(Math.round(mfSTCG)));
+      if (mfLTCG) _setIfEmpty('tax-m-mf-ltcg', _fmtInr(Math.round(mfLTCG)));
+      if (debtSTCG) _setIfEmpty('tax-m-debt-stcg', _fmtInr(Math.round(debtSTCG)));
+      if (debtLTCG) _setIfEmpty('tax-m-debt-ltcg', _fmtInr(Math.round(debtLTCG)));
+      // Summary amount
+      const totalGain = eqSTCG + eqLTCG + mfSTCG + mfLTCG + debtSTCG + debtLTCG;
+      const cgEl = $('capgains-summary-amount');
+      if (cgEl) cgEl.textContent = _inr(Math.round(totalGain));
+      // Source hint
+      const eqCount = ais.capital_gains_entries.filter(e => e.type === 'equity').length;
+      const mfCount = ais.capital_gains_entries.filter(e => e.type === 'mf').length;
+      const hintEl = $('capgains-source-hint');
+      if (hintEl) hintEl.textContent = `${eqCount} equity + ${mfCount} MF transactions`;
+      _setBadge('capgains', 'Review', 'badge-autofilled');
+
+      const txnCount = ais.capital_gains_entries.length;
+      flags.push({
+        card: 'capgains',
+        severity: totalGain > 0 ? 'warning' : 'info',
+        message: `${txnCount} transactions. Net gain: ${_inr(Math.round(totalGain))}. STCG/LTCG split is estimated — verify holding periods.`,
+        askArth: 'Review my capital gains from AIS. I have ' + txnCount + ' transactions — help me correctly split STCG vs LTCG and check if grandfathering applies.',
+      });
+    }
+
+    // --- Dividends (source: AIS) ---
+    if (ais && ais.dividend_entries && ais.dividend_entries.length > 0) {
+      const totalDiv = ais.dividend_entries.reduce((sum, e) => sum + (e.amount || 0), 0);
+      if (totalDiv) _setIfEmpty('tax-m-dividend', _fmtInr(totalDiv));
+      // Summary amount
+      const divEl = $('other-summary-amount');
+      if (divEl) divEl.textContent = _inr(totalDiv);
+      const hintEl = $('other-source-hint');
+      if (hintEl) hintEl.textContent = `${ais.dividend_entries.length} companies`;
+      // Company-wise detail table
+      _renderDetailTable('dividend-detail-table', 'Company', 'Dividend',
+        ais.dividend_entries.filter(e => e.amount > 0).map(e => [e.payer_name || 'Unknown', _inr(e.amount)]));
+      _setBadge('other', 'Review', 'badge-autofilled');
+
+      flags.push({
+        card: 'other',
+        severity: 'info',
+        message: `${_inr(totalDiv)} dividend from ${ais.dividend_entries.length} companies. Taxable at slab rate.`,
+      });
+    }
+
+    // --- Other entries (foreign remittance, etc.) ---
+    if (ais && ais.other_entries && ais.other_entries.length > 0) {
+      const totalOther = ais.other_entries.reduce((sum, e) => sum + (e.amount || 0), 0);
+      if (totalOther) _setIfEmpty('tax-m-other-sources', _fmtInr(totalOther));
+    }
+
+    // --- Taxes Paid (sources: Form 16 tds_deposited + AIS advance/self-assessment tax) ---
+    if (sal && sal.tds_deposited) {
+      _setIfEmpty('tax-f-tds-deposited', _fmtInr(sal.tds_deposited));
+    }
+    if (ais) {
+      if (ais.advance_tax_paid) _setIfEmpty('tax-f-advance-tax', _fmtInr(ais.advance_tax_paid));
+      if (ais.self_assessment_tax_paid) _setIfEmpty('tax-f-self-assessment-tax', _fmtInr(ais.self_assessment_tax_paid));
+    }
+
+    // --- Render reconciliation flags ---
+    _renderReconciliationFlags(flags);
+
+  } catch (e) {
+    console.debug('Could not prefill income fields:', e);
+  }
+}
+
+// --- Salary Detail Modal ---
+
+function openSalaryDetail() {
+  const modal = $('salary-detail-modal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+  _updateSalaryAccordionSummaries();
+  if (typeof trackEvent === 'function') trackEvent('salary_detail_opened');
+}
+
+function closeSalaryDetail() {
+  const modal = $('salary-detail-modal');
+  if (modal) {
+    modal.classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+}
+
+// Close modal on backdrop click or ESC key
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeSalaryDetail();
+});
+document.addEventListener('click', (e) => {
+  const modal = $('salary-detail-modal');
+  if (modal && e.target === modal) closeSalaryDetail();
+});
+
+// Accordion toggle for salary detail sections
+function _toggleSalaryAccordion(btn) {
+  const item = btn.closest('.salary-accordion-item');
+  if (!item) return;
+  const body = item.querySelector('.sal-accordion-body');
+  const chev = item.querySelector('.sal-chev');
+  if (!body) return;
+
+  const isOpen = !body.classList.contains('hidden');
+  if (isOpen) {
+    body.classList.add('hidden');
+    if (chev) chev.style.transform = '';
+  } else {
+    body.classList.remove('hidden');
+    if (chev) chev.style.transform = 'rotate(180deg)';
+  }
+}
+
+// Show section-level totals on accordion headers
+function _updateSalaryAccordionSummaries() {
+  // Gross salary summary
+  const gross = _numVal('tax-f-gross-salary');
+  const perq = _numVal('tax-f-perquisites');
+  const profits = _numVal('tax-f-profits-lieu');
+  const grossTotal = gross + perq + profits;
+  const grossEl = $('gross-salary-summary');
+  if (grossEl) grossEl.textContent = grossTotal ? _inr(grossTotal) : '';
+
+  // Exemptions summary
+  const hra = _numVal('tax-f-hra-exemption');
+  const lta = _numVal('tax-f-lta-exemption');
+  const otherEx = _numVal('tax-f-other-exempt');
+  const exemptTotal = hra + lta + otherEx;
+  const exEl = $('exemptions-summary');
+  if (exEl) exEl.textContent = exemptTotal ? _inr(exemptTotal) : '';
+
+  // Deductions summary
+  const sd = _numVal('tax-f-standard-deduction');
+  const pt = _numVal('tax-f-professional-tax');
+  const ent = _numVal('tax-f-entertainment');
+  const dedTotal = sd + pt + ent;
+  const dedEl = $('deductions-summary');
+  if (dedEl) dedEl.textContent = dedTotal ? _inr(dedTotal) : '';
+
+  // TDS summary
+  const tds = _numVal('tax-f-tds-deducted');
+  const tdsEl = $('tds-summary');
+  if (tdsEl) tdsEl.textContent = tds ? _inr(tds) : '';
+
+  // Breakup summary (count of components)
+  const rows = document.querySelectorAll('.salary-breakup-row');
+  const bkEl = $('salary-breakup-summary');
+  if (bkEl) bkEl.textContent = rows.length ? `${rows.length} components` : '';
+}
+
+function _numVal(id) {
+  const el = $(id);
+  if (!el || !el.value) return 0;
+  return parseInt(String(el.value).replace(/[^0-9]/g, '')) || 0;
+}
+
+function saveSalaryDetailAndClose() {
+  // Save all salary fields to backend
+  saveAllInputs();
+  closeSalaryDetail();
+  // Update summary tiles from the detail fields
+  _syncSalarySummaryFromDetail();
+}
+
+// --- Income Card Confirmation (triggers Arth verification) ---
+
+const _incomeVerifyPrompts = {
+  salary: "I'm confirming my salary income for ITR filing. Please verify: " +
+    "1) Compare my Form 16 salary with AIS — are the numbers consistent? " +
+    "2) Are exemptions (HRA, LTA) correctly calculated? " +
+    "3) Is standard deduction applied? " +
+    "4) Any red flags or missing items I should check before filing?",
+  interest: "I'm confirming my interest income. Please verify: " +
+    "1) Does AIS capture all my savings/FD/RD interest? " +
+    "2) Should I check bank certificates for any missing entries? " +
+    "3) Is TDS on interest correctly reflected? " +
+    "4) Any 80TTA/80TTB deduction I should claim?",
+  capgains: "I'm confirming my capital gains. Please verify: " +
+    "1) Are STCG and LTCG splits correct based on holding periods? " +
+    "2) Does grandfathering apply to any pre-2018 equity? " +
+    "3) Is LTCG exemption up to ₹1.25L applied? " +
+    "4) Any set-off or carry-forward losses I should consider?",
+  other: "I'm confirming my dividend and other income. Please verify: " +
+    "1) Is dividend income complete per AIS? " +
+    "2) Any TDS already deducted on dividends? " +
+    "3) Is rental income correctly computed (standard 30% deduction)? " +
+    "4) Anything missing that should be reported?",
+};
+
+function confirmIncomeCard(cardId) {
+  const btn = $(`confirm-income-${cardId}`);
+
+  // Visual feedback — mark as verifying
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '⏳ Verifying with Arth...';
+    btn.classList.remove('border-emerald-500', 'text-emerald-600', 'hover:bg-emerald-50');
+    btn.classList.add('border-blue-300', 'text-blue-500', 'bg-blue-50');
+  }
+
+  // Mark badge as in-progress
+  _setBadge(cardId, 'Verifying', 'badge-autofilled');
+
+  // Open chat with verification prompt
+  const prompt = _incomeVerifyPrompts[cardId] || `Please verify my ${cardId} income details for ITR filing.`;
+  openAndChat(prompt);
+
+  if (typeof trackEvent === 'function') trackEvent('income_verify_requested', { card: cardId });
+}
+
+function _syncSalarySummaryFromDetail() {
+  const gross = $('tax-f-gross-salary');
+  const perq = $('tax-f-perquisites');
+  const hra = $('tax-f-hra-exemption');
+  const lta = $('tax-f-lta-exemption');
+  const otherExempt = $('tax-f-other-exempt');
+  const tds = $('tax-f-tds-deducted');
+
+  if (gross && gross.value) {
+    const el = $('salary-s-gross');
+    if (el) el.textContent = _fmtInr(gross.value);
+  }
+  if (perq && perq.value) {
+    const el = $('salary-s-perq');
+    if (el) el.textContent = _fmtInr(perq.value);
+  }
+  // Exemptions total = HRA + LTA + Other
+  const hraVal = hra ? parseInt(String(hra.value).replace(/[^0-9]/g, '')) || 0 : 0;
+  const ltaVal = lta ? parseInt(String(lta.value).replace(/[^0-9]/g, '')) || 0 : 0;
+  const otherVal = otherExempt ? parseInt(String(otherExempt.value).replace(/[^0-9]/g, '')) || 0 : 0;
+  const exemptTotal = hraVal + ltaVal + otherVal;
+  if (exemptTotal > 0) {
+    const el = $('salary-s-exempt');
+    if (el) el.textContent = _inr(exemptTotal);
+  }
+  if (tds && tds.value) {
+    const el = $('salary-s-tds');
+    if (el) el.textContent = _fmtInr(tds.value);
+  }
+}
+
+function _renderSalaryBreakup(breakup) {
+  const container = $('salary-breakup-table');
+  if (!container || !breakup || breakup.length === 0) return;
+
+  // Component name mapping for cleaner display
+  const nameMap = {
+    'ANN_BASIC': 'Basic Pay',
+    'ANN_HRA': 'House Rent Allowance',
+    'ANN_CON': 'Conveyance',
+    'ANN_SPL': 'Special Allowance',
+    'ANN_NPS': 'NPS (Employer 80CCD)',
+    'ANNMEAL': 'Meal Allowance',
+    'MED': 'Medical',
+    'LTA': 'Leave Travel Allowance',
+    'TRANSPORT': 'Transport',
+  };
+
+  const total = breakup.reduce((sum, c) => sum + (c.amount || 0), 0);
+
+  let html = '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5" id="salary-breakup-rows">';
+  breakup.forEach((comp, idx) => {
+    const label = nameMap[comp.component] || comp.component;
+    html += `<div class="flex items-center justify-between py-1 border-b border-gray-100 salary-breakup-row" data-idx="${idx}">
+      <input type="text" value="${esc(label)}" class="text-xs text-gray-600 bg-transparent border-0 p-0 w-[55%] focus:outline-none focus:bg-white focus:border-b focus:border-blue-300 salary-breakup-label" data-idx="${idx}">
+      <input type="text" value="${_inrRaw(comp.amount)}" class="text-xs font-semibold text-gray-800 bg-transparent border-0 p-0 w-[35%] text-right focus:outline-none focus:bg-white focus:border-b focus:border-blue-300 salary-breakup-amt" data-idx="${idx}">
+      <button onclick="_removeSalaryBreakupRow(this)" class="text-gray-300 hover:text-red-500 text-xs ml-1 leading-none" title="Remove">✕</button>
+    </div>`;
+  });
+  html += '</div>';
+  html += `<div class="flex justify-between pt-2 mt-2 border-t border-gray-300">
+    <span class="text-xs font-bold text-gray-700">Total (Sec 17(1))</span>
+    <span id="salary-breakup-total" class="text-xs font-bold text-gray-900">${_inr(total)}</span>
+  </div>`;
+  html += `<button type="button" onclick="_addSalaryBreakupRow()" class="mt-2 text-xs font-semibold text-blue-600 hover:text-blue-800">+ Add component</button>`;
+
+  container.innerHTML = html;
+
+  // Attach change listeners for total recalculation
+  container.querySelectorAll('.salary-breakup-amt').forEach(inp => {
+    inp.addEventListener('input', _recalcBreakupTotal);
+  });
+}
+
+function _inrRaw(val) {
+  // Return formatted number without ₹ prefix, for editable inputs
+  if (!val && val !== 0) return '';
+  return Number(val).toLocaleString('en-IN');
+}
+
+function _recalcBreakupTotal() {
+  const rows = document.querySelectorAll('.salary-breakup-amt');
+  let total = 0;
+  rows.forEach(inp => {
+    const num = Number(inp.value.replace(/[^0-9.-]/g, ''));
+    if (!isNaN(num)) total += num;
+  });
+  const el = $('salary-breakup-total');
+  if (el) el.textContent = _inr(total);
+}
+
+function _addSalaryBreakupRow() {
+  let container = $('salary-breakup-rows');
+  if (!container) {
+    // Bootstrap the editable structure if no breakup was pre-rendered
+    const table = $('salary-breakup-table');
+    if (!table) return;
+    table.innerHTML = `
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5" id="salary-breakup-rows"></div>
+      <div class="flex justify-between pt-2 mt-2 border-t border-gray-300">
+        <span class="text-xs font-bold text-gray-700">Total (Sec 17(1))</span>
+        <span id="salary-breakup-total" class="text-xs font-bold text-gray-900">₹0</span>
+      </div>
+      <button type="button" onclick="_addSalaryBreakupRow()" class="mt-2 text-xs font-semibold text-blue-600 hover:text-blue-800">+ Add component</button>
+    `;
+    container = $('salary-breakup-rows');
+  }
+  const idx = container.querySelectorAll('.salary-breakup-row').length;
+  const row = document.createElement('div');
+  row.className = 'flex items-center justify-between py-1 border-b border-gray-100 salary-breakup-row';
+  row.dataset.idx = idx;
+  row.innerHTML = `
+    <input type="text" value="" placeholder="Component name" class="text-xs text-gray-600 bg-transparent border-0 p-0 w-[55%] focus:outline-none focus:bg-white focus:border-b focus:border-blue-300 salary-breakup-label" data-idx="${idx}">
+    <input type="text" value="" placeholder="₹ Amount" class="text-xs font-semibold text-gray-800 bg-transparent border-0 p-0 w-[35%] text-right focus:outline-none focus:bg-white focus:border-b focus:border-blue-300 salary-breakup-amt" data-idx="${idx}">
+    <button onclick="_removeSalaryBreakupRow(this)" class="text-gray-300 hover:text-red-500 text-xs ml-1 leading-none" title="Remove">✕</button>
+  `;
+  container.appendChild(row);
+  row.querySelector('.salary-breakup-label').focus();
+  row.querySelector('.salary-breakup-amt').addEventListener('input', _recalcBreakupTotal);
+}
+
+function _removeSalaryBreakupRow(btn) {
+  const row = btn.closest('.salary-breakup-row');
+  if (row) row.remove();
+  _recalcBreakupTotal();
+}
+
+function _renderDetailTable(containerId, col1, col2, rows) {
+  const container = $(containerId);
+  if (!container || !rows || rows.length === 0) return;
+  const html = `
+    <button onclick="this.nextElementSibling.classList.toggle('hidden');this.querySelector('span').textContent=this.nextElementSibling.classList.contains('hidden')?'Show ${rows.length} entries ▸':'Hide details ▾'" class="text-xs font-semibold text-blue-600 hover:text-blue-800 mb-2">
+      <span>Show ${rows.length} entries ▸</span>
+    </button>
+    <div class="hidden overflow-x-auto">
+      <table class="w-full text-xs border-collapse">
+        <thead><tr class="border-b border-gray-200"><th class="text-left py-1.5 px-2 font-semibold text-gray-500">${esc(col1)}</th><th class="text-right py-1.5 px-2 font-semibold text-gray-500">${esc(col2)}</th></tr></thead>
+        <tbody>${rows.map(r => `<tr class="border-b border-gray-100"><td class="py-1.5 px-2 text-gray-700">${esc(r[0])}</td><td class="text-right py-1.5 px-2 text-gray-800 font-medium">${esc(r[1])}</td></tr>`).join('')}</tbody>
+      </table>
+    </div>`;
+  container.innerHTML = html;
+  container.classList.remove('hidden');
+}
+
+function _renderReconciliationFlags(flags) {
+  // Remove previous flags
+  document.querySelectorAll('.reconciliation-flag').forEach(el => el.remove());
+
+  flags.forEach(flag => {
+    const card = $(`card-${flag.card}`);
+    if (!card) return;
+
+    const div = document.createElement('div');
+    div.className = 'reconciliation-flag mt-3';
+
+    const colorMap = {
+      warning: 'bg-amber-50 border-amber-300 text-amber-800',
+      info: 'bg-blue-50 border-blue-300 text-blue-800',
+      error: 'bg-red-50 border-red-300 text-red-800',
+    };
+    const iconMap = { warning: '⚠️', info: 'ℹ️', error: '🚨' };
+
+    const askArthBtn = flag.severity === 'warning'
+      ? `<button onclick="openAndChat('${esc(flag.askArth || flag.message)}')" class="mt-2 text-xs font-bold text-amber-700 hover:text-amber-900 underline underline-offset-2">→ Ask Arth to reconcile</button>`
+      : '';
+
+    div.innerHTML = `
+      <div class="px-4 py-3 rounded-lg border text-xs leading-relaxed ${colorMap[flag.severity] || colorMap.info}">
+        <div class="flex items-start gap-2">
+          <span class="shrink-0 mt-0.5">${iconMap[flag.severity] || 'ℹ️'}</span>
+          <span>${esc(flag.message)}</span>
+        </div>
+        ${askArthBtn}
+      </div>`;
+
+    // Insert after the card-body (inside the card, after expandable content)
+    const body = card.querySelector('.card-body');
+    if (body) {
+      body.appendChild(div);
+    } else {
+      card.appendChild(div);
+    }
+  });
 }
 
 // --- Card confirmation state management ---
@@ -763,11 +1377,32 @@ function _validateCard(cardId) {
     address: ['pi-address', 'pi-city', 'pi-pin', 'pi-state', 'pi-mobile', 'pi-email'],
     bank: ['pi-bank-name', 'pi-bank-acct', 'pi-bank-ifsc'],
   };
+  // Fields that must not be empty when confirming a card
+  const requiredFields = {
+    identity: ['pi-name', 'pi-pan', 'pi-aadhaar', 'pi-dob'],
+    address: ['pi-address', 'pi-city', 'pi-pin', 'pi-state', 'pi-mobile', 'pi-email'],
+    bank: ['pi-bank-name', 'pi-bank-acct', 'pi-bank-ifsc'],
+  };
   const fields = cardFields[cardId] || [];
+  const required = requiredFields[cardId] || [];
   let allValid = true;
+
+  // Run format validation on all fields first
   for (const id of fields) {
     if (!_validateField(id)) allValid = false;
   }
+
+  // Then check required fields are not empty (shows errors after format check)
+  for (const id of required) {
+    const el = $(id);
+    if (!el) continue;
+    const val = (id === 'pi-aadhaar') ? el.value.replace(/[^0-9]/g, '') : el.value.trim();
+    if (!val) {
+      _showError(id, true);
+      allValid = false;
+    }
+  }
+
   return allValid;
 }
 
