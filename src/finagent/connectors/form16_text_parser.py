@@ -1115,6 +1115,7 @@ def parse_form16_pdf(file_path: Path, password: str = "") -> dict:
     from finagent.connectors.form16_table_parser import (
         parse_form16_tables,
         parse_form16_part_a_tables,
+        parse_salary_breakup,
     )
 
     log.info("Opening PDF: %s (password=%s)", file_path.name, "yes" if password else "no")
@@ -1173,6 +1174,21 @@ def parse_form16_pdf(file_path: Path, password: str = "") -> dict:
                 all_text_parts.append(page_text)
 
             full_text = "\n".join(all_text_parts)
+    except Exception as e:
+        # Detect password-related failures from pdfplumber/pdfminer
+        # PdfminerException wraps the inner exception in args[0]
+        err_str = (str(e) + repr(e) + type(e).__name__).lower()
+        cause_str = ""
+        if e.__cause__:
+            cause_str = (str(e.__cause__) + type(e.__cause__).__name__).lower()
+        if e.args:
+            cause_str += "".join(type(a).__name__.lower() for a in e.args if isinstance(a, Exception))
+        combined = err_str + cause_str
+        if "password" in combined or "encrypt" in combined:
+            raise ValueError(
+                "This PDF is password-protected. Please provide the correct password and try again."
+            ) from e
+        raise
     finally:
         # Clean up decrypted temp file
         if parse_path != file_path:
@@ -1207,6 +1223,10 @@ def parse_form16_pdf(file_path: Path, password: str = "") -> dict:
     # 3. If table extraction failed, use text result directly
     if not table_result:
         log.info("Using text parser result (table extraction unavailable)")
+        # Still try to extract salary breakup from tables
+        salary_breakup = parse_salary_breakup(all_tables, full_text=full_text)
+        if salary_breakup:
+            text_result["form16"]["salary_breakup"] = salary_breakup
         return text_result
 
     # 4. Merge: table Part B takes priority, text fills Part A and gaps
@@ -1270,5 +1290,11 @@ def parse_form16_pdf(file_path: Path, password: str = "") -> dict:
         table_b["total_taxable_income"],
         table_b["tax_computation"]["net_tax_payable"],
     )
+
+    # 5. Parse salary breakup from Form 12BA / Annexure
+    salary_breakup = parse_salary_breakup(all_tables, full_text=full_text)
+    if salary_breakup:
+        merged["form16"]["salary_breakup"] = salary_breakup
+        log.info("Salary breakup: %d components found", len(salary_breakup))
 
     return merged
