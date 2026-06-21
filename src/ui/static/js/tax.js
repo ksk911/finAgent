@@ -185,7 +185,8 @@ async function uploadTaxDoc(t) {
     }
     bar.style.width = '50%';
 
-    const res = await fetch('/tax/upload', { method: 'POST', body: fd });
+    const url = t === 'other_docs' ? '/tax/upload-other' : '/tax/upload';
+    const res = await fetch(url, { method: 'POST', body: fd });
     bar.style.width = '90%';
 
     if (res.ok) {
@@ -197,7 +198,7 @@ async function uploadTaxDoc(t) {
         txt.textContent = '';
         prog.classList.add('hidden');
         _showUploadError(t, result.error);
-        btn.textContent = t === 'form16' ? 'Upload Form 16' : 'Upload AIS';
+        btn.textContent = t === 'form16' ? 'Upload Form 16' : t === 'ais' ? 'Upload AIS' : 'Upload & Parse';
         btn.disabled = !_taxPendingFiles[t];
         return;
       }
@@ -232,7 +233,7 @@ async function uploadTaxDoc(t) {
     _showUploadError(t, 'Network error. Please check your connection and try again.');
     setTimeout(() => prog.classList.add('hidden'), 3000);
   }
-  btn.textContent = t === 'form16' ? 'Upload Form 16' : 'Upload AIS';
+  btn.textContent = t === 'form16' ? 'Upload Form 16' : t === 'ais' ? 'Upload AIS' : 'Upload & Parse';
   btn.disabled = !_taxPendingFiles[t];
 }
 
@@ -1530,88 +1531,6 @@ async function downloadITR() {
   } catch (e) { alert('Download failed.'); }
 }
 
-// --- Other Documents Upload ---
-async function uploadOtherDocs() {
-  const file = _taxPendingFiles['other_docs'];
-  if (!file) return;
-
-  const btn = $('tax-upload-btn-other_docs');
-  const prog = $('tax-upload-progress-other_docs');
-  const bar = $('tax-upload-bar-other_docs');
-  const txt = $('tax-upload-text-other_docs');
-
-  btn.disabled = true;
-  btn.textContent = 'Parsing...';
-  prog.classList.remove('hidden');
-  bar.style.width = '30%';
-  txt.textContent = 'Uploading...';
-
-  const fd = new FormData();
-  fd.append('files', file);
-  const pwd = ($('tax-pdf-password-other_docs')?.value || '').trim();
-  if (pwd) fd.append('password', pwd);
-
-  try {
-    bar.style.width = '60%';
-    txt.textContent = 'Parsing...';
-    const res = await fetch('/tax/upload-other', { method: 'POST', body: fd });
-    const result = await res.json();
-
-    bar.style.width = '100%';
-    txt.textContent = 'Done';
-
-    if (!res.ok || !result.results || result.results.length === 0) {
-      alert('Upload failed: ' + (result.detail || 'Unknown error'));
-      btn.textContent = 'Upload & Parse';
-      btn.disabled = false;
-      prog.classList.add('hidden');
-      return;
-    }
-
-    const r = result.results[0];
-    if (r.error) {
-      alert('Parse error: ' + r.error);
-      btn.textContent = 'Upload & Parse';
-      btn.disabled = false;
-      prog.classList.add('hidden');
-      return;
-    }
-
-    // Add to uploaded files list
-    const summaryParts = [];
-    if (r.pages) summaryParts.push(r.pages + ' pages');
-    if (r.sheets) summaryParts.push(r.sheets.join(', '));
-    const summary = summaryParts.length ? (' (' + summaryParts.join(', ') + ')') : '';
-    addUploadedFile('other_docs', file.name + summary);
-
-    // Update badge
-    const badge = $('badge-other_docs');
-    if (badge) {
-      badge.textContent = 'Uploaded';
-      badge.className = 'px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-ok';
-    }
-
-    // Hide upload zone, show "Add more"
-    const area = $('tax-upload-area-other_docs');
-    if (area) area.classList.add('hidden');
-    const addMore = $('tax-add-more-other_docs');
-    if (addMore) addMore.classList.remove('hidden');
-
-    // Clear pending file
-    _taxPendingFiles['other_docs'] = null;
-    const inp = $('tax-file-input-other_docs');
-    if (inp) inp.value = '';
-    const info = $('tax-other_docs-file-info');
-    if (info) info.classList.add('hidden');
-
-  } catch (e) {
-    alert('Upload failed: ' + e.message);
-    btn.textContent = 'Upload & Parse';
-    btn.disabled = false;
-  } finally {
-    setTimeout(() => prog.classList.add('hidden'), 2000);
-  }
-}
 
 // --- Drag & Drop Init ---
 (function initDropZones() {

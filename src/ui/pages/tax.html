@@ -168,7 +168,8 @@
                 <button type="button" onclick="togglePasswordVisibility('tax-pdf-password-other_docs', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm" aria-label="Show password">👁️</button>
               </div>
               <p class="text-xs text-gray-400 mt-2">📄 PDFs: text + tables extracted. 📊 Excel/CSV: all sheets as data (no formulas). Results saved as JSON for Arth to read.</p>
-              <button id="tax-upload-btn-other_docs" onclick="uploadOtherDocs()" disabled class="mt-4 w-full bg-emerald-600 text-white py-3 rounded-xl text-sm font-bold disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed hover:bg-emerald-700 transition-colors">Upload & Parse</button>
+              <button id="tax-upload-btn-other_docs" onclick="uploadTaxDoc('other_docs')" disabled class="mt-4 w-full bg-emerald-600 text-white py-3 rounded-xl text-sm font-bold disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed hover:bg-emerald-700 transition-colors">Upload & Parse</button>
+              <p id="tax-upload-error-other_docs" class="hidden mt-2 text-sm text-red-600 font-medium bg-red-50 border border-red-200 rounded-lg px-3 py-2"></p>
               <div id="tax-upload-progress-other_docs" class="hidden mt-3"><div class="flex items-center gap-3"><div class="flex-1 bg-gray-100 rounded-full h-2"><div id="tax-upload-bar-other_docs" class="bg-emerald-500 h-2 rounded-full transition-all" style="width:0%"></div></div><span id="tax-upload-text-other_docs" class="text-sm text-gray-500 font-bold"></span></div></div>
             </div>
             <!-- Add More button -->
