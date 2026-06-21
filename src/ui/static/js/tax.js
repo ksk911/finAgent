@@ -35,7 +35,7 @@ function toggleCard(id) {
 }
 
 // --- Document Upload ---
-const _taxPendingFiles = { form16: null, ais: null };
+const _taxPendingFiles = { form16: null, ais: null, other_docs: null };
 
 function clearTaxFile(t) {
   _taxPendingFiles[t] = null;
@@ -895,9 +895,92 @@ async function downloadITR() {
   } catch (e) { alert('Download failed.'); }
 }
 
+// --- Other Documents Upload ---
+async function uploadOtherDocs() {
+  const file = _taxPendingFiles['other_docs'];
+  if (!file) return;
+
+  const btn = $('tax-upload-btn-other_docs');
+  const prog = $('tax-upload-progress-other_docs');
+  const bar = $('tax-upload-bar-other_docs');
+  const txt = $('tax-upload-text-other_docs');
+
+  btn.disabled = true;
+  btn.textContent = 'Parsing...';
+  prog.classList.remove('hidden');
+  bar.style.width = '30%';
+  txt.textContent = 'Uploading...';
+
+  const fd = new FormData();
+  fd.append('files', file);
+  const pwd = ($('tax-pdf-password-other_docs')?.value || '').trim();
+  if (pwd) fd.append('password', pwd);
+
+  try {
+    bar.style.width = '60%';
+    txt.textContent = 'Parsing...';
+    const res = await fetch('/tax/upload-other', { method: 'POST', body: fd });
+    const result = await res.json();
+
+    bar.style.width = '100%';
+    txt.textContent = 'Done';
+
+    if (!res.ok || !result.results || result.results.length === 0) {
+      alert('Upload failed: ' + (result.detail || 'Unknown error'));
+      btn.textContent = 'Upload & Parse';
+      btn.disabled = false;
+      prog.classList.add('hidden');
+      return;
+    }
+
+    const r = result.results[0];
+    if (r.error) {
+      alert('Parse error: ' + r.error);
+      btn.textContent = 'Upload & Parse';
+      btn.disabled = false;
+      prog.classList.add('hidden');
+      return;
+    }
+
+    // Add to uploaded files list
+    const summaryParts = [];
+    if (r.pages) summaryParts.push(r.pages + ' pages');
+    if (r.sheets) summaryParts.push(r.sheets.join(', '));
+    const summary = summaryParts.length ? (' (' + summaryParts.join(', ') + ')') : '';
+    addUploadedFile('other_docs', file.name + summary);
+
+    // Update badge
+    const badge = $('badge-other_docs');
+    if (badge) {
+      badge.textContent = 'Uploaded';
+      badge.className = 'px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-ok';
+    }
+
+    // Hide upload zone, show "Add more"
+    const area = $('tax-upload-area-other_docs');
+    if (area) area.classList.add('hidden');
+    const addMore = $('tax-add-more-other_docs');
+    if (addMore) addMore.classList.remove('hidden');
+
+    // Clear pending file
+    _taxPendingFiles['other_docs'] = null;
+    const inp = $('tax-file-input-other_docs');
+    if (inp) inp.value = '';
+    const info = $('tax-other_docs-file-info');
+    if (info) info.classList.add('hidden');
+
+  } catch (e) {
+    alert('Upload failed: ' + e.message);
+    btn.textContent = 'Upload & Parse';
+    btn.disabled = false;
+  } finally {
+    setTimeout(() => prog.classList.add('hidden'), 2000);
+  }
+}
+
 // --- Drag & Drop Init ---
 (function initDropZones() {
-  ['form16', 'ais'].forEach(t => {
+  ['form16', 'ais', 'other_docs'].forEach(t => {
     const zone = $(`tax-drop-zone-${t}`);
     const inp = $(`tax-file-input-${t}`);
     if (!zone || !inp) return;
@@ -974,7 +1057,7 @@ async function loadUploadedDocs() {
     const data = await res.json();
     const docs = data.documents || [];
     docs.forEach(doc => {
-      const docType = doc.doc_type === 'form16' ? 'form16' : doc.doc_type === 'ais' ? 'ais' : null;
+      const docType = doc.doc_type === 'form16' ? 'form16' : doc.doc_type === 'ais' ? 'ais' : doc.doc_type === 'other' ? 'other_docs' : null;
       if (!docType) return;
       addUploadedFile(docType, doc.filename || 'Document');
       // Hide upload area and show "Add more"

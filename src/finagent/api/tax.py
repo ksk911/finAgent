@@ -124,29 +124,101 @@ async def tax_upload(
     return JSONResponse({"status": "ok", "results": results})
 
 
+@router.post("/tax/upload-other")
+async def tax_upload_other(
+    user_id: int = Depends(require_auth),
+    files: list[UploadFile] = File(...),
+    password: str = Form(""),
+    assessment_year: str = Form("2026-27"),
+):
+    """Upload generic documents (PDF/XLSX/CSV), parse to JSON, and store for agent use.
+
+    Unlike /tax/upload (which uses tax-specific connectors), this uses the
+    generic_document parser to extract raw text/tables/data without domain
+    knowledge. The JSON result is stored as a tax document with doc_type='other'
+    so the agent can read it via tools.
+    """
+    from finagent.connectors.generic_document import parse_document
+
+    results = []
+
+    for file in files:
+        ext = Path(file.filename or "upload.pdf").suffix or ".pdf"
+        with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
+            content = await file.read()
+            tmp.write(content)
+            tmp_path = Path(tmp.name)
+
+        try:
+            pwd = password.strip() if password else None
+            parsed = parse_document(tmp_path, password=pwd)
+
+            if "error" in parsed:
+                results.append({"filename": file.filename, "error": parsed["error"]})
+                continue
+
+            doc_id = save_tax_document(
+                user_id=user_id,
+                ay=assessment_year,
+                filename=file.filename or "unknown",
+                doc_type="other",
+                extraction_result=parsed,
+                confidence=0.8,
+            )
+
+            _ensure_filing_exists(user_id, assessment_year)
+
+            results.append({
+                "filename": file.filename,
+                "doc_type": parsed.get("type", "other"),
+                "doc_id": doc_id,
+                "json_path": str(json_path),
+                "pages": parsed.get("pages"),
+                "sheets": list(parsed.get("sheets", {}).keys()) if parsed.get("sheets") else None,
+                "size_chars": len(str(parsed)),
+            })
+        except Exception as e:
+            log.error(f"Generic document parse failed for {file.filename}: {e}\n{traceback.format_exc()}")
+            results.append({"filename": file.filename, "error": f"Parsing failed: {str(e)}"})
+        finally:
+            tmp_path.unlink(missing_ok=True)
+
+    return JSONResponse({"status": "ok", "results": results})
+
+
 @router.get("/tax/source-data/{ay}")
 async def tax_source_data(ay: str, user_id: int = Depends(require_auth)):
-    """Return raw parsed data from Form 16 and AIS separately (for debugging/display).
+    """Return raw parsed data from all uploaded documents.
 
-    Returns the extraction_json from the most recent form16 and ais documents.
-    These are immutable source-of-truth documents — not the reconciled final data.
+    Returns the extraction_json from the most recent form16, ais, and
+    all 'other' (PDF/XLSX/CSV) documents. These are immutable source-of-truth
+    documents — not the reconciled final data. The agent reads these to
+    extract income, deductions, and capital gains for tax computation.
     """
     documents = list_tax_documents(user_id, ay)
 
     form16_data = None
     ais_data = None
+    other_docs = []
 
-    # Get most recent of each type
     for doc in sorted(documents, key=lambda d: d.get("uploaded_at", ""), reverse=True):
         if doc["doc_type"] == "form16" and form16_data is None:
             form16_data = doc.get("extraction_json")
         elif doc["doc_type"] == "ais" and ais_data is None:
             ais_data = doc.get("extraction_json")
+        elif doc["doc_type"] == "other":
+            other_docs.append({
+                "id": doc["id"],
+                "filename": doc["filename"],
+                "uploaded_at": doc.get("uploaded_at"),
+                "parsed": doc.get("extraction_json"),
+            })
 
     return JSONResponse({
         "status": "ok",
         "form16": form16_data,
         "ais": ais_data,
+        "other": other_docs,
     })
 
 

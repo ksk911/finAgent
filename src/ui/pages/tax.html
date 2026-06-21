@@ -135,6 +135,42 @@
           </div>
         </div>
 
+        <div class="section-card p-6" id="card-other-docs">
+          <button onclick="toggleCard('other_docs')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-4">
+              <div class="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center text-xl">📎</div>
+              <div class="text-left"><h3 class="card-title">Other Documents</h3><p class="card-desc">Bank statements, broker P&L, rental agreement — any PDF, Excel, or CSV</p></div>
+            </div>
+            <div class="flex items-center gap-3">
+              <span id="badge-other_docs" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Optional</span>
+              <svg class="chevron w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="card-body mt-5 pt-5 border-t">
+            <!-- Uploaded files list -->
+            <div id="tax-uploaded-other_docs" class="hidden space-y-2 mb-4"></div>
+            <!-- Upload zone -->
+            <div id="tax-upload-area-other_docs">
+              <div id="tax-drop-zone-other_docs" class="upload-zone">
+                <p class="text-sm font-bold text-gray-600 mb-3">Drag & drop or click to upload</p>
+                <p class="text-xs text-gray-400 mb-3">Accepts: PDF, Excel (.xlsx/.xls), CSV, TSV</p>
+                <input type="file" id="tax-file-input-other_docs" accept=".pdf,.xlsx,.xls,.csv,.tsv" class="hidden" multiple>
+                <button type="button" onclick="$('tax-file-input-other_docs').click()" class="bg-emerald-600 text-white px-5 py-2.5 rounded-lg text-sm font-bold hover:bg-emerald-700">Choose Files</button>
+              </div>
+              <div id="tax-other_docs-file-info" class="hidden mt-4 space-y-2"></div>
+              <div class="relative mt-4">
+                <input type="password" id="tax-pdf-password-other_docs" placeholder="🔒 PDF password (if any, applies to all PDFs)" class="tax-input pr-10" autocomplete="off">
+                <button type="button" onclick="togglePasswordVisibility('tax-pdf-password-other_docs', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm" aria-label="Show password">👁️</button>
+              </div>
+              <p class="text-xs text-gray-400 mt-2">📄 PDFs: text + tables extracted. 📊 Excel/CSV: all sheets as data (no formulas). Results saved as JSON for Arth to read.</p>
+              <button id="tax-upload-btn-other_docs" onclick="uploadOtherDocs()" disabled class="mt-4 w-full bg-emerald-600 text-white py-3 rounded-xl text-sm font-bold disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed hover:bg-emerald-700 transition-colors">Upload & Parse</button>
+              <div id="tax-upload-progress-other_docs" class="hidden mt-3"><div class="flex items-center gap-3"><div class="flex-1 bg-gray-100 rounded-full h-2"><div id="tax-upload-bar-other_docs" class="bg-emerald-500 h-2 rounded-full transition-all" style="width:0%"></div></div><span id="tax-upload-text-other_docs" class="text-sm text-gray-500 font-bold"></span></div></div>
+            </div>
+            <!-- Add More button -->
+            <button id="tax-add-more-other_docs" onclick="showUploadArea('other_docs')" class="hidden mt-3 text-sm font-bold text-emerald-600 hover:text-emerald-800 flex items-center gap-1">+ Add more documents</button>
+          </div>
+        </div>
+
         <div class="section-card p-6" id="card-broker">
           <button onclick="toggleCard('broker')" class="w-full flex items-center justify-between">
             <div class="flex items-center gap-4">

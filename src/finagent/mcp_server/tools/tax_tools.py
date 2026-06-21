@@ -935,16 +935,22 @@ def tax_generate_itr(
 
 @mcp.tool(
     description=(
-        "Retrieve the raw parsed data from uploaded Form 16 and AIS documents. "
+        "Retrieve the raw parsed data from ALL uploaded tax documents — "
+        "Form 16, AIS, and 'other' documents (bank statements, broker P&L, "
+        "interest certificates, etc. uploaded as PDF/XLSX/CSV).\n\n"
         "USE THIS TOOL WHEN the user says they have already uploaded their tax "
-        "documents (Form 16, AIS) via the Tax tab UI and wants you to review, "
-        "reconcile, or analyze them.\n\n"
-        "Returns the immutable source data as extracted from each document. "
-        "Form 16 provides salary/deductions/TDS. AIS provides interest, dividends, "
-        "capital gains, and TDS as reported to the IT department.\n\n"
-        "After calling this tool, compare both sources and identify discrepancies — "
-        "ask the user to confirm before updating the final filing via tax_update_filing.\n\n"
-        "USE THIS instead of asking the user to re-upload documents in chat."
+        "documents via the Tax tab UI and wants you to review, reconcile, or "
+        "analyze them.\n\n"
+        "Returns:\n"
+        "- form16: salary/deductions/TDS from Form 16 PDF\n"
+        "- ais: interest, dividends, capital gains, TDS from AIS JSON\n"
+        "- other: list of {id, filename, uploaded_at, parsed} for all generic "
+        "documents — parsed contains raw text, tables, and sheet data\n\n"
+        "After calling this tool, review all sources and identify income items. "
+        "For 'other' docs, read the parsed.text and parsed.tables/sheets to "
+        "find interest income, capital gains, dividends, rent, etc. Then update "
+        "the filing via tax_update_filing.\n\n"
+        "DO NOT ask the user to re-upload documents in chat — use this instead."
     )
 )
 def tax_get_source_data(
@@ -977,6 +983,7 @@ def tax_get_source_data(
     ais_data = None
     form16_filename = None
     ais_filename = None
+    other_docs = []
 
     # Get most recent of each type
     for doc in sorted(documents, key=lambda d: d.get("uploaded_at", ""), reverse=True):
@@ -986,38 +993,51 @@ def tax_get_source_data(
         elif doc["doc_type"] == "ais" and ais_data is None:
             ais_data = doc.get("extraction_json")
             ais_filename = doc.get("filename")
+        elif doc["doc_type"] == "other":
+            other_docs.append({
+                "id": doc["id"],
+                "filename": doc["filename"],
+                "uploaded_at": doc.get("uploaded_at"),
+                "parsed": doc.get("extraction_json"),
+            })
 
-    if not form16_data and not ais_data:
+    if not form16_data and not ais_data and not other_docs:
         return _make_error_response(
             "validation_error",
-            f"No Form 16 or AIS documents found for AY {assessment_year}. "
+            f"No documents found for AY {assessment_year}. "
             f"Ask the user to upload them from the Tax tab first."
         )
 
     # Build a structured summary for the agent
     summary_parts = []
     if form16_data:
-        summary_parts.append(f"Form 16 ({form16_filename}): parsed and available.")
+        summary_parts.append(f"Form 16 ({form16_filename}): available.")
     else:
-        summary_parts.append("Form 16: NOT uploaded yet.")
+        summary_parts.append("Form 16: NOT uploaded.")
     if ais_data:
-        summary_parts.append(f"AIS ({ais_filename}): parsed and available.")
+        summary_parts.append(f"AIS ({ais_filename}): available.")
     else:
-        summary_parts.append("AIS: NOT uploaded yet.")
+        summary_parts.append("AIS: NOT uploaded.")
+    if other_docs:
+        filenames = [d["filename"] for d in other_docs]
+        summary_parts.append(f"Other docs ({len(other_docs)}): {', '.join(filenames)}.")
 
     ctx.log.info(
-        "tax_get_source_data: form16=%s, ais=%s",
+        "tax_get_source_data: form16=%s, ais=%s, other=%d",
         "yes" if form16_data else "no",
         "yes" if ais_data else "no",
+        len(other_docs),
     )
 
     return {
         "agent_summary": " ".join(summary_parts),
         "form16": form16_data,
         "ais": ais_data,
+        "other": other_docs,
         "documents_found": {
             "form16": form16_data is not None,
             "ais": ais_data is not None,
+            "other_count": len(other_docs),
         },
     }
 
