@@ -233,8 +233,7 @@ def tax_parse_document(
             return {
                 "agent_summary": (
                     f"Could not parse {path.name}. This might be a password-protected "
-                    f"PDF. Could you provide the password? (Form 16 passwords are "
-                    f"usually your PAN in lowercase or DOB as DDMMYYYY.)"
+                    f"PDF. Could you provide the password?"
                 ),
                 "ui_data": {
                     "file_name": path.name,

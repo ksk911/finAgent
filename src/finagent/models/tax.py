@@ -163,6 +163,32 @@ class TaxComputation:
 
 
 @dataclass
+class PersonalInfo:
+    """Taxpayer personal details needed for ITR filing."""
+
+    name: str = ""
+    pan: str = ""
+    aadhaar: str = ""
+    dob: str = ""  # YYYY-MM-DD (ISO format for storage)
+    mobile: str = ""
+    email: str = ""
+    address: str = ""
+    city: str = ""
+    state: str = ""
+    pin_code: str = ""
+
+    # Bank details (for refund)
+    bank_name: str = ""
+    bank_account: str = ""
+    bank_ifsc: str = ""
+    bank_type: str = "savings"  # savings | current
+
+    # Section confirmation status (explicit user confirmation)
+    confirmed_sections: list[str] = field(default_factory=list)
+    # Valid values: "identity", "address", "bank"
+
+
+@dataclass
 class TaxFiling:
     """Complete tax filing for a user for one assessment year."""
 
@@ -171,6 +197,9 @@ class TaxFiling:
     financial_year: str = "2025-26"
     itr_form: ITRForm | None = None
     status: str = "draft"  # draft | documents_parsed | computed | validated | exported
+
+    # Taxpayer identity
+    personal_info: PersonalInfo = field(default_factory=PersonalInfo)
 
     # Income sources
     salary: SalaryIncome = field(default_factory=SalaryIncome)

@@ -33,6 +33,21 @@ const INR_SHORT = v => {
 };
 const sign = v => v >= 0 ? '+' : '';
 
+// Password visibility toggle
+function togglePasswordVisibility(inputId, btn) {
+  const input = $(inputId);
+  if (!input) return;
+  if (input.type === 'password') {
+    input.type = 'text';
+    btn.textContent = '🙈';
+    btn.setAttribute('aria-label', 'Hide password');
+  } else {
+    input.type = 'password';
+    btn.textContent = '👁️';
+    btn.setAttribute('aria-label', 'Show password');
+  }
+}
+
 // Authentication logic
 async function handleGoogleCredential(response) {
   try {

@@ -289,7 +289,144 @@ def _extract_assessment_year(text: str) -> str:
     return ""
 
 
+def _extract_employer_address(text: str) -> str:
+    """Extract employer address from Part A text.
+
+    In CBDT format, the address follows the employer name line(s)
+    until the next labelled field (TAN, PAN, Employee, etc.).
+    """
+    lines = text.split("\n")
+
+    # Find the "Name and address of the Employer" section
+    start_idx = -1
+    for i, line in enumerate(lines):
+        if re.search(r"Name\s+(?:and\s+[Aa]ddress\s+)?of\s+(?:the\s+)?[Ee]mployer", line, re.IGNORECASE):
+            start_idx = i
+            break
+
+    if start_idx < 0:
+        return ""
+
+    # Collect address lines after employer name until a label/header appears
+    address_parts: list[str] = []
+    # Skip the header line itself; if name is on same line, skip it
+    for j in range(start_idx + 1, min(start_idx + 10, len(lines))):
+        candidate = lines[j].strip()
+        if not candidate:
+            continue
+        # Stop at known next-section markers
+        if re.search(
+            r"^(TAN|PAN|Name\s+(?:and|of)|Employee|Assessment|Period|Certificate|CIT)",
+            candidate, re.IGNORECASE
+        ):
+            break
+        # Skip if it looks like the company name (already captured)
+        if re.search(r"(PVT|LTD|LIMITED|PRIVATE|CORP|INC|TECHNOLOGIES|SOLUTIONS|SERVICES|SYSTEMS)", candidate, re.IGNORECASE):
+            continue
+        # Address lines: contain numbers, commas, PIN codes, or known locality words
+        if re.search(r"\d|,|road|street|nagar|lane|floor|block|sector|phase|plot|city|town|dist|state|pin", candidate, re.IGNORECASE):
+            address_parts.append(candidate)
+
+    return ", ".join(address_parts) if address_parts else ""
+
+
+def _extract_employee_address(text: str) -> str:
+    """Extract employee address from Part A text.
+
+    In CBDT format, the address may appear after the employee name line
+    (within the "Name and Address of the Employee" section).
+    """
+    lines = text.split("\n")
+
+    start_idx = -1
+    for i, line in enumerate(lines):
+        if re.search(r"Name\s+(?:and\s+[Aa]ddress\s+)?of\s+(?:the\s+)?[Ee]mployee", line, re.IGNORECASE):
+            start_idx = i
+            break
+
+    if start_idx < 0:
+        return ""
+
+    # Collect address lines after employee name until a label/header appears
+    address_parts: list[str] = []
+    # Skip the name line and possibly the name itself on the next line
+    name_skipped = False
+    for j in range(start_idx + 1, min(start_idx + 8, len(lines))):
+        candidate = lines[j].strip()
+        if not candidate:
+            continue
+        # Stop at known next-section markers
+        if re.search(
+            r"^(TAN|PAN|Assessment|Period|Summary|Quarter|Certificate|CIT|Employer|Gross)",
+            candidate, re.IGNORECASE
+        ):
+            break
+        # First non-empty line is likely the name — skip it
+        if not name_skipped and re.match(r"^[A-Za-z\s\.\-]+$", candidate) and len(candidate) > 2:
+            name_skipped = True
+            continue
+        # Address lines contain numbers, commas, PIN codes, or locality words
+        if re.search(r"\d|,|road|street|nagar|lane|floor|block|sector|phase|plot|city|town|dist|state|pin|-", candidate, re.IGNORECASE):
+            address_parts.append(candidate)
+
+    return ", ".join(address_parts) if address_parts else ""
+
+
+def _extract_employment_period(text: str) -> tuple[str, str]:
+    """Extract period of employment (from date, to date) from Part A.
+
+    Returns:
+        Tuple of (from_date, to_date) as strings. Dates may be in
+        DD/MM/YYYY, DD-Mon-YYYY, or similar formats.
+    """
+    # Pattern 1: "Period with the Employer  From DD/MM/YYYY To DD/MM/YYYY"
+    m = re.search(
+        r"[Pp]eriod\s+(?:with|of|for)\s+(?:the\s+)?[Ee]mployer.*?"
+        r"[Ff]rom\s*[:\-]?\s*(\d{1,2}[/-]\w{2,9}[/-]\d{2,4})\s+"
+        r"[Tt]o\s*[:\-]?\s*(\d{1,2}[/-]\w{2,9}[/-]\d{2,4})",
+        text, re.IGNORECASE
+    )
+    if m:
+        return m.group(1), m.group(2)
+
+    # Pattern 2: "From: DD-Mon-YYYY  To: DD-Mon-YYYY" near "Period"
+    m = re.search(
+        r"[Ff]rom\s*[:\-]?\s*(\d{1,2}-[A-Za-z]{3}-\d{4})\s+[Tt]o\s*[:\-]?\s*(\d{1,2}-[A-Za-z]{3}-\d{4})",
+        text
+    )
+    if m:
+        return m.group(1), m.group(2)
+
+    # Pattern 3: Two dates on same line near "Period" — DD/MM/YYYY  DD/MM/YYYY
+    m = re.search(
+        r"[Pp]eriod.*?(\d{2}/\d{2}/\d{4})\s+(\d{2}/\d{2}/\d{4})",
+        text
+    )
+    if m:
+        return m.group(1), m.group(2)
+
+    return "", ""
+
+
+def _extract_employee_dob(text: str) -> str:
+    """Extract employee date of birth from Part A text (if present).
+
+    Some TRACES-generated Form 16s include DOB. Not all formats have it.
+    """
+    patterns = [
+        r"[Dd]ate\s+of\s+[Bb]irth\s*[:\-]?\s*(\d{1,2}[/-]\w{2,9}[/-]\d{2,4})",
+        r"DOB\s*[:\-]?\s*(\d{1,2}[/-]\w{2,9}[/-]\d{2,4})",
+        r"D\.O\.B\.?\s*[:\-]?\s*(\d{1,2}[/-]\w{2,9}[/-]\d{2,4})",
+    ]
+    for pat in patterns:
+        m = re.search(pat, text, re.IGNORECASE)
+        if m:
+            return m.group(1)
+    return ""
+
+
 def _extract_employee_name(text: str) -> str:
+
     """Extract employee name from Part A text."""
     lines = text.split("\n")
 
@@ -542,7 +679,8 @@ def _extract_total_tds(text: str) -> tuple[float, float]:
 def parse_form16_part_a(text: str) -> dict:
     """Extract all Part A fields from Form 16 raw text.
 
-    Extracts employer name, TAN, employee name, PAN, and quarterly TDS
+    Extracts employer info (name, address, TAN), employee info (name, PAN,
+    address, DOB), assessment year, period of employment, and quarterly TDS
     summary table (Q1-Q4: amount paid, deducted, deposited).
 
     Args:
@@ -551,9 +689,10 @@ def parse_form16_part_a(text: str) -> dict:
     Returns:
         Dict with Part A fields:
         {
-            "employer": {"name": str, "tan": str},
-            "employee": {"name": str, "pan": str},
+            "employer": {"name": str, "address": str, "tan": str},
+            "employee": {"name": str, "pan": str, "address": str, "dob": str},
             "assessment_year": str,
+            "period_of_employment": {"from": str, "to": str},
             "quarterly_tds": [
                 {"quarter": "Q1", "amount_paid": float, "tds_deducted": float, "tds_deposited": float},
                 ...
@@ -566,18 +705,28 @@ def parse_form16_part_a(text: str) -> dict:
 
     # Extract fields from text
     employer_name = _extract_employer_name(text)
+    employer_address = _extract_employer_address(text)
     tan = _extract_tan(text)
     employee_name = _extract_employee_name(text)
+    employee_address = _extract_employee_address(text)
+    employee_dob = _extract_employee_dob(text)
     pan = _extract_pan(text)
     assessment_year = _extract_assessment_year(text)
+    period_from, period_to = _extract_employment_period(text)
     quarterly_tds = _extract_quarterly_tds(text)
     tds_deducted, tds_deposited = _extract_total_tds(text)
 
     # Build result
     result = {
-        "employer": {"name": employer_name, "tan": tan},
-        "employee": {"name": employee_name, "pan": pan},
+        "employer": {"name": employer_name, "address": employer_address, "tan": tan},
+        "employee": {
+            "name": employee_name,
+            "pan": pan,
+            "address": employee_address,
+            "dob": employee_dob,
+        },
         "assessment_year": assessment_year,
+        "period_of_employment": {"from": period_from, "to": period_to},
         "quarterly_tds": quarterly_tds,
         "total_tds": {"deducted": tds_deducted, "deposited": tds_deposited},
         "extraction_source": "text_parser",
@@ -631,12 +780,16 @@ def parse_form16_text(text: str) -> dict:
     # --- Part A fields (use dedicated Part A parser) ---
     part_a_data = parse_form16_part_a(text)
     employer_name = part_a_data["employer"]["name"]
+    employer_address = part_a_data["employer"]["address"]
     tan = part_a_data["employer"]["tan"]
     assessment_year = part_a_data["assessment_year"]
     tds_deducted = part_a_data["total_tds"]["deducted"]
     tds_deposited = part_a_data["total_tds"]["deposited"]
     employee_name = part_a_data["employee"]["name"]
     employee_pan = part_a_data["employee"]["pan"]
+    employee_address = part_a_data["employee"]["address"]
+    employee_dob = part_a_data["employee"]["dob"]
+    period_of_employment = part_a_data["period_of_employment"]
     quarterly_tds = part_a_data["quarterly_tds"]
 
     # --- Part B: Gross Salary (Row 1) ---
@@ -826,13 +979,17 @@ def parse_form16_text(text: str) -> dict:
             "part_a": {
                 "employer": {
                     "name": employer_name,
+                    "address": employer_address,
                     "tan": tan,
                 },
                 "employee": {
                     "name": employee_name,
                     "pan": employee_pan,
+                    "address": employee_address,
+                    "dob": employee_dob,
                 },
                 "assessment_year": assessment_year,
+                "period_of_employment": period_of_employment,
                 "quarterly_tds_summary": {
                     "quarters": quarterly_tds,
                     "total_tds": {
@@ -938,7 +1095,7 @@ def parse_form16_pdf(file_path: Path, password: str = "") -> dict:
 
     Args:
         file_path: Path to the Form 16 PDF file.
-        password: Password for encrypted PDFs (typically PAN in lowercase).
+        password: Password for encrypted PDFs (set by employer).
 
     Returns:
         Structured dict matching Form16x JSON shape.
@@ -971,11 +1128,22 @@ def parse_form16_pdf(file_path: Path, password: str = "") -> dict:
 
         reader = PdfReader(str(file_path))
         if reader.is_encrypted:
-            result = reader.decrypt(password)
-            if result == 0:
+            # Try multiple password variants (case-insensitive attempt)
+            candidates = [password, password.lower(), password.upper()]
+            # Remove duplicates while preserving order
+            seen = set()
+            candidates = [c for c in candidates if not (c in seen or seen.add(c))]
+
+            decrypted = False
+            for candidate in candidates:
+                result = reader.decrypt(candidate)
+                if result != 0:
+                    decrypted = True
+                    break
+
+            if not decrypted:
                 raise ValueError(
-                    "Incorrect PDF password. For Form 16, the password is usually "
-                    "your PAN in lowercase (e.g. abcde1234f)."
+                    "Incorrect PDF password. Please check and try again."
                 )
 
         writer = PdfWriter()

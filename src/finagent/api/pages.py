@@ -30,6 +30,12 @@ async def dashboard():
     f = _PAGES_DIR / "app.html"
     return f.read_text() if f.exists() else "<h1>Arth</h1>"
 
+
+@router.get("/app/tax", response_class=HTMLResponse)
+async def tax_filing_page():
+    f = _PAGES_DIR / "tax.html"
+    return f.read_text() if f.exists() else "<h1>Tax Filing</h1>"
+
 @router.get("/about", response_class=HTMLResponse)
 async def about():
     f = _PAGES_DIR / "about.html"

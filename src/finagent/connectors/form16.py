@@ -1,6 +1,6 @@
 """Form 16 PDF connector using custom text-based parser (pdfplumber + regex)."""
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .base import Connector
@@ -10,12 +10,37 @@ log = logging.getLogger("finagent.connector.form16")
 
 
 @dataclass
+class Form16PersonalInfo:
+    """Personal and employer info extracted from Form 16 Part A.
+
+    These fields are needed for ITR filing but not for tax computation.
+    """
+
+    # Employee details
+    employee_name: str = ""
+    employee_pan: str = ""
+    employee_address: str = ""
+    employee_dob: str = ""  # DD/MM/YYYY or DD-Mon-YYYY if present
+
+    # Employer details
+    employer_name: str = ""
+    employer_address: str = ""
+    employer_tan: str = ""
+
+    # Employment period
+    assessment_year: str = ""
+    period_from: str = ""  # Employment start date
+    period_to: str = ""  # Employment end date
+
+
+@dataclass
 class Form16Result:
     """Parsed result from a single Form 16 PDF."""
 
     salary: SalaryIncome
     deductions: Deductions
     confidence: float  # 0.0 to 1.0
+    personal_info: Form16PersonalInfo = field(default_factory=Form16PersonalInfo)
 
 
 class Form16Connector(Connector):
@@ -105,6 +130,7 @@ class Form16Connector(Connector):
         # Map to domain models
         salary = self._map_salary(result)
         deductions = self._map_deductions(result)
+        personal_info = self._map_personal_info(result)
         confidence = self._compute_confidence(result)
 
         log.info(
@@ -113,7 +139,12 @@ class Form16Connector(Connector):
             f"tds=₹{salary.tds_deducted:,.0f}, confidence={confidence:.2f}"
         )
 
-        return [Form16Result(salary=salary, deductions=deductions, confidence=confidence)]
+        return [Form16Result(
+            salary=salary,
+            deductions=deductions,
+            confidence=confidence,
+            personal_info=personal_info,
+        )]
 
     def _decrypt_pdf(self, file_path: Path, password: str) -> Path:
         """Decrypt a password-protected PDF and return path to decrypted temp file."""
@@ -124,12 +155,22 @@ class Form16Connector(Connector):
         log.info(f"PDF encrypted: {reader.is_encrypted}")
 
         if reader.is_encrypted:
-            result = reader.decrypt(password)
-            log.info(f"Decrypt result: {result} (0=failed, 1=user password, 2=owner password)")
-            if result == 0:
+            # Try multiple password variants (case-insensitive attempt)
+            candidates = [password, password.lower(), password.upper()]
+            seen = set()
+            candidates = [c for c in candidates if not (c in seen or seen.add(c))]
+
+            decrypted = False
+            for candidate in candidates:
+                result = reader.decrypt(candidate)
+                log.info(f"Decrypt attempt: result={result} (0=failed, 1=user, 2=owner)")
+                if result != 0:
+                    decrypted = True
+                    break
+
+            if not decrypted:
                 raise ValueError(
-                    "Incorrect PDF password. For Form 16, the password is usually "
-                    "your PAN in lowercase (e.g. abcde1234f)."
+                    "Incorrect PDF password. Please check and try again."
                 )
 
         log.info(f"Pages after decrypt: {len(reader.pages)}")
@@ -348,6 +389,28 @@ class Form16Connector(Connector):
             home_loan_interest=home_loan_interest,
         )
 
+    def _map_personal_info(self, result) -> Form16PersonalInfo:
+        """Map text parser result to Form16PersonalInfo dataclass."""
+        form16 = _safe_get(result, "form16", {})
+        part_a = _safe_get(form16, "part_a", {})
+
+        employer = _safe_get(part_a, "employer", {})
+        employee = _safe_get(part_a, "employee", {})
+        period = _safe_get(part_a, "period_of_employment", {})
+
+        return Form16PersonalInfo(
+            employee_name=_safe_get(employee, "name", "") or "",
+            employee_pan=_safe_get(employee, "pan", "") or "",
+            employee_address=_safe_get(employee, "address", "") or "",
+            employee_dob=_safe_get(employee, "dob", "") or "",
+            employer_name=_safe_get(employer, "name", "") or "",
+            employer_address=_safe_get(employer, "address", "") or "",
+            employer_tan=_safe_get(employer, "tan", "") or "",
+            assessment_year=_safe_get(part_a, "assessment_year", "") or "",
+            period_from=_safe_get(period, "from", "") or "",
+            period_to=_safe_get(period, "to", "") or "",
+        )
+
     def _compute_confidence(self, result) -> float:
         """Compute extraction confidence from the parsed result.
 
@@ -435,6 +498,7 @@ class Form16Connector(Connector):
             salary=combined_salary,
             deductions=best_deductions.deductions,
             confidence=avg_confidence,
+            personal_info=results[0].personal_info,  # Use first employer's personal info
         )
 
 

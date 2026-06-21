@@ -707,7 +707,10 @@ function _esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/
           </div>
           <div class="mt-3 flex items-center gap-2">
             <label for="tax-pdf-password-form16" class="text-[10px] font-bold text-gray-500 whitespace-nowrap">🔒 Password</label>
-            <input type="password" id="tax-pdf-password-form16" placeholder="PAN in lowercase (e.g. abcde1234f)" class="border border-gray-200 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-200 transition-all flex-1" autocomplete="off">
+            <div class="relative flex-1">
+              <input type="password" id="tax-pdf-password-form16" placeholder="PDF password (if protected)" class="border border-gray-200 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-200 transition-all w-full pr-8" autocomplete="off">
+              <button type="button" onclick="togglePasswordVisibility('tax-pdf-password-form16', this)" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs" aria-label="Show password">👁️</button>
+            </div>
           </div>
           <button type="button" id="tax-upload-btn-form16" onclick="uploadTaxDoc('form16')" disabled class="mt-4 w-full bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-emerald-700 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors">Upload Form 16</button>
           <div id="tax-upload-progress-form16" class="hidden mt-3">
@@ -737,7 +740,10 @@ function _esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/
           </div>
           <div class="mt-3 flex items-center gap-2">
             <label for="tax-pdf-password-ais" class="text-[10px] font-bold text-gray-500 whitespace-nowrap">🔒 Password</label>
-            <input type="password" id="tax-pdf-password-ais" placeholder="Password if protected" class="border border-gray-200 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-200 transition-all flex-1" autocomplete="off">
+            <div class="relative flex-1">
+              <input type="password" id="tax-pdf-password-ais" placeholder="Password if protected" class="border border-gray-200 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-200 transition-all w-full pr-8" autocomplete="off">
+              <button type="button" onclick="togglePasswordVisibility('tax-pdf-password-ais', this)" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs" aria-label="Show password">👁️</button>
+            </div>
           </div>
           <button type="button" id="tax-upload-btn-ais" onclick="uploadTaxDoc('ais')" disabled class="mt-4 w-full bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-emerald-700 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors">Upload AIS</button>
           <div id="tax-upload-progress-ais" class="hidden mt-3">
@@ -3702,7 +3708,10 @@ document.addEventListener('click', e => {
     </details>
     <form id="modal-upload-form" class="flex flex-col gap-3">
       <input type="file" id="modal-file" accept=".pdf" class="text-sm file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-emerald-50 file:text-emerald-600 file:font-medium hover:file:bg-emerald-100" required>
-      <input type="password" id="modal-password" placeholder="PDF password (if any)" class="border rounded-lg px-3 py-2 text-sm">
+      <div class="relative">
+        <input type="password" id="modal-password" placeholder="PDF password (if any)" class="border rounded-lg px-3 py-2 text-sm w-full pr-10">
+        <button type="button" onclick="togglePasswordVisibility('modal-password', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm" aria-label="Show password">👁️</button>
+      </div>
       <button type="submit" id="modal-upload-btn" class="bg-emerald-600 text-white rounded-lg px-4 py-2.5 text-sm font-medium hover:bg-emerald-700 transition-colors">Upload & Merge</button>
     </form>
     <div id="modal-status" class="text-sm mt-3 hidden"></div>

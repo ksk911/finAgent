@@ -15,7 +15,7 @@ from finagent.connectors.base import ConnectorRegistry
 from finagent.connectors.form16 import Form16Connector
 from finagent.connectors.bank_interest import BankInterestConnector
 from finagent.connectors.ais import AISConnector
-from finagent.models.tax import TaxFiling, OtherIncome, CapitalGains
+from finagent.models.tax import TaxFiling, OtherIncome, CapitalGains, PersonalInfo
 from finagent.storage.tax_ops import (
     get_tax_filing,
     list_tax_documents,
@@ -470,6 +470,75 @@ async def tax_manual_input(ay: str, request_body: dict, user_id: int = Depends(r
         "message": "Manual input saved successfully",
         "assessment_year": ay,
         "fields_updated": list(request_body.keys()),
+    })
+
+
+@router.get("/tax/personal-info/{ay}")
+async def tax_personal_info_get(ay: str, user_id: int = Depends(require_auth)):
+    """Return saved personal info for a filing, if any."""
+    filing = get_tax_filing(user_id, ay)
+    if filing is None:
+        return JSONResponse({"status": "ok", "personal_info": None})
+
+    return JSONResponse({
+        "status": "ok",
+        "personal_info": _serialize(filing.personal_info),
+    })
+
+
+@router.post("/tax/personal-info/{ay}")
+async def tax_personal_info_save(ay: str, request_body: dict, user_id: int = Depends(require_auth)):
+    """Save personal info to the tax filing."""
+    filing = get_tax_filing(user_id, ay)
+    if filing is None:
+        filing = TaxFiling(user_id=user_id, assessment_year=ay)
+
+    pi = filing.personal_info
+    if "name" in request_body:
+        pi.name = str(request_body["name"])
+    if "pan" in request_body:
+        pi.pan = str(request_body["pan"])
+    if "aadhaar" in request_body:
+        pi.aadhaar = str(request_body["aadhaar"])
+    if "dob" in request_body:
+        pi.dob = str(request_body["dob"])
+    if "mobile" in request_body:
+        pi.mobile = str(request_body["mobile"])
+    if "email" in request_body:
+        pi.email = str(request_body["email"])
+    if "address" in request_body:
+        pi.address = str(request_body["address"])
+    if "city" in request_body:
+        pi.city = str(request_body["city"])
+    if "state" in request_body:
+        pi.state = str(request_body["state"])
+    if "pin_code" in request_body:
+        pi.pin_code = str(request_body["pin_code"])
+    if "bank_name" in request_body:
+        pi.bank_name = str(request_body["bank_name"])
+    if "bank_account" in request_body:
+        pi.bank_account = str(request_body["bank_account"])
+    if "bank_ifsc" in request_body:
+        pi.bank_ifsc = str(request_body["bank_ifsc"])
+    if "bank_type" in request_body:
+        pi.bank_type = str(request_body["bank_type"])
+
+    # Handle section confirmations
+    if "confirm_section" in request_body:
+        section = str(request_body["confirm_section"])
+        if section not in pi.confirmed_sections:
+            pi.confirmed_sections.append(section)
+    if "unconfirm_section" in request_body:
+        section = str(request_body["unconfirm_section"])
+        if section in pi.confirmed_sections:
+            pi.confirmed_sections.remove(section)
+
+    save_tax_filing(filing)
+
+    return JSONResponse({
+        "status": "ok",
+        "message": "Personal info saved",
+        "assessment_year": ay,
     })
 
 

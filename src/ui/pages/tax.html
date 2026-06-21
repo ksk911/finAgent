@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
+<title>Arth — Tax Filing</title>
+<link rel="icon" type="image/png" href="/static/img/logo.png">
+<link rel="stylesheet" href="/static/css/theme.css">
+<link rel="stylesheet" href="/static/css/tax.css">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script>marked.setOptions({ breaks: true, gfm: true }); function md(src) { return marked.parse(src || '').replace(/<ul>/g,'<ul class="list-disc pl-5 my-2">').replace(/<ol>/g,'<ol class="list-decimal pl-5 my-2">'); }</script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="/static/js/common.js"></script>
+<script src="/static/js/analytics.js"></script>
+</head>
+<body class="bg-gray-50 h-screen flex flex-col overflow-hidden w-full">
+
+<!-- Header -->
+<header class="bg-white border-b px-4 sm:px-6 py-3 flex items-center justify-between z-30 shrink-0">
+  <div class="flex items-center gap-3">
+    <img onclick="location.href='/app'" class="cursor-pointer h-9 rounded-lg" src="/static/img/logo.png" alt="Arth">
+    <div onclick="location.href='/app'" class="cursor-pointer">
+      <h1 class="text-lg font-bold text-gray-800">Arth</h1>
+      <p class="hidden sm:block text-xs text-gray-400 -mt-0.5">Your money, your rules.</p>
+    </div>
+  </div>
+  <div class="flex items-center gap-4">
+    <span class="px-3 py-1 bg-gray-100 text-gray-600 text-xs font-bold rounded-full hidden sm:block">AY 2026-27</span>
+    <a href="/app" class="text-sm font-bold text-gray-400 hover:text-gray-700 hidden sm:block">← Dashboard</a>
+    <div id="user-menu" class="flex items-center gap-2 border-l pl-4">
+      <div id="signin-btn" class="hidden"><div id="g_id_onload" data-client_id="440412565683-diu4c0a00ka37ut11qhai74907mgsl23.apps.googleusercontent.com" data-callback="handleGoogleCredential" data-auto_prompt="false"></div><div class="g_id_signin" data-type="standard" data-size="large" data-theme="filled_black" data-text="signin_with" data-shape="pill"></div></div>
+      <button id="user-btn" class="hidden items-center gap-2 text-sm text-gray-600 bg-gray-50 rounded-full pr-3 py-1 border border-gray-100" onclick="$('user-dropdown').classList.toggle('hidden')">
+        <img id="user-avatar" class="w-8 h-8 rounded-full border-2 border-emerald-400" src="" alt="">
+        <span id="user-name" class="hidden md:block font-bold"></span>
+      </button>
+      <div id="user-dropdown" class="hidden absolute right-4 top-14 bg-white border rounded-2xl shadow-2xl py-1 z-40 w-48">
+        <div id="user-email" class="px-4 py-3 text-xs text-gray-400 border-b truncate font-bold uppercase tracking-wide"></div>
+        <button onclick="logout()" class="w-full text-left px-4 py-3 text-sm text-red-600 hover:bg-red-50 font-bold">Sign out</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- Main Layout -->
+<div id="app-container" class="flex-1 flex overflow-hidden w-full relative">
+  <main class="flex-1 relative overflow-y-auto overflow-x-hidden custom-scrollbar flex flex-col min-h-0">
+
+    <!-- Pill Tab Bar -->
+    <div class="bg-white border-b sticky top-0 z-20 px-4 sm:px-6 py-3">
+      <div class="max-w-4xl mx-auto flex gap-2 sm:gap-3 overflow-x-auto no-scrollbar">
+        <button onclick="switchTaxTab('documents')" data-tabtax="documents" class="tab-pill active px-4 sm:px-5 py-2.5 rounded-full text-sm font-bold border">📄 Documents</button>
+        <button onclick="switchTaxTab('personal')" data-tabtax="personal" class="tab-pill inactive px-4 sm:px-5 py-2.5 rounded-full text-sm font-bold border">👤 Personal Info</button>
+        <button onclick="switchTaxTab('income')" data-tabtax="income" class="tab-pill inactive px-4 sm:px-5 py-2.5 rounded-full text-sm font-bold border">💰 Income Sources</button>
+        <button onclick="switchTaxTab('deductions')" data-tabtax="deductions" class="tab-pill inactive px-4 sm:px-5 py-2.5 rounded-full text-sm font-bold border">🏛️ Tax Saving</button>
+        <button onclick="switchTaxTab('summary')" data-tabtax="summary" class="tab-pill inactive px-4 sm:px-5 py-2.5 rounded-full text-sm font-bold border">📊 Tax Summary</button>
+      </div>
+    </div>
+
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 py-8 w-full flex-1">
+
+      <!-- ===== TAB: Documents ===== -->
+      <div id="tab-documents" class="tab-panel active space-y-5">
+        <div class="section-card p-6" id="card-form16">
+          <button onclick="toggleCard('form16')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-4">
+              <div class="w-12 h-12 rounded-xl bg-blue-50 flex items-center justify-center text-xl">📄</div>
+              <div class="text-left"><h3 class="card-title">Form 16</h3><p class="card-desc">Salary TDS certificate from your employer (PDF)</p></div>
+            </div>
+            <div class="flex items-center gap-3">
+              <span id="badge-form16" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-required">Required</span>
+              <svg class="chevron w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="card-body mt-5 pt-5 border-t">
+            <!-- Uploaded files list -->
+            <div id="tax-uploaded-form16" class="hidden space-y-2 mb-4"></div>
+            <!-- Upload zone (hidden after upload, shown via Add More) -->
+            <div id="tax-upload-area-form16">
+              <div id="tax-drop-zone-form16" class="upload-zone">
+                <p class="text-sm font-bold text-gray-600 mb-3">Drag & drop or click to upload</p>
+                <input type="file" id="tax-file-input-form16" accept=".pdf" class="hidden">
+                <button type="button" onclick="$('tax-file-input-form16').click()" class="bg-emerald-600 text-white px-5 py-2.5 rounded-lg text-sm font-bold hover:bg-emerald-700">Choose PDF</button>
+              </div>
+              <div id="tax-form16-file-info" class="hidden mt-4 flex items-center gap-3 p-3 bg-emerald-50 border border-emerald-200 rounded-xl">
+                <span>📎</span><span id="tax-form16-file-name" class="text-sm text-emerald-800 font-bold flex-1 truncate"></span>
+                <button onclick="clearTaxFile('form16')" class="text-sm text-red-500 font-bold">✕</button>
+              </div>
+              <div class="relative mt-4">
+                <input type="password" id="tax-pdf-password-form16" placeholder="🔒 PDF password (if protected)" class="tax-input pr-10" autocomplete="off">
+                <button type="button" onclick="togglePasswordVisibility('tax-pdf-password-form16', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm" aria-label="Show password">👁️</button>
+              </div>
+              <button id="tax-upload-btn-form16" onclick="uploadTaxDoc('form16')" disabled class="mt-4 w-full bg-emerald-600 text-white py-3 rounded-xl text-sm font-bold disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed hover:bg-emerald-700 transition-colors">Upload Form 16</button>
+              <div id="tax-upload-progress-form16" class="hidden mt-3"><div class="flex items-center gap-3"><div class="flex-1 bg-gray-100 rounded-full h-2"><div id="tax-upload-bar-form16" class="bg-emerald-500 h-2 rounded-full transition-all" style="width:0%"></div></div><span id="tax-upload-text-form16" class="text-sm text-gray-500 font-bold"></span></div></div>
+            </div>
+            <!-- Add More button (shown after first upload) -->
+            <button id="tax-add-more-form16" onclick="showUploadArea('form16')" class="hidden mt-3 text-sm font-bold text-emerald-600 hover:text-emerald-800 flex items-center gap-1">+ Add another Form 16</button>
+          </div>
+        </div>
+
+        <div class="section-card p-6" id="card-ais">
+          <button onclick="toggleCard('ais')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-4">
+              <div class="w-12 h-12 rounded-xl bg-purple-50 flex items-center justify-center text-xl">🏛️</div>
+              <div class="text-left"><h3 class="card-title">AIS (Annual Information Statement)</h3><p class="card-desc">Download from income tax portal — JSON format</p></div>
+            </div>
+            <div class="flex items-center gap-3">
+              <span id="badge-ais" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-required">Required</span>
+              <svg class="chevron w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="card-body mt-5 pt-5 border-t">
+            <!-- Uploaded files list -->
+            <div id="tax-uploaded-ais" class="hidden space-y-2 mb-4"></div>
+            <!-- Upload zone -->
+            <div id="tax-upload-area-ais">
+              <div id="tax-drop-zone-ais" class="upload-zone">
+                <p class="text-sm font-bold text-gray-600 mb-3">Drag & drop or click to upload</p>
+                <input type="file" id="tax-file-input-ais" accept=".json" class="hidden">
+                <button type="button" onclick="$('tax-file-input-ais').click()" class="bg-emerald-600 text-white px-5 py-2.5 rounded-lg text-sm font-bold hover:bg-emerald-700">Choose JSON</button>
+              </div>
+              <div id="tax-ais-file-info" class="hidden mt-4 flex items-center gap-3 p-3 bg-emerald-50 border border-emerald-200 rounded-xl">
+                <span>📎</span><span id="tax-ais-file-name" class="text-sm text-emerald-800 font-bold flex-1 truncate"></span>
+                <button onclick="clearTaxFile('ais')" class="text-sm text-red-500 font-bold">✕</button>
+              </div>
+              <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><label class="tax-label">PAN (for decryption)</label><input type="text" id="tax-ais-pan" placeholder="e.g. ABCDE1234F" class="tax-input uppercase"></div>
+              <div><label class="tax-label">Date of Birth (dd/mm/yyyy)</label><input type="text" id="tax-ais-dob" placeholder="e.g. 15/06/1990" maxlength="10" class="tax-input"><p id="tax-ais-dob-error" class="hidden text-xs text-red-600 mt-1 font-medium"></p></div>
+            </div>
+              <button id="tax-upload-btn-ais" onclick="uploadTaxDoc('ais')" disabled class="mt-4 w-full bg-emerald-600 text-white py-3 rounded-xl text-sm font-bold disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed hover:bg-emerald-700 transition-colors">Upload AIS</button>
+              <div id="tax-upload-progress-ais" class="hidden mt-3"><div class="flex items-center gap-3"><div class="flex-1 bg-gray-100 rounded-full h-2"><div id="tax-upload-bar-ais" class="bg-emerald-500 h-2 rounded-full transition-all" style="width:0%"></div></div><span id="tax-upload-text-ais" class="text-sm text-gray-500 font-bold"></span></div></div>
+            </div>
+            <!-- Add More button -->
+            <button id="tax-add-more-ais" onclick="showUploadArea('ais')" class="hidden mt-3 text-sm font-bold text-emerald-600 hover:text-emerald-800 flex items-center gap-1">+ Add another AIS file</button>
+          </div>
+        </div>
+
+        <div class="section-card p-6" id="card-broker">
+          <button onclick="toggleCard('broker')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-4">
+              <div class="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center text-xl">📊</div>
+              <div class="text-left"><h3 class="card-title">Broker / Capital Gains Statement</h3><p class="card-desc">Transaction report from Zerodha, Groww, etc.</p></div>
+            </div>
+            <div class="flex items-center gap-3">
+              <span id="badge-broker" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Optional</span>
+              <svg class="chevron w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="card-body mt-5 pt-5 border-t">
+            <p class="text-sm text-gray-500 mb-4">If your AIS shows capital gains, upload your broker's P&L or tax statement for accurate reporting.</p>
+            <div class="upload-zone opacity-50 cursor-not-allowed"><p class="text-sm text-gray-400">Coming soon — ask Arth to help with capital gains manually</p></div>
+          </div>
+        </div>
+
+        <div class="section-card p-6">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-4">
+              <div class="w-12 h-12 rounded-xl bg-emerald-50 flex items-center justify-center text-xl">⚡</div>
+              <div><h3 class="card-title">Auto-fill from uploaded documents</h3><p class="card-desc">Arth extracts all fields from Form 16 + AIS automatically</p></div>
+            </div>
+            <span id="badge-autofill" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span>
+          </div>
+        </div>
+
+        <div class="flex justify-end pt-4">
+          <button onclick="switchTaxTab('personal')" class="bg-gray-900 text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-gray-800 flex items-center gap-2">Next: Personal Info →</button>
+        </div>
+      </div>
+
+      <!-- ===== TAB: Personal Info ===== -->
+      <div id="tab-personal" class="tab-panel space-y-5">
+        <div class="section-card p-6" id="card-identity">
+          <button onclick="toggleCard('identity')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-4"><div class="w-12 h-12 rounded-xl bg-blue-50 flex items-center justify-center text-xl">🪪</div><div class="text-left"><h3 class="card-title">Permanent Information</h3><p class="card-desc">PAN, Aadhaar, name, date of birth</p></div></div>
+            <div class="flex items-center gap-3"><span id="badge-identity" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span><svg class="chevron w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></div>
+          </button>
+          <div class="card-body mt-5 pt-5 border-t">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="tax-label">Full Name (as per PAN)</label>
+                <input id="pi-name" type="text" class="tax-input">
+                <p id="pi-name-error" class="hidden text-xs text-red-600 mt-1 font-medium">Name is required</p>
+              </div>
+              <div>
+                <label class="tax-label">PAN Number</label>
+                <input id="pi-pan" type="text" placeholder="ABCDE1234F" maxlength="10" class="tax-input uppercase">
+                <p id="pi-pan-error" class="hidden text-xs text-red-600 mt-1 font-medium">Invalid PAN format (e.g. ABCDE1234F)</p>
+              </div>
+              <div>
+                <label class="tax-label">Aadhaar Number</label>
+                <input id="pi-aadhaar" type="text" placeholder="1234 5678 9012" maxlength="14" class="tax-input" inputmode="numeric">
+                <p id="pi-aadhaar-hint" class="hidden text-xs text-amber-600 mt-1 font-medium"></p>
+                <p id="pi-aadhaar-error" class="hidden text-xs text-red-600 mt-1 font-medium">Enter full 12-digit Aadhaar (required for ITR filing)</p>
+              </div>
+              <div>
+                <label class="tax-label">Date of Birth</label>
+                <input id="pi-dob" type="date" class="tax-input">
+                <p id="pi-dob-error" class="hidden text-xs text-red-600 mt-1 font-medium">Valid date of birth required</p>
+              </div>
+            </div>
+            <button type="button" onclick="confirmCard('identity')" id="confirm-btn-identity" class="confirm-card-btn hidden mt-4 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm</button>
+          </div>
+        </div>
+
+        <div class="section-card p-6" id="card-address">
+          <button onclick="toggleCard('address')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-4"><div class="w-12 h-12 rounded-xl bg-indigo-50 flex items-center justify-center text-xl">📍</div><div class="text-left"><h3 class="card-title">Your Address</h3><p class="card-desc">Current or permanent address of residence</p></div></div>
+            <div class="flex items-center gap-3"><span id="badge-address" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span><svg class="chevron w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></div>
+          </button>
+          <div class="card-body mt-5 pt-5 border-t">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="sm:col-span-2">
+                <label class="tax-label">Address</label>
+                <input id="pi-address" type="text" class="tax-input">
+                <p id="pi-address-error" class="hidden text-xs text-red-600 mt-1 font-medium">Address is required</p>
+              </div>
+              <div>
+                <label class="tax-label">City</label>
+                <input id="pi-city" type="text" class="tax-input">
+                <p id="pi-city-error" class="hidden text-xs text-red-600 mt-1 font-medium">City is required</p>
+              </div>
+              <div>
+                <label class="tax-label">PIN Code</label>
+                <input id="pi-pin" type="text" maxlength="6" class="tax-input" inputmode="numeric">
+                <p id="pi-pin-error" class="hidden text-xs text-red-600 mt-1 font-medium">Enter valid 6-digit PIN code</p>
+              </div>
+              <div>
+                <label class="tax-label">State</label>
+                <input id="pi-state" type="text" class="tax-input">
+                <p id="pi-state-error" class="hidden text-xs text-red-600 mt-1 font-medium">State is required</p>
+              </div>
+              <div>
+                <label class="tax-label">Mobile</label>
+                <input id="pi-mobile" type="text" maxlength="10" class="tax-input" inputmode="numeric">
+                <p id="pi-mobile-error" class="hidden text-xs text-red-600 mt-1 font-medium">Enter valid 10-digit mobile number</p>
+              </div>
+              <div>
+                <label class="tax-label">Email</label>
+                <input id="pi-email" type="email" class="tax-input">
+                <p id="pi-email-error" class="hidden text-xs text-red-600 mt-1 font-medium">Enter valid email address</p>
+              </div>
+            </div>
+            <button type="button" onclick="confirmCard('address')" id="confirm-btn-address" class="confirm-card-btn hidden mt-4 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm</button>
+          </div>
+        </div>
+
+        <div class="section-card p-6" id="card-bank">
+          <button onclick="toggleCard('bank')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-4"><div class="w-12 h-12 rounded-xl bg-green-50 flex items-center justify-center text-xl">🏦</div><div class="text-left"><h3 class="card-title">Bank Details</h3><p class="card-desc">For refund credit — first account is used</p></div></div>
+            <div class="flex items-center gap-3"><span id="badge-bank" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span><svg class="chevron w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></div>
+          </button>
+          <div class="card-body mt-5 pt-5 border-t">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="tax-label">Bank Name</label>
+                <input id="pi-bank-name" type="text" class="tax-input">
+                <p id="pi-bank-name-error" class="hidden text-xs text-red-600 mt-1 font-medium">Bank name is required</p>
+              </div>
+              <div>
+                <label class="tax-label">Account Number</label>
+                <input id="pi-bank-acct" type="text" maxlength="18" class="tax-input" inputmode="numeric">
+                <p id="pi-bank-acct-error" class="hidden text-xs text-red-600 mt-1 font-medium">Enter valid account number (9-18 digits)</p>
+              </div>
+              <div>
+                <label class="tax-label">IFSC Code</label>
+                <input id="pi-bank-ifsc" type="text" maxlength="11" placeholder="SBIN0001234" class="tax-input uppercase">
+                <p id="pi-bank-ifsc-error" class="hidden text-xs text-red-600 mt-1 font-medium">Invalid IFSC (e.g. SBIN0001234)</p>
+              </div>
+              <div><label class="tax-label">Account Type</label><select id="pi-bank-type" class="tax-input"><option>Savings</option><option>Current</option></select></div>
+            </div>
+            <button type="button" onclick="confirmCard('bank')" id="confirm-btn-bank" class="confirm-card-btn hidden mt-4 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm</button>
+          </div>
+        </div>
+
+        <div class="flex justify-between pt-4">
+          <button onclick="switchTaxTab('documents')" class="text-sm font-bold text-gray-500 hover:text-gray-700">← Documents</button>
+          <button onclick="switchTaxTab('income')" class="bg-gray-900 text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-gray-800">Next: Income Sources →</button>
+        </div>
+      </div>
+
+      <!-- ===== TAB: Income Sources ===== -->
+      <div id="tab-income" class="tab-panel space-y-5">
+        <div class="section-card p-6" id="card-salary">
+          <button onclick="toggleCard('salary')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-4"><div class="w-12 h-12 rounded-xl bg-blue-50 flex items-center justify-center text-xl">💼</div><div class="text-left"><h3 class="card-title">Salary Income</h3><p class="card-desc">Gross salary, exemptions (HRA, LTA), TDS</p></div></div>
+            <div class="flex items-center gap-3"><span id="badge-salary" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span><svg class="chevron w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></div>
+          </button>
+          <div class="card-body mt-5 pt-5 border-t">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+              <div><label class="tax-label">Employer Name</label><input id="tax-f-employer-name" type="text" class="tax-input"></div>
+              <div><label class="tax-label">Employer TAN</label><input id="tax-f-employer-tan" type="text" class="tax-input"></div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-4">
+              <div><label class="tax-label">Gross Salary</label><input id="tax-f-gross-salary" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">HRA Exemption</label><input id="tax-f-hra-exemption" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">LTA Exemption</label><input id="tax-f-lta-exemption" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              <div><label class="tax-label">Standard Deduction</label><input id="tax-f-standard-deduction" type="text" placeholder="₹75,000" class="tax-input"></div>
+              <div><label class="tax-label">Professional Tax</label><input id="tax-f-professional-tax" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">TDS Deducted</label><input id="tax-f-tds-deducted" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+            <button type="button" onclick="openAndChat('Verify my salary details from Form 16')" class="verify-btn">🤖 Ask Arth to verify</button>
+          </div>
+        </div>
+
+        <div class="section-card p-6" id="card-interest">
+          <button onclick="toggleCard('interest')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-4"><div class="w-12 h-12 rounded-xl bg-green-50 flex items-center justify-center text-xl">🏦</div><div class="text-left"><h3 class="card-title">Interest Income</h3><p class="card-desc">Savings, FDs, RDs — from AIS</p></div></div>
+            <div class="flex items-center gap-3"><span id="badge-interest" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span><svg class="chevron w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></div>
+          </button>
+          <div class="card-body mt-5 pt-5 border-t">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              <div><label class="tax-label">Savings Interest</label><input id="tax-m-savings-interest" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">FD Interest</label><input id="tax-m-fd-interest" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">RD Interest</label><input id="tax-m-rd-interest" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-card p-6" id="card-capgains">
+          <button onclick="toggleCard('capgains')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-4"><div class="w-12 h-12 rounded-xl bg-orange-50 flex items-center justify-center text-xl">📈</div><div class="text-left"><h3 class="card-title">Capital Gains</h3><p class="card-desc">Stocks, mutual funds, F&O, property</p></div></div>
+            <div class="flex items-center gap-3"><span id="badge-capgains" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span><svg class="chevron w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></div>
+          </button>
+          <div class="card-body mt-5 pt-5 border-t">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div><label class="tax-label">Equity STCG</label><input id="tax-m-equity-stcg" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Equity LTCG</label><input id="tax-m-equity-ltcg" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Debt STCG</label><input id="tax-m-debt-stcg" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Debt LTCG</label><input id="tax-m-debt-ltcg" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-card p-6" id="card-other">
+          <button onclick="toggleCard('other')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-4"><div class="w-12 h-12 rounded-xl bg-pink-50 flex items-center justify-center text-xl">🏠</div><div class="text-left"><h3 class="card-title">Dividends, Rental & Other Income</h3><p class="card-desc">Dividends, house property, other sources</p></div></div>
+            <div class="flex items-center gap-3"><span class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span><svg class="chevron w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></div>
+          </button>
+          <div class="card-body mt-5 pt-5 border-t">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              <div><label class="tax-label">Dividend Income</label><input id="tax-m-dividend" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Rental Income</label><input id="tax-m-rental-income" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Other Sources</label><input id="tax-m-other-sources" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-between pt-4">
+          <button onclick="switchTaxTab('personal')" class="text-sm font-bold text-gray-500 hover:text-gray-700">← Personal Info</button>
+          <button onclick="switchTaxTab('deductions')" class="bg-gray-900 text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-gray-800">Next: Tax Saving →</button>
+        </div>
+      </div>
+
+      <!-- ===== TAB: Tax Saving ===== -->
+      <div id="tab-deductions" class="tab-panel space-y-5">
+        <div class="section-card p-6" id="card-80c">
+          <button onclick="toggleCard('80c')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-4"><div class="w-12 h-12 rounded-xl bg-emerald-50 flex items-center justify-center text-xl">🏛️</div><div class="text-left"><h3 class="card-title">Section 80C (₹1.5L limit)</h3><p class="card-desc">EPF, PPF, ELSS, LIC, home loan principal</p></div></div>
+            <div class="flex items-center gap-3"><span id="badge-80c" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span><svg class="chevron w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></div>
+          </button>
+          <div class="card-body mt-5 pt-5 border-t">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              <div><label class="tax-label">EPF</label><input id="tax-f-epf" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">PPF</label><input id="tax-f-ppf" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">ELSS</label><input id="tax-f-elss" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Life Insurance</label><input id="tax-f-lic" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Home Loan Principal</label><input id="tax-f-hlp" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">NPS 80CCD(1B)</label><input id="tax-f-nps" type="text" placeholder="₹ (max 50K)" class="tax-input"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-card p-6" id="card-80d">
+          <button onclick="toggleCard('80d')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-4"><div class="w-12 h-12 rounded-xl bg-red-50 flex items-center justify-center text-xl">🏥</div><div class="text-left"><h3 class="card-title">Section 80D — Health Insurance</h3><p class="card-desc">Self/family & parents premiums</p></div></div>
+            <div class="flex items-center gap-3"><span class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span><svg class="chevron w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></div>
+          </button>
+          <div class="card-body mt-5 pt-5 border-t">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div><label class="tax-label">Self & Family</label><input id="tax-f-80d-self" type="text" placeholder="₹ (max ₹25K)" class="tax-input"></div>
+              <div><label class="tax-label">Parents</label><input id="tax-f-80d-parents" type="text" placeholder="₹ (max ₹50K if senior)" class="tax-input"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-card p-6" id="card-other-ded">
+          <button onclick="toggleCard('other-ded')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-4"><div class="w-12 h-12 rounded-xl bg-violet-50 flex items-center justify-center text-xl">📋</div><div class="text-left"><h3 class="card-title">Other Deductions & Home Loan Interest</h3><p class="card-desc">80E, 80G donations, Section 24(b)</p></div></div>
+            <div class="flex items-center gap-3"><span class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span><svg class="chevron w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></div>
+          </button>
+          <div class="card-body mt-5 pt-5 border-t">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              <div><label class="tax-label">Education Loan (80E)</label><input id="tax-f-80e" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Donations 100% (80G)</label><input id="tax-f-80g-100" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Donations 50% (80G)</label><input id="tax-f-80g-50" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Home Loan Interest 24(b)</label><input id="tax-f-hli" type="text" placeholder="₹ (max ₹2L)" class="tax-input"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-card p-6" id="card-tds">
+          <button onclick="toggleCard('tds')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-4"><div class="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center text-xl">🧾</div><div class="text-left"><h3 class="card-title">Taxes Paid — TDS & Advance Tax</h3><p class="card-desc">TDS on salary/interest, advance tax paid</p></div></div>
+            <div class="flex items-center gap-3"><span class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Auto-filled</span><svg class="chevron w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></div>
+          </button>
+          <div class="card-body mt-5 pt-5 border-t">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div><label class="tax-label">TDS on Salary (deposited)</label><input id="tax-f-tds-deposited" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Advance Tax Paid</label><input id="tax-f-advance-tax" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-between pt-4">
+          <button onclick="switchTaxTab('income')" class="text-sm font-bold text-gray-500 hover:text-gray-700">← Income Sources</button>
+          <button onclick="computeAndShowSummary()" id="compute-btn" class="bg-emerald-600 text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-emerald-700">Calculate Tax & View Summary →</button>
+        </div>
+      </div>
+
+      <!-- ===== TAB: Tax Summary ===== -->
+      <div id="tab-summary" class="tab-panel space-y-5">
+        <div class="section-card p-6">
+          <h3 class="card-title mb-5">⚖️ Old vs New Regime</h3>
+          <div id="tax-regime-cards" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <p class="text-sm text-gray-400 text-center py-8 col-span-2">Click "Calculate Tax" on the Tax Saving tab to see comparison</p>
+          </div>
+          <div id="tax-regime-recommendation" class="hidden mt-5 p-4 bg-emerald-50 border border-emerald-200 rounded-xl">
+            <p id="tax-regime-rec-text" class="text-sm font-bold text-emerald-800"></p>
+          </div>
+        </div>
+
+        <div id="tax-validation-section" class="hidden section-card p-6">
+          <h3 class="card-title mb-4">🔍 Validation Checks</h3>
+          <div id="tax-validation-list" class="space-y-3"></div>
+        </div>
+
+        <div class="section-card p-8 text-center">
+          <h3 class="text-xl font-extrabold text-gray-900 mb-3">📥 Download & File</h3>
+          <p class="text-sm text-gray-400 mb-6">Download ITR JSON → upload on income tax portal → verify with Aadhaar OTP</p>
+          <button id="tax-download-btn" onclick="downloadITR()" disabled class="bg-gray-300 text-gray-500 px-8 py-4 rounded-2xl text-base font-extrabold cursor-not-allowed">📥 Download ITR JSON</button>
+          <p id="tax-download-hint" class="text-sm text-gray-400 mt-3"></p>
+          <div class="mt-6 pt-6 border-t flex items-center justify-center gap-8">
+            <button onclick="openAndChat('I want a CA to review my filing')" class="text-sm font-bold text-gray-500 hover:text-gray-700">👨‍💼 Get CA Review</button>
+            <a href="https://eportal.incometax.gov.in" target="_blank" class="text-sm font-bold text-emerald-600 hover:text-emerald-800">Go to Tax Portal →</a>
+          </div>
+        </div>
+
+        <div class="flex justify-start pt-4">
+          <button onclick="switchTaxTab('deductions')" class="text-sm font-bold text-gray-500 hover:text-gray-700">← Tax Saving</button>
+        </div>
+      </div>
+
+    </div><!-- end max-w-4xl -->
+  </main>
+
+  <!-- Chat Sidebar -->
+  <div id="chat-resizer" class="hidden md:flex w-1 hover:w-1.5 bg-gray-100 hover:bg-emerald-400 cursor-col-resize transition-all z-40 shrink-0"></div>
+  <div id="chat-sidebar-wrapper" class="fixed md:relative right-0 z-40 flex flex-col items-end md:items-stretch h-auto md:h-full shrink-0">
+    <div id="chat-widget" class="chat-closed w-full sm:w-[420px] md:w-[450px] h-full sm:h-[650px] md:h-full max-h-screen md:max-h-full bg-white sm:rounded-[2.5rem] md:rounded-none shadow-2xl md:shadow-none border border-gray-100 md:border-0 md:border-l flex flex-col overflow-hidden origin-bottom-right md:origin-right relative">
+      <div class="bg-gray-900 text-white p-4 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-3"><div class="w-10 h-10 rounded-xl bg-emerald-500 flex items-center justify-center text-xl">🤖</div><div><h4 class="font-extrabold text-sm">Arth AI</h4><p class="text-[10px] text-emerald-400 font-bold uppercase tracking-widest">Tax Assistant</p></div></div>
+        <div class="flex items-center gap-1">
+          <button onclick="toggleHistoryPanel()" class="p-2 hover:bg-white/10 rounded-xl"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></button>
+          <button onclick="newConversation()" class="p-2 hover:bg-white/10 rounded-xl"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg></button>
+          <button onclick="toggleChat()" class="p-2 hover:bg-white/10 rounded-xl"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg></button>
+        </div>
+      </div>
+      <div id="chat-box" class="flex-1 overflow-y-auto p-4 space-y-5 custom-scrollbar bg-gray-50/30">
+        <div id="history-panel" class="hidden absolute inset-0 top-[68px] bg-white z-30 flex flex-col"><div class="p-4 border-b flex items-center justify-between"><h3 class="font-bold text-sm">Conversations</h3><button onclick="toggleHistoryPanel()" class="p-1 hover:bg-gray-100 rounded-lg"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button></div><div id="history-list" class="flex-1 overflow-y-auto p-3 space-y-2"></div></div>
+        <div id="suggestions-area" class="py-4 space-y-4">
+          <div class="text-center"><p class="text-base font-extrabold text-gray-800 mb-1">📋 Tax Filing Assistant</p><p class="text-sm text-gray-400">Upload docs and I'll fill your ITR.</p></div>
+          <div id="smart-suggestions" class="grid grid-cols-1 gap-2">
+            <button onclick="sendChat('Which regime saves me more tax?')" class="text-left p-3 bg-white border border-gray-100 rounded-xl hover:border-emerald-300 hover:bg-emerald-50/30"><p class="text-sm text-gray-700">Which regime saves me more?</p></button>
+            <button onclick="sendChat('What documents do I need for ITR?')" class="text-left p-3 bg-white border border-gray-100 rounded-xl hover:border-emerald-300 hover:bg-emerald-50/30"><p class="text-sm text-gray-700">What documents do I need?</p></button>
+            <button onclick="sendChat('Help reconcile Form 16 and AIS')" class="text-left p-3 bg-white border border-gray-100 rounded-xl hover:border-emerald-300 hover:bg-emerald-50/30"><p class="text-sm text-gray-700">Reconcile Form 16 & AIS</p></button>
+          </div>
+        </div>
+      </div>
+      <div class="p-4 bg-white border-t shrink-0"><form id="chat-form" class="relative"><textarea id="chat-input" rows="1" placeholder="Ask about your taxes..." class="w-full bg-gray-100 rounded-xl pl-4 pr-12 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none resize-none overflow-hidden" style="max-height:120px" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,120)+'px'"></textarea><button type="submit" class="absolute right-2 top-2 p-1.5 bg-emerald-600 text-white rounded-lg"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 12h14M12 5l7 7-7 7"/></svg></button></form></div>
+    </div>
+  </div>
+</div>
+
+<!-- Chat FAB -->
+<div class="fixed bottom-4 sm:bottom-8 right-4 sm:right-8 z-50 transition-all duration-300" id="chat-toggle-wrapper">
+  <button onclick="toggleChat()" class="w-14 h-14 sm:w-16 sm:h-16 bg-gray-900 text-white rounded-2xl flex items-center justify-center shadow-2xl ring-4 ring-white"><svg class="w-6 h-6 sm:w-7 sm:h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg></button>
+</div>
+
+<script>window.ARTH_CHAT_CONFIG = { thinkingText: 'Analyzing your taxes' };</script>
+<script src="/static/js/chat.js"></script>
+<script src="/static/js/tax.js"></script>
+</body>
+</html>

@@ -17,6 +17,7 @@ from finagent.models.tax import (
     OtherIncome,
     Deductions,
     TaxComputation,
+    PersonalInfo,
 )
 from finagent.storage.database import get_session
 from finagent.storage.models import TaxFilingRecord, TaxDocumentRecord
@@ -65,7 +66,7 @@ def _deserialize_filing(data: dict) -> TaxFiling:
                 # Use default from the dataclass
                 continue
             # Handle nested dataclasses
-            if f.type in (SalaryIncome, CapitalGains, OtherIncome, Deductions):
+            if f.type in (SalaryIncome, CapitalGains, OtherIncome, Deductions, PersonalInfo):
                 kwargs[f.name] = _build_dataclass(f.type, val)
             elif f.type == TaxComputation:
                 kwargs[f.name] = _build_tax_computation(val)
@@ -95,7 +96,9 @@ def _deserialize_filing(data: dict) -> TaxFiling:
         val = data.get(f.name)
         if val is None:
             continue
-        if f.name == "salary":
+        if f.name == "personal_info":
+            kwargs[f.name] = _build_dataclass(PersonalInfo, val)
+        elif f.name == "salary":
             kwargs[f.name] = _build_dataclass(SalaryIncome, val)
         elif f.name == "capital_gains":
             kwargs[f.name] = _build_dataclass(CapitalGains, val)

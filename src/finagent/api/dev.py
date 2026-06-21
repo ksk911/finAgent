@@ -239,7 +239,12 @@ async def dev_tax_seed(request: Request):
         extraction_json = [{
             "ais_data": {
                 "pan": ais_data.get("pan", "ABCDE1234F"),
+                "aadhaar": ais_data.get("aadhaar", ""),
                 "name": ais_data.get("name", "Test User"),
+                "dob": ais_data.get("dob", ""),
+                "mobile": ais_data.get("mobile", ""),
+                "email": ais_data.get("email", ""),
+                "address": ais_data.get("address", ""),
                 "assessment_year": ay,
                 "salary_entries": ais_data.get("salary_entries", []),
                 "interest_entries": ais_data.get("interest_entries", []),

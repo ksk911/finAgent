@@ -11,7 +11,7 @@ The AIS file format (AIS Utility v14+):
 
 Decrypted JSON structure:
   - metadata: version info
-  - partA: PAN, name, DOB, address
+  - partA: PAN, Aadhaar (masked), name, DOB, mobile, email, address
   - partB.sections[]: tdsTcs, sft, paymentOfTaxes, demandAndRefund, other-info
   - Each section has elements[] with l1 (detail rows) and l2 (summary rows)
 """
@@ -78,9 +78,14 @@ class AISOtherEntry:
 @dataclass
 class AISData:
     """Complete parsed AIS data."""
-    # PAN holder info
+    # PAN holder info (from partA)
     pan: str = ""
+    aadhaar: str = ""  # masked Aadhaar from AIS (e.g. "XXXX XXXX 1234")
     name: str = ""
+    dob: str = ""  # DD/MM/YYYY format
+    mobile: str = ""
+    email: str = ""
+    address: str = ""
     assessment_year: str = ""
 
     # Parsed entries
@@ -513,12 +518,20 @@ def parse_ais_json(data: dict) -> AISData:
     """
     ais_data = AISData()
 
-    # Extract PAN and name from partA
+    # Extract personal info from partA
+    # partA.columnData layout (incometax.gov.in AIS Utility v14+):
+    # [0] PAN, [1] Aadhaar (masked), [2] Name, [3] DOB (DD/MM/YYYY),
+    # [4] Mobile, [5] Email, [6] Address
     part_a = data.get("partA", {})
     column_data = part_a.get("columnData", [])
     if column_data:
         ais_data.pan = column_data[0] if len(column_data) > 0 else ""
+        ais_data.aadhaar = column_data[1] if len(column_data) > 1 else ""
         ais_data.name = column_data[2] if len(column_data) > 2 else ""
+        ais_data.dob = column_data[3] if len(column_data) > 3 else ""
+        ais_data.mobile = column_data[4] if len(column_data) > 4 else ""
+        ais_data.email = column_data[5] if len(column_data) > 5 else ""
+        ais_data.address = column_data[6] if len(column_data) > 6 else ""
 
     # Determine assessment year from metadata or filename context
     metadata = data.get("metadata", {})
@@ -636,6 +649,7 @@ class AISConnector(Connector):
             try:
                 data = json.loads(content)
                 ais_data = parse_ais_json(data)
+                self._validate_ais_data(ais_data)
                 confidence = self._compute_confidence(ais_data)
                 return [AISResult(ais_data=ais_data, confidence=confidence)]
             except json.JSONDecodeError:
@@ -709,6 +723,7 @@ class AISConnector(Connector):
                 data = json.loads(raw)
                 if "partB" in data:
                     ais_data = parse_ais_json(data)
+                    self._validate_ais_data(ais_data)
                     confidence = self._compute_confidence(ais_data)
                     return [AISResult(ais_data=ais_data, confidence=confidence)]
             except json.JSONDecodeError:
@@ -741,7 +756,6 @@ class AISConnector(Connector):
     def _compute_confidence(self, ais_data: AISData) -> float:
         """Compute confidence score based on data completeness."""
         score = 0.55  # Base confidence for valid AIS parse
-        total_checks = 5
 
         # Has salary data
         if ais_data.salary_entries:
@@ -769,3 +783,25 @@ class AISConnector(Connector):
             score += 0.08
 
         return round(min(score, 0.95), 2)
+
+    def _validate_ais_data(self, ais_data: AISData) -> None:
+        """Raise ValueError if parsed AIS has no meaningful data.
+
+        Prevents saving garbage JSON that happens to parse without errors
+        but contains no actual tax information.
+        """
+        has_data = (
+            ais_data.salary_entries
+            or ais_data.interest_entries
+            or ais_data.dividend_entries
+            or ais_data.capital_gains_entries
+            or ais_data.other_entries
+            or ais_data.total_tds_reported > 0
+            or ais_data.advance_tax_paid > 0
+        )
+        if not has_data:
+            raise ValueError(
+                "AIS file was parsed but contains no income or TDS data. "
+                "This may mean the file is encrypted and needs a valid password "
+                "(PAN + DOB), or it is not a valid AIS file from the income tax portal."
+            )
