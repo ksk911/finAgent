@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .base import Connector
-from finagent.models.tax import OtherIncome
+from finagent.models.tax import InterestIncome
 
 log = logging.getLogger("finagent.connector.bank_interest")
 
@@ -21,7 +21,7 @@ log = logging.getLogger("finagent.connector.bank_interest")
 class BankInterestResult:
     """Result from bank interest certificate processing."""
 
-    other_income: OtherIncome
+    other_income: InterestIncome
     tds_on_interest: float = 0.0
     confidence: float = 0.0
     needs_manual_input: bool = True
@@ -156,7 +156,7 @@ class BankInterestConnector(Connector):
 
         return [
             BankInterestResult(
-                other_income=OtherIncome(),
+                other_income=InterestIncome(),
                 tds_on_interest=0.0,
                 confidence=0.0,
                 needs_manual_input=True,

@@ -14,7 +14,7 @@ from finagent.connectors.bank_interest import (
     _BANK_NAMES,
     _CERT_KEYWORDS,
 )
-from finagent.models.tax import OtherIncome
+from finagent.models.tax import InterestIncome
 
 
 # --- Fixtures ---
@@ -185,7 +185,6 @@ class TestParse:
         assert result.other_income.savings_interest == 0
         assert result.other_income.fd_interest == 0
         assert result.other_income.rd_interest == 0
-        assert result.other_income.dividend_income == 0
 
     def test_parse_extracts_bank_name(self, connector, tmp_path):
         """parse() identifies the bank name from the PDF text."""
@@ -276,7 +275,7 @@ class TestBankNameExtraction:
 
 class TestBankInterestResult:
     def test_default_values(self):
-        result = BankInterestResult(other_income=OtherIncome())
+        result = BankInterestResult(other_income=InterestIncome())
         assert result.needs_manual_input is True
         assert result.confidence == 0.0
         assert result.tds_on_interest == 0.0
@@ -286,7 +285,7 @@ class TestBankInterestResult:
 
     def test_custom_values(self):
         result = BankInterestResult(
-            other_income=OtherIncome(savings_interest=10000, fd_interest=45000),
+            other_income=InterestIncome(savings_interest=10000, fd_interest=45000),
             tds_on_interest=4500,
             confidence=0.85,
             needs_manual_input=False,

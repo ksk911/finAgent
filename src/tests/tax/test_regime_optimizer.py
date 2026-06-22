@@ -12,6 +12,7 @@ import pytest
 from finagent.models.tax import (
     CapitalGains,
     Deductions,
+    InterestIncome,
     OtherIncome,
     SalaryIncome,
     TaxComputation,
@@ -25,6 +26,7 @@ def _make_filing(
     gross_salary: float = 0,
     deductions: Deductions | None = None,
     other_income: OtherIncome | None = None,
+    interest_income: InterestIncome | None = None,
     capital_gains: CapitalGains | None = None,
     tds: float = 0,
 ) -> TaxFiling:
@@ -35,6 +37,8 @@ def _make_filing(
         filing.deductions = deductions
     if other_income:
         filing.other_income = other_income
+    if interest_income:
+        filing.interest_income = interest_income
     if capital_gains:
         filing.capital_gains = capital_gains
     return filing
@@ -262,8 +266,8 @@ class TestOtherIncomeScenarios:
         New regime: ₹12L - ₹75K std ded + ₹62K interest = ₹11.87L taxable.
         This is below ₹12L rebate limit, so new regime gets zero tax.
         """
-        other = OtherIncome(fd_interest=50000, savings_interest=12000)
-        filing = _make_filing(gross_salary=1200000, other_income=other)
+        other = InterestIncome(fd_interest=50000, savings_interest=12000)
+        filing = _make_filing(gross_salary=1200000, interest_income=other)
         compare_regimes(filing)
 
         # New regime gets zero tax via rebate (taxable < ₹12L)
@@ -276,7 +280,10 @@ class TestOtherIncomeScenarios:
 
     def test_salary_plus_rental_with_home_loan(self):
         """₹20L salary + rental income + heavy deductions + HRA → old regime wins."""
-        other = OtherIncome(rental_income=240000, rental_municipal_tax=20000)
+        from finagent.models.tax import HouseProperty, HousePropertyEntry
+        hp = HouseProperty(properties=[
+            HousePropertyEntry(property_type="let_out", annual_rent=240000, municipal_tax=20000)
+        ])
         deductions = Deductions(
             epf_contribution=150000,
             home_loan_interest=200000,
@@ -284,8 +291,9 @@ class TestOtherIncomeScenarios:
             nps_additional=50000,
         )
         filing = _make_filing(
-            gross_salary=2000000, other_income=other, deductions=deductions
+            gross_salary=2000000, deductions=deductions
         )
+        filing.house_property = hp
         filing.salary.hra_exemption = 400000
         compare_regimes(filing)
 

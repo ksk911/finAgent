@@ -376,12 +376,30 @@
             </div>
           </button>
           <div class="card-body mt-4 pt-4 border-t">
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-3">
-              <div><label class="tax-label">Savings Interest</label><input id="tax-m-savings-interest" type="text" placeholder="₹" class="tax-input"></div>
-              <div><label class="tax-label">FD Interest</label><input id="tax-m-fd-interest" type="text" placeholder="₹" class="tax-input"></div>
-              <div><label class="tax-label">RD Interest</label><input id="tax-m-rd-interest" type="text" placeholder="₹" class="tax-input"></div>
+            <!-- Summary tiles -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+              <div class="bg-green-50 rounded-lg p-3 text-center">
+                <p class="text-[10px] font-semibold text-green-600 uppercase tracking-wide">Savings</p>
+                <p id="interest-s-savings" class="text-sm font-bold text-gray-800 mt-1">—</p>
+              </div>
+              <div class="bg-blue-50 rounded-lg p-3 text-center">
+                <p class="text-[10px] font-semibold text-blue-600 uppercase tracking-wide">FD / RD</p>
+                <p id="interest-s-fd" class="text-sm font-bold text-gray-800 mt-1">—</p>
+              </div>
+              <div class="bg-purple-50 rounded-lg p-3 text-center">
+                <p class="text-[10px] font-semibold text-purple-600 uppercase tracking-wide">Other</p>
+                <p id="interest-s-other" class="text-sm font-bold text-gray-800 mt-1">—</p>
+              </div>
+              <div class="bg-amber-50 rounded-lg p-3 text-center">
+                <p class="text-[10px] font-semibold text-amber-600 uppercase tracking-wide">80TTA Deduction</p>
+                <p id="interest-s-80tta" class="text-sm font-bold text-gray-800 mt-1">—</p>
+              </div>
             </div>
-            <div id="interest-detail-table" class="hidden mt-3"></div>
+
+            <button type="button" onclick="openInterestDetail()" class="w-full py-2.5 text-xs font-bold text-blue-600 hover:text-blue-800 border border-blue-200 rounded-lg hover:bg-blue-50 transition-colors">
+              View / Edit Details →
+            </button>
+
             <button type="button" onclick="confirmIncomeCard('interest')" id="confirm-income-interest" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
           </div>
         </div>
@@ -403,45 +421,186 @@
             </div>
           </button>
           <div class="card-body mt-4 pt-4 border-t">
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
-              <div><label class="tax-label">Equity STCG</label><input id="tax-m-equity-stcg" type="text" placeholder="₹" class="tax-input"></div>
-              <div><label class="tax-label">Equity LTCG</label><input id="tax-m-equity-ltcg" type="text" placeholder="₹" class="tax-input"></div>
-              <div><label class="tax-label">MF STCG</label><input id="tax-m-mf-stcg" type="text" placeholder="₹" class="tax-input"></div>
-              <div><label class="tax-label">MF LTCG</label><input id="tax-m-mf-ltcg" type="text" placeholder="₹" class="tax-input"></div>
+            <!-- Summary tiles -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+              <div class="bg-red-50 rounded-lg p-3 text-center">
+                <p class="text-[10px] font-semibold text-red-600 uppercase tracking-wide">STCG</p>
+                <p id="capgains-s-stcg" class="text-sm font-bold text-gray-800 mt-1">—</p>
+              </div>
+              <div class="bg-green-50 rounded-lg p-3 text-center">
+                <p class="text-[10px] font-semibold text-green-600 uppercase tracking-wide">LTCG</p>
+                <p id="capgains-s-ltcg" class="text-sm font-bold text-gray-800 mt-1">—</p>
+              </div>
+              <div class="bg-orange-50 rounded-lg p-3 text-center">
+                <p class="text-[10px] font-semibold text-orange-600 uppercase tracking-wide">F&O</p>
+                <p id="capgains-s-fno" class="text-sm font-bold text-gray-800 mt-1">—</p>
+              </div>
+              <div class="bg-blue-50 rounded-lg p-3 text-center">
+                <p class="text-[10px] font-semibold text-blue-600 uppercase tracking-wide">Net Gain</p>
+                <p id="capgains-s-net" class="text-sm font-bold text-gray-800 mt-1">—</p>
+              </div>
             </div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div><label class="tax-label">Debt STCG</label><input id="tax-m-debt-stcg" type="text" placeholder="₹" class="tax-input"></div>
-              <div><label class="tax-label">Debt LTCG</label><input id="tax-m-debt-ltcg" type="text" placeholder="₹" class="tax-input"></div>
-            </div>
-            <div id="capgains-detail-table" class="hidden mt-3"></div>
+
+            <button type="button" onclick="openCapgainsDetail()" class="w-full py-2.5 text-xs font-bold text-blue-600 hover:text-blue-800 border border-blue-200 rounded-lg hover:bg-blue-50 transition-colors">
+              View / Edit Details →
+            </button>
+
             <button type="button" onclick="confirmIncomeCard('capgains')" id="confirm-income-capgains" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
           </div>
         </div>
 
-        <!-- Dividends & Other -->
-        <div class="section-card p-5" id="card-other">
-          <button onclick="toggleCard('other')" class="w-full flex items-center justify-between">
+        <!-- House Property -->
+        <div class="section-card p-5" id="card-house">
+          <button onclick="toggleCard('house')" class="w-full flex items-center justify-between">
             <div class="flex items-center gap-3">
-              <div class="w-10 h-10 rounded-xl bg-pink-50 flex items-center justify-center text-lg">💰</div>
+              <div class="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center text-lg">🏠</div>
               <div class="text-left">
-                <h3 class="text-sm font-bold text-gray-800">Dividends & Other Income</h3>
-                <p class="text-xs text-gray-400" id="other-source-hint">Source: AIS</p>
+                <h3 class="text-sm font-bold text-gray-800">House Property</h3>
+                <p class="text-xs text-gray-400" id="house-source-hint">Self-occupied or rented</p>
               </div>
             </div>
             <div class="flex items-center gap-3">
-              <span id="other-summary-amount" class="text-sm font-bold text-gray-800"></span>
-              <span id="badge-other" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span>
+              <span id="house-summary-amount" class="text-sm font-bold text-gray-800"></span>
+              <span id="badge-house" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span>
               <svg class="chevron w-5 h-5 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
             </div>
           </button>
           <div class="card-body mt-4 pt-4 border-t">
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-3">
-              <div><label class="tax-label">Dividend Income</label><input id="tax-m-dividend" type="text" placeholder="₹" class="tax-input"></div>
-              <div><label class="tax-label">Rental Income</label><input id="tax-m-rental-income" type="text" placeholder="₹" class="tax-input"></div>
-              <div><label class="tax-label">Other Sources</label><input id="tax-m-other-sources" type="text" placeholder="₹" class="tax-input"></div>
+            <!-- Summary tiles -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
+              <div class="bg-indigo-50 rounded-lg p-3 text-center">
+                <p class="text-[10px] font-semibold text-indigo-600 uppercase tracking-wide">Rental Income</p>
+                <p id="house-s-rental" class="text-sm font-bold text-gray-800 mt-1">—</p>
+              </div>
+              <div class="bg-green-50 rounded-lg p-3 text-center">
+                <p class="text-[10px] font-semibold text-green-600 uppercase tracking-wide">Loan Interest</p>
+                <p id="house-s-interest" class="text-sm font-bold text-gray-800 mt-1">—</p>
+              </div>
+              <div class="bg-amber-50 rounded-lg p-3 text-center">
+                <p class="text-[10px] font-semibold text-amber-600 uppercase tracking-wide">Taxable Amount</p>
+                <p id="house-s-net" class="text-sm font-bold text-gray-800 mt-1">—</p>
+              </div>
             </div>
-            <div id="dividend-detail-table" class="hidden mt-3"></div>
-            <button type="button" onclick="confirmIncomeCard('other')" id="confirm-income-other" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
+
+            <button type="button" onclick="openHouseDetail()" class="w-full py-2.5 text-xs font-bold text-blue-600 hover:text-blue-800 border border-blue-200 rounded-lg hover:bg-blue-50 transition-colors">
+              View / Edit Details →
+            </button>
+
+            <button type="button" onclick="confirmIncomeCard('house')" id="confirm-income-house" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
+          </div>
+        </div>
+
+        <!-- Dividends -->
+        <div class="section-card p-5" id="card-dividends">
+          <button onclick="toggleCard('dividends')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-pink-50 flex items-center justify-center text-lg">💰</div>
+              <div class="text-left">
+                <h3 class="text-sm font-bold text-gray-800">Dividends</h3>
+                <p class="text-xs text-gray-400">From stocks, mutual funds, REITs</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-3">
+              <span id="dividends-summary-amount" class="text-sm font-bold text-gray-800"></span>
+              <span id="badge-dividends" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span>
+              <svg class="chevron w-5 h-5 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="card-body mt-4 pt-4 border-t">
+            <!-- Summary tile -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+              <div class="bg-pink-50 rounded-lg p-3 text-center">
+                <p class="text-[10px] font-semibold text-pink-600 uppercase tracking-wide">Total Dividends</p>
+                <p id="dividends-s-total" class="text-sm font-bold text-gray-800 mt-1">—</p>
+              </div>
+              <div class="bg-gray-50 rounded-lg p-3 text-center">
+                <p class="text-[10px] font-semibold text-gray-500 uppercase tracking-wide">Sources</p>
+                <p id="dividends-s-count" class="text-sm font-bold text-gray-800 mt-1">—</p>
+              </div>
+            </div>
+
+            <button type="button" onclick="openDividendDetail()" class="w-full py-2.5 text-xs font-bold text-blue-600 hover:text-blue-800 border border-blue-200 rounded-lg hover:bg-blue-50 transition-colors">
+              View / Edit Details →
+            </button>
+
+            <button type="button" onclick="confirmIncomeCard('dividends')" id="confirm-income-dividends" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
+          </div>
+        </div>
+
+        <!-- Crypto / VDA -->
+        <div class="section-card p-5" id="card-crypto">
+          <button onclick="toggleCard('crypto')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-violet-50 flex items-center justify-center text-lg">₿</div>
+              <div class="text-left">
+                <h3 class="text-sm font-bold text-gray-800">Crypto / VDA Income</h3>
+                <p class="text-xs text-gray-400">Trading, staking, mining, NFTs</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-3">
+              <span id="crypto-summary-amount" class="text-sm font-bold text-gray-800"></span>
+              <span id="badge-crypto" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span>
+              <svg class="chevron w-5 h-5 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="card-body mt-4 pt-4 border-t">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+              <div><label class="tax-label">Sale / Transfer Value</label><input id="tax-m-crypto-sale" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Cost of Acquisition</label><input id="tax-m-crypto-cost" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+            <p class="text-[10px] text-gray-400">Flat 30% tax on gains. No deductions except cost. No set-off against other income. 1% TDS on transfers > ₹50K.</p>
+            <button type="button" onclick="confirmIncomeCard('crypto')" id="confirm-income-crypto" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
+          </div>
+        </div>
+
+        <!-- Freelance / Side Income -->
+        <div class="section-card p-5" id="card-freelance">
+          <button onclick="toggleCard('freelance')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-cyan-50 flex items-center justify-center text-lg">💻</div>
+              <div class="text-left">
+                <h3 class="text-sm font-bold text-gray-800">Freelance / Side Income</h3>
+                <p class="text-xs text-gray-400">Consulting, tutoring, content — 44ADA</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-3">
+              <span id="freelance-summary-amount" class="text-sm font-bold text-gray-800"></span>
+              <span id="badge-freelance" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span>
+              <svg class="chevron w-5 h-5 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="card-body mt-4 pt-4 border-t">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+              <div><label class="tax-label">Gross Receipts</label><input id="tax-m-freelance-receipts" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Expenses (if not using 44ADA)</label><input id="tax-m-freelance-expenses" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+            <p class="text-[10px] text-gray-400">Under 44ADA: 50% of gross receipts is taxable profit (no expense proof needed). Applicable if receipts < ₹75L.</p>
+            <button type="button" onclick="confirmIncomeCard('freelance')" id="confirm-income-freelance" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
+          </div>
+        </div>
+
+        <!-- Gaming, Lottery & Winnings -->
+        <div class="section-card p-5" id="card-winnings">
+          <button onclick="toggleCard('winnings')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-lg">🎰</div>
+              <div class="text-left">
+                <h3 class="text-sm font-bold text-gray-800">Gaming, Lottery & Winnings</h3>
+                <p class="text-xs text-gray-400">Online gaming, lottery, puzzles, betting</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-3">
+              <span id="winnings-summary-amount" class="text-sm font-bold text-gray-800"></span>
+              <span id="badge-winnings" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span>
+              <svg class="chevron w-5 h-5 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="card-body mt-4 pt-4 border-t">
+            <div class="grid grid-cols-1 gap-3 mb-3">
+              <div><label class="tax-label">Total Winnings</label><input id="tax-m-winnings" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+            <p class="text-[10px] text-gray-400">Flat 30% tax + cess. No deductions. TDS deducted at source if > ₹10,000.</p>
+            <button type="button" onclick="confirmIncomeCard('winnings')" id="confirm-income-winnings" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
           </div>
         </div>
 
@@ -726,6 +885,411 @@
     <div class="sticky bottom-0 bg-white border-t px-5 py-4 flex items-center justify-between gap-3">
       <button type="button" onclick="openAndChat('Verify my salary details — compare Form 16 vs AIS and check if exemptions are correctly applied')" class="text-xs font-semibold text-blue-600 hover:text-blue-800">🤖 Ask Arth to verify</button>
       <button type="button" onclick="saveSalaryDetailAndClose()" class="bg-gray-900 text-white px-6 py-2.5 rounded-xl text-sm font-bold hover:bg-gray-800 transition-colors">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Interest Detail Modal -->
+<div id="interest-detail-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm">
+  <div class="bg-white w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-2xl sm:rounded-3xl overflow-y-auto custom-scrollbar shadow-2xl relative">
+    <!-- Header -->
+    <div class="sticky top-0 bg-white border-b z-10 px-5 py-4 flex items-center justify-between">
+      <div>
+        <h2 class="text-lg font-bold text-gray-900">Interest Income</h2>
+        <p class="text-xs text-gray-400 mt-0.5">Savings Bank, FDs, P2P, Bonds etc.</p>
+      </div>
+      <button onclick="closeInterestDetail()" class="p-2 bg-gray-100 hover:bg-gray-200 rounded-full">
+        <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <!-- Body -->
+    <div class="p-5 sm:p-6 space-y-2">
+      <div class="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
+
+        <!-- 1. Savings Bank -->
+        <div class="salary-accordion-item">
+          <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
+            <div class="flex items-center gap-3">
+              <span class="text-base">🏦</span>
+              <div class="text-left">
+                <span class="text-sm font-bold text-gray-800">Savings Bank Interest</span>
+                <p class="text-[11px] text-gray-400">Savings accounts, Post Office savings</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="int-sum-savings" class="text-xs font-semibold text-gray-600"></span>
+              <svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="sal-accordion-body hidden px-4 pb-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><label class="tax-label">Savings Bank Interest</label><input id="tax-m-savings-interest" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Post Office Savings</label><input id="tax-m-po-savings-interest" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+            <div id="interest-detail-table" class="mt-3"></div>
+            <p class="text-[10px] text-gray-400 mt-2">80TTA deduction (up to ₹10,000) auto-applied for non-seniors</p>
+          </div>
+        </div>
+
+        <!-- 2. Fixed Deposits -->
+        <div class="salary-accordion-item">
+          <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
+            <div class="flex items-center gap-3">
+              <span class="text-base">📜</span>
+              <div class="text-left">
+                <span class="text-sm font-bold text-gray-800">Fixed & Recurring Deposits</span>
+                <p class="text-[11px] text-gray-400">Bank FDs, Post Office FDs, RDs</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="int-sum-fd" class="text-xs font-semibold text-gray-600"></span>
+              <svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="sal-accordion-body hidden px-4 pb-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><label class="tax-label">FD Interest</label><input id="tax-m-fd-interest" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">RD Interest</label><input id="tax-m-rd-interest" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+            <p class="text-[10px] text-gray-400 mt-2">TDS deducted if interest exceeds ₹40,000 (₹50,000 for seniors)</p>
+          </div>
+        </div>
+
+        <!-- 3. P2P & Bonds -->
+        <div class="salary-accordion-item">
+          <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
+            <div class="flex items-center gap-3">
+              <span class="text-base">🔗</span>
+              <div class="text-left">
+                <span class="text-sm font-bold text-gray-800">P2P & Bond Investments</span>
+                <p class="text-[11px] text-gray-400">CredMint, 12% Club, Grip, Jiraaf, WintWealth</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="int-sum-p2p" class="text-xs font-semibold text-gray-600"></span>
+              <svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="sal-accordion-body hidden px-4 pb-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><label class="tax-label">P2P Lending Interest</label><input id="tax-m-p2p-interest" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Bond Interest</label><input id="tax-m-bond-interest" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+            <p class="text-[10px] text-gray-400 mt-2">Fully taxable at slab rate. No 80TTA deduction available.</p>
+          </div>
+        </div>
+
+        <!-- 4. EPF Interest -->
+        <div class="salary-accordion-item">
+          <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
+            <div class="flex items-center gap-3">
+              <span class="text-base">🏛️</span>
+              <div class="text-left">
+                <span class="text-sm font-bold text-gray-800">Provident Fund Interest</span>
+                <p class="text-[11px] text-gray-400">Taxable EPF/RPF interest (contributions > ₹2.5L/yr)</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="int-sum-epf" class="text-xs font-semibold text-gray-600"></span>
+              <svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="sal-accordion-body hidden px-4 pb-4">
+            <div class="grid grid-cols-1 gap-3">
+              <div><label class="tax-label">Taxable EPF Interest</label><input id="tax-m-epf-interest" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+            <p class="text-[10px] text-gray-400 mt-2">Only taxable if annual EPF contribution exceeds ₹2.5 lakh (post April 2021 rules)</p>
+          </div>
+        </div>
+
+        <!-- 5. IT Refund Interest -->
+        <div class="salary-accordion-item">
+          <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
+            <div class="flex items-center gap-3">
+              <span class="text-base">🧾</span>
+              <div class="text-left">
+                <span class="text-sm font-bold text-gray-800">Interest on IT Refund</span>
+                <p class="text-[11px] text-gray-400">Interest received with income tax refund</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="int-sum-refund" class="text-xs font-semibold text-gray-600"></span>
+              <svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="sal-accordion-body hidden px-4 pb-4">
+            <div class="grid grid-cols-1 gap-3">
+              <div><label class="tax-label">IT Refund Interest</label><input id="tax-m-refund-interest" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+            <p class="text-[10px] text-gray-400 mt-2">Check Form 26AS or AIS — CPC reports this automatically</p>
+          </div>
+        </div>
+
+        <!-- 6. Other Interest -->
+        <div class="salary-accordion-item">
+          <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
+            <div class="flex items-center gap-3">
+              <span class="text-base">📋</span>
+              <div class="text-left">
+                <span class="text-sm font-bold text-gray-800">Any Other Interest</span>
+                <p class="text-[11px] text-gray-400">NSC, personal loans given, etc.</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="int-sum-other" class="text-xs font-semibold text-gray-600"></span>
+              <svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="sal-accordion-body hidden px-4 pb-4">
+            <div class="grid grid-cols-1 gap-3">
+              <div><label class="tax-label">Other Interest Income</label><input id="tax-m-other-interest" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="sticky bottom-0 bg-white border-t px-5 py-4 flex items-center justify-between gap-3">
+      <button type="button" onclick="openAndChat('Review my interest income — check if AIS captured everything and suggest if I\'m missing any sources')" class="text-xs font-semibold text-blue-600 hover:text-blue-800">🤖 Ask Arth to review</button>
+      <button type="button" onclick="saveInterestDetailAndClose()" class="bg-gray-900 text-white px-6 py-2.5 rounded-xl text-sm font-bold hover:bg-gray-800 transition-colors">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Capital Gains Detail Modal -->
+<div id="capgains-detail-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm">
+  <div class="bg-white w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-2xl sm:rounded-3xl overflow-y-auto custom-scrollbar shadow-2xl relative">
+    <!-- Header -->
+    <div class="sticky top-0 bg-white border-b z-10 px-5 py-4 flex items-center justify-between">
+      <div>
+        <h2 class="text-lg font-bold text-gray-900">Capital Gains</h2>
+        <p class="text-xs text-gray-400 mt-0.5">Stocks, Mutual Funds, F&O, Property, Gold</p>
+      </div>
+      <button onclick="closeCapgainsDetail()" class="p-2 bg-gray-100 hover:bg-gray-200 rounded-full">
+        <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <!-- Body -->
+    <div class="p-5 sm:p-6 space-y-2">
+      <div class="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
+
+        <!-- 1. Stocks & Mutual Funds -->
+        <div class="salary-accordion-item">
+          <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
+            <div class="flex items-center gap-3">
+              <span class="text-base">📊</span>
+              <div class="text-left">
+                <span class="text-sm font-bold text-gray-800">Stocks & Mutual Funds</span>
+                <p class="text-[11px] text-gray-400">Equity shares, equity & debt MFs, ETFs</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="cg-sum-equity" class="text-xs font-semibold text-gray-600"></span>
+              <svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="sal-accordion-body hidden px-4 pb-4">
+            <div class="grid grid-cols-2 gap-3 mb-3">
+              <div><label class="tax-label">Equity STCG (< 1 year)</label><input id="tax-m-equity-stcg" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Equity LTCG (> 1 year)</label><input id="tax-m-equity-ltcg" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">MF STCG</label><input id="tax-m-mf-stcg" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">MF LTCG</label><input id="tax-m-mf-ltcg" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Debt Fund STCG</label><input id="tax-m-debt-stcg" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Debt Fund LTCG</label><input id="tax-m-debt-ltcg" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+            <p class="text-[10px] text-gray-400">STCG taxed at 20%. LTCG exempt up to ₹1.25L, then 12.5%. Import from broker P&L for accurate split.</p>
+          </div>
+        </div>
+
+        <!-- 2. F&O / Derivatives -->
+        <div class="salary-accordion-item">
+          <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
+            <div class="flex items-center gap-3">
+              <span class="text-base">⚡</span>
+              <div class="text-left">
+                <span class="text-sm font-bold text-gray-800">Futures & Options (F&O)</span>
+                <p class="text-[11px] text-gray-400">Derivatives, currency, commodity — treated as business income</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="cg-sum-fno" class="text-xs font-semibold text-gray-600"></span>
+              <svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="sal-accordion-body hidden px-4 pb-4">
+            <div class="grid grid-cols-2 gap-3 mb-3">
+              <div><label class="tax-label">F&O Profit / (Loss)</label><input id="tax-m-fno-profit" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Turnover</label><input id="tax-m-fno-turnover" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+            <p class="text-[10px] text-gray-400">F&O is non-speculative business income. Taxed at slab. Audit required if turnover > ₹10 Cr (or loss claimed with turnover > ₹2 Cr).</p>
+          </div>
+        </div>
+
+        <!-- 3. RSUs / ESOPs -->
+        <div class="salary-accordion-item">
+          <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
+            <div class="flex items-center gap-3">
+              <span class="text-base">🏢</span>
+              <div class="text-left">
+                <span class="text-sm font-bold text-gray-800">RSUs / ESOPs</span>
+                <p class="text-[11px] text-gray-400">Gains from sale of vested stock units</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="cg-sum-rsu" class="text-xs font-semibold text-gray-600"></span>
+              <svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="sal-accordion-body hidden px-4 pb-4">
+            <div class="grid grid-cols-2 gap-3 mb-3">
+              <div><label class="tax-label">Sale Value</label><input id="tax-m-rsu-sale" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">FMV on Vest Date (cost)</label><input id="tax-m-rsu-cost" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+            <div class="flex items-center gap-3 mb-3">
+              <label class="text-xs text-gray-600 font-medium">Holding period from vest date:</label>
+              <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="rsu-holding" id="tax-m-rsu-stcg" value="stcg" checked class="accent-orange-500"><span class="text-xs text-gray-700">< 12 months (STCG)</span></label>
+              <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="rsu-holding" id="tax-m-rsu-ltcg" value="ltcg" class="accent-green-600"><span class="text-xs text-gray-700">≥ 12 months (LTCG)</span></label>
+            </div>
+            <p class="text-[10px] text-gray-400">Perquisite value (FMV on vest − exercise price) is already taxed as salary. Capital gain = Sale price − FMV on vest date.</p>
+          </div>
+        </div>
+
+        <!-- 4. Property / Land -->
+        <div class="salary-accordion-item">
+          <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
+            <div class="flex items-center gap-3">
+              <span class="text-base">🏠</span>
+              <div class="text-left">
+                <span class="text-sm font-bold text-gray-800">Sale of Property</span>
+                <p class="text-[11px] text-gray-400">Land, residential/commercial buildings</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="cg-sum-property" class="text-xs font-semibold text-gray-600"></span>
+              <svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="sal-accordion-body hidden px-4 pb-4">
+            <div class="grid grid-cols-2 gap-3 mb-3">
+              <div><label class="tax-label">Sale Value</label><input id="tax-m-prop-sale" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Purchase Cost</label><input id="tax-m-prop-cost" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Improvement Cost</label><input id="tax-m-prop-improve" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Year of Purchase</label><input id="tax-m-prop-year" type="text" placeholder="e.g. 2015" class="tax-input"></div>
+            </div>
+            <p class="text-[10px] text-gray-400">LTCG if held > 2 years. Indexation benefit available for purchases before July 2024. 54/54EC exemptions may apply.</p>
+          </div>
+        </div>
+
+        <!-- 5. Gold & Others -->
+        <div class="salary-accordion-item">
+          <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
+            <div class="flex items-center gap-3">
+              <span class="text-base">🪙</span>
+              <div class="text-left">
+                <span class="text-sm font-bold text-gray-800">Gold, Jewellery & Others</span>
+                <p class="text-[11px] text-gray-400">Physical gold, SGBs, digital gold, collectibles</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="cg-sum-gold" class="text-xs font-semibold text-gray-600"></span>
+              <svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="sal-accordion-body hidden px-4 pb-4">
+            <div class="grid grid-cols-2 gap-3 mb-3">
+              <div><label class="tax-label">Sale Value</label><input id="tax-m-gold-sale" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Purchase Cost</label><input id="tax-m-gold-cost" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Year of Purchase</label><input id="tax-m-gold-year" type="text" placeholder="e.g. 2020" class="tax-input"></div>
+            </div>
+            <p class="text-[10px] text-gray-400">SGB redemption at maturity is exempt. Physical gold LTCG after 2 years (now 12.5% without indexation).</p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="sticky bottom-0 bg-white border-t px-5 py-4 flex items-center justify-between gap-3">
+      <button type="button" onclick="openAndChat('Review my capital gains — verify STCG vs LTCG split, check if grandfathering or exemptions apply')" class="text-xs font-semibold text-blue-600 hover:text-blue-800">🤖 Ask Arth to review</button>
+      <button type="button" onclick="saveCapgainsDetailAndClose()" class="bg-gray-900 text-white px-6 py-2.5 rounded-xl text-sm font-bold hover:bg-gray-800 transition-colors">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- House Property Detail Modal -->
+<div id="house-detail-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm">
+  <div class="bg-white w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-2xl sm:rounded-3xl overflow-y-auto custom-scrollbar shadow-2xl relative">
+    <!-- Header -->
+    <div class="sticky top-0 bg-white border-b z-10 px-5 py-4 flex items-center justify-between">
+      <div>
+        <h2 class="text-lg font-bold text-gray-900">House Property</h2>
+        <p class="text-xs text-gray-400 mt-0.5">Income from House Property — Schedule HP</p>
+      </div>
+      <button onclick="closeHouseDetail()" class="p-2 bg-gray-100 hover:bg-gray-200 rounded-full">
+        <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <!-- Body — dynamically rendered -->
+    <div class="p-5 sm:p-6 space-y-3">
+      <div id="hp-properties-list" class="space-y-3">
+        <!-- Property cards rendered by JS -->
+      </div>
+
+      <!-- Add property buttons -->
+      <div class="flex gap-3 pt-2">
+        <button type="button" onclick="_addHouseProperty('self_occupied')" class="flex-1 py-2.5 text-xs font-bold text-indigo-600 hover:text-indigo-800 border border-indigo-200 rounded-lg hover:bg-indigo-50 transition-colors">+ Self-Occupied Property</button>
+        <button type="button" onclick="_addHouseProperty('let_out')" class="flex-1 py-2.5 text-xs font-bold text-indigo-600 hover:text-indigo-800 border border-indigo-200 rounded-lg hover:bg-indigo-50 transition-colors">+ Rented Property</button>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="sticky bottom-0 bg-white border-t px-5 py-4 flex items-center justify-between gap-3">
+      <button type="button" onclick="openAndChat('Review my house property income — check if deductions are correctly applied and any HRA + home loan conflict')" class="text-xs font-semibold text-blue-600 hover:text-blue-800">🤖 Ask Arth to review</button>
+      <button type="button" onclick="saveHouseDetailAndClose()" class="bg-gray-900 text-white px-6 py-2.5 rounded-xl text-sm font-bold hover:bg-gray-800 transition-colors">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Dividend Detail Modal -->
+<div id="dividend-detail-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm">
+  <div class="bg-white w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-2xl sm:rounded-3xl overflow-y-auto custom-scrollbar shadow-2xl relative">
+    <!-- Header -->
+    <div class="sticky top-0 bg-white border-b z-10 px-5 py-4 flex items-center justify-between">
+      <div>
+        <h2 class="text-lg font-bold text-gray-900">Dividend Income</h2>
+        <p class="text-xs text-gray-400 mt-0.5">From stocks, mutual funds, REITs — taxable at slab rate</p>
+      </div>
+      <button onclick="closeDividendDetail()" class="p-2 bg-gray-100 hover:bg-gray-200 rounded-full">
+        <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <!-- Body -->
+    <div class="p-5 sm:p-6 space-y-4">
+      <div>
+        <label class="tax-label">Total Dividend Income</label>
+        <input id="tax-m-dividend" type="text" placeholder="₹" class="tax-input">
+        <p class="text-[10px] text-gray-400 mt-1">TDS deducted at 10% if dividend from a single company exceeds ₹5,000.</p>
+      </div>
+
+      <!-- Company-wise breakdown from AIS -->
+      <div>
+        <h3 class="text-xs font-bold text-gray-700 uppercase tracking-wide mb-2">Company-wise Breakdown (from AIS)</h3>
+        <div id="dividend-detail-table" class="bg-gray-50 rounded-lg border border-gray-200 p-3">
+          <p class="text-xs text-gray-400 italic">No breakdown available. Total will be used.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="sticky bottom-0 bg-white border-t px-5 py-4 flex items-center justify-between gap-3">
+      <button type="button" onclick="openAndChat('Check my dividend income — is AIS complete? Any TDS to claim credit for?')" class="text-xs font-semibold text-blue-600 hover:text-blue-800">🤖 Ask Arth to review</button>
+      <button type="button" onclick="saveDividendDetailAndClose()" class="bg-gray-900 text-white px-6 py-2.5 rounded-xl text-sm font-bold hover:bg-gray-800 transition-colors">Done</button>
     </div>
   </div>
 </div>

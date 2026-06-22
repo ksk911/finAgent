@@ -126,6 +126,9 @@ def _build_income_deductions(filing: TaxFiling, regime: TaxRegime) -> dict:
     """ITR1_IncomeDeductions — the core income and deductions schedule."""
     salary = filing.salary
     other = filing.other_income
+    interest = filing.interest_income
+    dividends = filing.dividend_income
+    hp = filing.house_property
     deductions = filing.deductions
 
     # --- Gross Salary ---
@@ -155,40 +158,25 @@ def _build_income_deductions(filing: TaxFiling, regime: TaxRegime) -> dict:
     income_from_sal = max(0, net_salary - deduction_us16)
 
     # --- House Property ---
-    # Build property details if rental income exists
-    property_details = []
-    total_hp_income = 0
+    total_hp_income = int(hp.net_income) if hp.properties else 0
 
-    if other.rental_income > 0 or deductions.home_loan_interest > 0:
-        net_rental = other.rental_income - other.rental_municipal_tax
-        if regime == TaxRegime.NEW:
-            hp_std_deduction = 0
-        else:
-            hp_std_deduction = int(0.30 * max(0, net_rental))
-        hp_interest = min(int(deductions.home_loan_interest), 200000) if regime == TaxRegime.OLD else 0
-        total_hp_income = int(net_rental) - hp_std_deduction - hp_interest
-    elif deductions.home_loan_interest > 0 and regime == TaxRegime.OLD:
-        # Self-occupied property with no rental income but home loan interest
+    if not hp.properties and deductions.home_loan_interest > 0 and regime == TaxRegime.OLD:
+        # Self-occupied property with no rental income but home loan interest (old style)
         hp_interest = min(int(deductions.home_loan_interest), 200000)
         total_hp_income = -hp_interest
 
     # --- Income from Other Sources ---
     other_src_items = []
-    if other.savings_interest > 0:
-        other_src_items.append({"OthSrcNatureDesc": "SAV", "OthSrcOthAmount": int(other.savings_interest)})
-    if other.fd_interest > 0:
-        other_src_items.append({"OthSrcNatureDesc": "IFD", "OthSrcOthAmount": int(other.fd_interest)})
-    if other.rd_interest > 0:
-        other_src_items.append({"OthSrcNatureDesc": "IFD", "OthSrcOthAmount": int(other.rd_interest)})
-    if other.dividend_income > 0:
-        other_src_items.append({"OthSrcNatureDesc": "DIV", "OthSrcOthAmount": int(other.dividend_income)})
+    if interest.savings_interest > 0:
+        other_src_items.append({"OthSrcNatureDesc": "SAV", "OthSrcOthAmount": int(interest.savings_interest + interest.po_savings_interest)})
+    if interest.fd_interest > 0:
+        other_src_items.append({"OthSrcNatureDesc": "IFD", "OthSrcOthAmount": int(interest.fd_interest + interest.rd_interest)})
+    if dividends.total > 0:
+        other_src_items.append({"OthSrcNatureDesc": "DIV", "OthSrcOthAmount": int(dividends.total)})
     if other.other_sources > 0:
         other_src_items.append({"OthSrcNatureDesc": "OTH", "OthSrcOthAmount": int(other.other_sources)})
 
-    income_oth_src = int(
-        other.savings_interest + other.fd_interest + other.rd_interest
-        + other.dividend_income + other.other_sources
-    )
+    income_oth_src = int(interest.total + dividends.total + other.other_sources)
 
     # Deduction u/s 57(iia) — family pension (not applicable for most salaried)
     deduction_us57iia = 0

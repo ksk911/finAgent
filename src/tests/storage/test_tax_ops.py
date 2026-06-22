@@ -8,6 +8,7 @@ from finagent.models.tax import (
     SalaryIncome,
     CapitalGains,
     OtherIncome,
+    InterestIncome,
     Deductions,
     TaxComputation,
 )
@@ -73,13 +74,11 @@ def _sample_filing(user_id: int) -> TaxFiling:
             ],
         ),
         other_income=OtherIncome(
+            other_sources=0,
+        ),
+        interest_income=InterestIncome(
             savings_interest=12400,
             fd_interest=38000,
-            rd_interest=0,
-            dividend_income=0,
-            rental_income=0,
-            rental_municipal_tax=0,
-            other_sources=0,
         ),
         deductions=Deductions(
             epf_contribution=96000,

@@ -23,6 +23,7 @@ from finagent.models.tax import (
     ITRForm,
     SalaryIncome,
     OtherIncome,
+    InterestIncome,
     CapitalGains,
     Deductions,
 )
@@ -72,13 +73,11 @@ def _sample_filing() -> TaxFiling:
             equity_transactions=[],
         ),
         other_income=OtherIncome(
+            other_sources=0,
+        ),
+        interest_income=InterestIncome(
             savings_interest=12400,
             fd_interest=38000,
-            rd_interest=0,
-            dividend_income=0,
-            rental_income=0,
-            rental_municipal_tax=0,
-            other_sources=0,
         ),
         deductions=Deductions(
             epf_contribution=96000,
@@ -282,8 +281,8 @@ class TestManualInputEndpoint:
         assert resp.status_code == 200
 
         summary = resp.json()["summary"]
-        assert summary["income"]["other_income"]["savings_interest"] == 15000
-        assert summary["income"]["other_income"]["fd_interest"] == 45000
+        assert summary["income"]["interest_income"]["savings_interest"] == 15000
+        assert summary["income"]["interest_income"]["fd_interest"] == 45000
         assert summary["income"]["capital_gains"]["equity_stcg"] == 12000
 
     def test_manual_input_creates_filing_if_none_exists(self, client):
@@ -297,7 +296,7 @@ class TestManualInputEndpoint:
         # Verify filing now exists
         summary_resp = client.get("/tax/summary/2025-26")
         assert summary_resp.status_code == 200
-        assert summary_resp.json()["summary"]["income"]["other_income"]["fd_interest"] == 20000
+        assert summary_resp.json()["summary"]["income"]["interest_income"]["fd_interest"] == 20000
 
     def test_manual_input_updates_existing_filing(self, client):
         """Manual input updates an existing filing without overwriting other data."""
@@ -313,7 +312,7 @@ class TestManualInputEndpoint:
         summary_resp = client.get("/tax/summary/2026-27")
         summary = summary_resp.json()["summary"]
         assert summary["income"]["salary"]["gross_salary"] == 1800000
-        assert summary["income"]["other_income"]["fd_interest"] == 99000
+        assert summary["income"]["interest_income"]["fd_interest"] == 99000
 
 
 # ---------------------------------------------------------------------------

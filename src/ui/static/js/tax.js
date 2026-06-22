@@ -557,22 +557,20 @@ async function prefillIncomeFields() {
       if (savings) _setIfEmpty('tax-m-savings-interest', _fmtInr(savings));
       if (fd) _setIfEmpty('tax-m-fd-interest', _fmtInr(fd));
       if (rd) _setIfEmpty('tax-m-rd-interest', _fmtInr(rd));
-      // Summary amount
+      // Summary tiles
       const totalInterest = savings + fd + rd;
       const intEl = $('interest-summary-amount');
       if (intEl) intEl.textContent = _inr(totalInterest);
+      const sSav = $('interest-s-savings');
+      if (sSav) sSav.textContent = savings ? _inr(savings) : '—';
+      const sFd = $('interest-s-fd');
+      if (sFd) sFd.textContent = (fd + rd) ? _inr(fd + rd) : '—';
+      const sTta = $('interest-s-80tta');
+      if (sTta && savings > 0) sTta.textContent = _inr(Math.min(savings, 10000));
       // Bank-wise detail table
       _renderDetailTable('interest-detail-table', 'Bank/Payer', 'Amount',
         ais.interest_entries.map(e => [e.payer_name || 'Unknown', _inr(e.interest_amount || 0)]));
       _setBadge('interest', 'Review', 'badge-autofilled');
-
-      if (totalInterest > 0) {
-        flags.push({
-          card: 'interest',
-          severity: 'info',
-          message: `${_inr(totalInterest)} interest from ${ais.interest_entries.length} source(s). Not in Form 16 — report separately.`,
-        });
-      }
     }
 
     // --- Capital Gains (source: AIS) ---
@@ -596,45 +594,43 @@ async function prefillIncomeFields() {
       if (mfLTCG) _setIfEmpty('tax-m-mf-ltcg', _fmtInr(Math.round(mfLTCG)));
       if (debtSTCG) _setIfEmpty('tax-m-debt-stcg', _fmtInr(Math.round(debtSTCG)));
       if (debtLTCG) _setIfEmpty('tax-m-debt-ltcg', _fmtInr(Math.round(debtLTCG)));
-      // Summary amount
-      const totalGain = eqSTCG + eqLTCG + mfSTCG + mfLTCG + debtSTCG + debtLTCG;
+
+      // Summary tiles
+      const totalSTCG = eqSTCG + mfSTCG + debtSTCG;
+      const totalLTCG = eqLTCG + mfLTCG + debtLTCG;
+      const totalGain = totalSTCG + totalLTCG;
       const cgEl = $('capgains-summary-amount');
       if (cgEl) cgEl.textContent = _inr(Math.round(totalGain));
+      const sStcg = $('capgains-s-stcg');
+      if (sStcg) sStcg.textContent = totalSTCG ? _inr(Math.round(totalSTCG)) : '—';
+      const sLtcg = $('capgains-s-ltcg');
+      if (sLtcg) sLtcg.textContent = totalLTCG ? _inr(Math.round(totalLTCG)) : '—';
+      const sNet = $('capgains-s-net');
+      if (sNet) sNet.textContent = totalGain ? _inr(Math.round(totalGain)) : '—';
+
       // Source hint
       const eqCount = ais.capital_gains_entries.filter(e => e.type === 'equity').length;
       const mfCount = ais.capital_gains_entries.filter(e => e.type === 'mf').length;
       const hintEl = $('capgains-source-hint');
       if (hintEl) hintEl.textContent = `${eqCount} equity + ${mfCount} MF transactions`;
       _setBadge('capgains', 'Review', 'badge-autofilled');
-
-      const txnCount = ais.capital_gains_entries.length;
-      flags.push({
-        card: 'capgains',
-        severity: totalGain > 0 ? 'warning' : 'info',
-        message: `${txnCount} transactions. Net gain: ${_inr(Math.round(totalGain))}. STCG/LTCG split is estimated — verify holding periods.`,
-        askArth: 'Review my capital gains from AIS. I have ' + txnCount + ' transactions — help me correctly split STCG vs LTCG and check if grandfathering applies.',
-      });
     }
 
     // --- Dividends (source: AIS) ---
     if (ais && ais.dividend_entries && ais.dividend_entries.length > 0) {
       const totalDiv = ais.dividend_entries.reduce((sum, e) => sum + (e.amount || 0), 0);
       if (totalDiv) _setIfEmpty('tax-m-dividend', _fmtInr(totalDiv));
-      // Summary amount
-      const divEl = $('other-summary-amount');
-      if (divEl) divEl.textContent = _inr(totalDiv);
-      const hintEl = $('other-source-hint');
-      if (hintEl) hintEl.textContent = `${ais.dividend_entries.length} companies`;
+      // Summary tiles
+      const divSummary = $('dividends-summary-amount');
+      if (divSummary) divSummary.textContent = _inr(totalDiv);
+      const sTotal = $('dividends-s-total');
+      if (sTotal) sTotal.textContent = _inr(totalDiv);
+      const sCount = $('dividends-s-count');
+      if (sCount) sCount.textContent = `${ais.dividend_entries.length} companies`;
       // Company-wise detail table
       _renderDetailTable('dividend-detail-table', 'Company', 'Dividend',
         ais.dividend_entries.filter(e => e.amount > 0).map(e => [e.payer_name || 'Unknown', _inr(e.amount)]));
-      _setBadge('other', 'Review', 'badge-autofilled');
-
-      flags.push({
-        card: 'other',
-        severity: 'info',
-        message: `${_inr(totalDiv)} dividend from ${ais.dividend_entries.length} companies. Taxable at slab rate.`,
-      });
+      _setBadge('dividends', 'Review', 'badge-autofilled');
     }
 
     // --- Other entries (foreign remittance, etc.) ---
@@ -680,21 +676,46 @@ function closeSalaryDetail() {
   }
 }
 
-// Close modal on backdrop click or ESC key
+// Close modals on backdrop click or ESC key
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeSalaryDetail();
+  if (e.key === 'Escape') { closeSalaryDetail(); closeInterestDetail(); closeCapgainsDetail(); closeHouseDetail(); closeDividendDetail(); }
 });
 document.addEventListener('click', (e) => {
-  const modal = $('salary-detail-modal');
-  if (modal && e.target === modal) closeSalaryDetail();
+  const salModal = $('salary-detail-modal');
+  if (salModal && e.target === salModal) closeSalaryDetail();
+  const intModal = $('interest-detail-modal');
+  if (intModal && e.target === intModal) closeInterestDetail();
+  const cgModal = $('capgains-detail-modal');
+  if (cgModal && e.target === cgModal) closeCapgainsDetail();
+  const hpModal = $('house-detail-modal');
+  if (hpModal && e.target === hpModal) closeHouseDetail();
+  const divModal = $('dividend-detail-modal');
+  if (divModal && e.target === divModal) closeDividendDetail();
 });
 
-// Accordion toggle for salary detail sections
+// Accordion toggle for detail sections
 function _toggleSalaryAccordion(btn) {
-  const item = btn.closest('.salary-accordion-item');
+  const item = btn.closest('.salary-accordion-item') || btn.closest('.hp-entry');
   if (!item) return;
   const body = item.querySelector('.sal-accordion-body');
   const chev = item.querySelector('.sal-chev');
+  if (!body) return;
+
+  const isOpen = !body.classList.contains('hidden');
+  if (isOpen) {
+    body.classList.add('hidden');
+    if (chev) chev.style.transform = '';
+  } else {
+    body.classList.remove('hidden');
+    if (chev) chev.style.transform = 'rotate(180deg)';
+  }
+}
+
+function _toggleHpAccordion(el) {
+  const item = el.closest('.hp-entry');
+  if (!item) return;
+  const body = item.querySelector('.sal-accordion-body');
+  const chev = el.querySelector('.sal-chev');
   if (!body) return;
 
   const isOpen = !body.classList.contains('hidden');
@@ -750,6 +771,350 @@ function _numVal(id) {
   return parseInt(String(el.value).replace(/[^0-9]/g, '')) || 0;
 }
 
+// --- Interest Detail Modal ---
+
+function openInterestDetail() {
+  const modal = $('interest-detail-modal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+  _updateInterestAccordionSummaries();
+  if (typeof trackEvent === 'function') trackEvent('interest_detail_opened');
+}
+
+function closeInterestDetail() {
+  const modal = $('interest-detail-modal');
+  if (modal) {
+    modal.classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+}
+
+function saveInterestDetailAndClose() {
+  saveAllInputs();
+  closeInterestDetail();
+  _syncInterestSummaryFromDetail();
+}
+
+function _syncInterestSummaryFromDetail() {
+  const savings = _numVal('tax-m-savings-interest') + _numVal('tax-m-po-savings-interest');
+  const fd = _numVal('tax-m-fd-interest') + _numVal('tax-m-rd-interest');
+  const other = _numVal('tax-m-p2p-interest') + _numVal('tax-m-bond-interest') +
+    _numVal('tax-m-epf-interest') + _numVal('tax-m-refund-interest') + _numVal('tax-m-other-interest');
+
+  const sSavings = $('interest-s-savings');
+  if (sSavings) sSavings.textContent = savings ? _inr(savings) : '—';
+  const sFd = $('interest-s-fd');
+  if (sFd) sFd.textContent = fd ? _inr(fd) : '—';
+  const sOther = $('interest-s-other');
+  if (sOther) sOther.textContent = other ? _inr(other) : '—';
+
+  // 80TTA: min(savings interest, 10000)
+  const tta = Math.min(savings, 10000);
+  const sTta = $('interest-s-80tta');
+  if (sTta) sTta.textContent = savings > 0 ? _inr(tta) : '—';
+
+  // Update total on collapsed card header
+  const total = savings + fd + other;
+  const totalEl = $('interest-summary-amount');
+  if (totalEl) totalEl.textContent = total ? _inr(total) : '';
+}
+
+function _updateInterestAccordionSummaries() {
+  const savEl = $('int-sum-savings');
+  const savings = _numVal('tax-m-savings-interest') + _numVal('tax-m-po-savings-interest');
+  if (savEl) savEl.textContent = savings ? _inr(savings) : '';
+
+  const fdEl = $('int-sum-fd');
+  const fd = _numVal('tax-m-fd-interest') + _numVal('tax-m-rd-interest');
+  if (fdEl) fdEl.textContent = fd ? _inr(fd) : '';
+
+  const p2pEl = $('int-sum-p2p');
+  const p2p = _numVal('tax-m-p2p-interest') + _numVal('tax-m-bond-interest');
+  if (p2pEl) p2pEl.textContent = p2p ? _inr(p2p) : '';
+
+  const epfEl = $('int-sum-epf');
+  const epf = _numVal('tax-m-epf-interest');
+  if (epfEl) epfEl.textContent = epf ? _inr(epf) : '';
+
+  const refEl = $('int-sum-refund');
+  const ref = _numVal('tax-m-refund-interest');
+  if (refEl) refEl.textContent = ref ? _inr(ref) : '';
+
+  const othEl = $('int-sum-other');
+  const oth = _numVal('tax-m-other-interest');
+  if (othEl) othEl.textContent = oth ? _inr(oth) : '';
+}
+
+// --- Capital Gains Detail Modal ---
+
+function openCapgainsDetail() {
+  const modal = $('capgains-detail-modal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+  _updateCapgainsAccordionSummaries();
+  if (typeof trackEvent === 'function') trackEvent('capgains_detail_opened');
+}
+
+function closeCapgainsDetail() {
+  const modal = $('capgains-detail-modal');
+  if (modal) {
+    modal.classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+}
+
+function saveCapgainsDetailAndClose() {
+  saveAllInputs();
+  closeCapgainsDetail();
+  _syncCapgainsSummaryFromDetail();
+}
+
+function _syncCapgainsSummaryFromDetail() {
+  const stcg = _numVal('tax-m-equity-stcg') + _numVal('tax-m-mf-stcg') + _numVal('tax-m-debt-stcg');
+  const ltcg = _numVal('tax-m-equity-ltcg') + _numVal('tax-m-mf-ltcg') + _numVal('tax-m-debt-ltcg');
+  const fno = _numVal('tax-m-fno-profit');
+  const net = stcg + ltcg + fno;
+
+  const sStcg = $('capgains-s-stcg');
+  if (sStcg) sStcg.textContent = stcg ? _inr(stcg) : '—';
+  const sLtcg = $('capgains-s-ltcg');
+  if (sLtcg) sLtcg.textContent = ltcg ? _inr(ltcg) : '—';
+  const sFno = $('capgains-s-fno');
+  if (sFno) sFno.textContent = fno ? _inr(fno) : '—';
+  const sNet = $('capgains-s-net');
+  if (sNet) sNet.textContent = net ? _inr(net) : '—';
+
+  const totalEl = $('capgains-summary-amount');
+  if (totalEl) totalEl.textContent = net ? _inr(net) : '';
+}
+
+function _updateCapgainsAccordionSummaries() {
+  const eqEl = $('cg-sum-equity');
+  const eq = _numVal('tax-m-equity-stcg') + _numVal('tax-m-equity-ltcg') +
+    _numVal('tax-m-mf-stcg') + _numVal('tax-m-mf-ltcg') +
+    _numVal('tax-m-debt-stcg') + _numVal('tax-m-debt-ltcg');
+  if (eqEl) eqEl.textContent = eq ? _inr(eq) : '';
+
+  const fnoEl = $('cg-sum-fno');
+  const fno = _numVal('tax-m-fno-profit');
+  if (fnoEl) fnoEl.textContent = fno ? _inr(fno) : '';
+
+  const rsuEl = $('cg-sum-rsu');
+  const rsuSale = _numVal('tax-m-rsu-sale');
+  const rsuCost = _numVal('tax-m-rsu-cost');
+  const rsuGain = rsuSale - rsuCost;
+  if (rsuEl) rsuEl.textContent = rsuSale ? _inr(rsuGain) : '';
+
+  const propEl = $('cg-sum-property');
+  const propSale = _numVal('tax-m-prop-sale');
+  const propCost = _numVal('tax-m-prop-cost');
+  const propGain = propSale - propCost - _numVal('tax-m-prop-improve');
+  if (propEl) propEl.textContent = propSale ? _inr(propGain) : '';
+
+  const goldEl = $('cg-sum-gold');
+  const goldSale = _numVal('tax-m-gold-sale');
+  const goldCost = _numVal('tax-m-gold-cost');
+  if (goldEl) goldEl.textContent = goldSale ? _inr(goldSale - goldCost) : '';
+}
+
+// --- House Property Detail Modal ---
+
+let _houseProperties = []; // in-memory list of property entries
+
+function openHouseDetail() {
+  const modal = $('house-detail-modal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+  // If empty, seed with one self-occupied placeholder
+  if (_houseProperties.length === 0) {
+    _loadHousePropertiesFromDOM();
+  }
+  _renderHouseProperties();
+  if (typeof trackEvent === 'function') trackEvent('house_detail_opened');
+}
+
+function closeHouseDetail() {
+  const modal = $('house-detail-modal');
+  if (modal) {
+    modal.classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+}
+
+function saveHouseDetailAndClose() {
+  _collectHousePropertiesFromDOM();
+  // Save to backend
+  const payload = { house_properties: _houseProperties };
+  fetch('/tax/house-property/2026-27', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }).catch(() => {});
+  closeHouseDetail();
+  _syncHouseSummaryFromDetail();
+}
+
+function _addHouseProperty(type) {
+  _houseProperties.push({ property_type: type, address: '', ownership_pct: 100 });
+  _renderHouseProperties();
+}
+
+function _removeHouseProperty(idx) {
+  _houseProperties.splice(idx, 1);
+  _renderHouseProperties();
+}
+
+function _loadHousePropertiesFromDOM() {
+  // Try loading from existing fields (first open — backward compat)
+  // If nothing saved yet, start empty
+  _houseProperties = [];
+}
+
+function _collectHousePropertiesFromDOM() {
+  const list = $('hp-properties-list');
+  if (!list) return;
+  _houseProperties = [];
+  list.querySelectorAll('.hp-entry').forEach(card => {
+    const type = card.dataset.type;
+    const idx = card.dataset.idx;
+    const entry = { property_type: type };
+    card.querySelectorAll('[data-field]').forEach(inp => {
+      entry[inp.dataset.field] = inp.value || '';
+    });
+    // Convert numeric fields
+    ['ownership_pct', 'annual_rent', 'municipal_tax', 'loan_interest', 'pre_construction_interest'].forEach(f => {
+      if (entry[f]) entry[f] = parseFloat(String(entry[f]).replace(/[^0-9.]/g, '')) || 0;
+    });
+    _houseProperties.push(entry);
+  });
+}
+
+function _renderHouseProperties() {
+  const list = $('hp-properties-list');
+  if (!list) return;
+
+  if (_houseProperties.length === 0) {
+    list.innerHTML = '<p class="text-sm text-gray-400 italic text-center py-6">No properties added. Use the buttons below to add.</p>';
+    return;
+  }
+
+  let html = '';
+  _houseProperties.forEach((p, idx) => {
+    const isSelf = p.property_type === 'self_occupied';
+    const icon = isSelf ? '🏡' : '🏢';
+    const title = isSelf ? 'Self-Occupied Property' : 'Rented Out Property';
+    const subtitle = isSelf ? 'Not given on rent' : 'Given on rent — income taxable';
+
+    html += `<div class="hp-entry border border-gray-200 rounded-xl overflow-hidden" data-type="${p.property_type}" data-idx="${idx}">
+      <div class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors cursor-pointer" onclick="_toggleHpAccordion(this)">
+        <div class="flex items-center gap-3">
+          <span class="text-base">${icon}</span>
+          <div class="text-left">
+            <span class="text-sm font-bold text-gray-800">${title}</span>
+            <p class="text-[11px] text-gray-400">${p.address || subtitle}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="event.stopPropagation(); _removeHouseProperty(${idx})" class="text-gray-300 hover:text-red-500 text-xs p-1" title="Remove">✕</button>
+          <svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        </div>
+      </div>
+      <div class="sal-accordion-body hidden px-4 pb-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+          <div><label class="tax-label">Property Address</label><input data-field="address" type="text" placeholder="Address" class="tax-input" value="${esc(p.address || '')}"></div>
+          <div><label class="tax-label">Your Ownership %</label><input data-field="ownership_pct" type="text" placeholder="100" class="tax-input" value="${p.ownership_pct || 100}"></div>
+          ${isSelf ? `
+          <div><label class="tax-label">Co-owner Name</label><input data-field="coowner" type="text" placeholder="Name (if co-owned)" class="tax-input" value="${esc(p.coowner || '')}"></div>
+          <div><label class="tax-label">Co-owner PAN</label><input data-field="coowner_pan" type="text" placeholder="PAN" class="tax-input" value="${esc(p.coowner_pan || '')}"></div>
+          ` : `
+          <div><label class="tax-label">Tenant Name</label><input data-field="tenant" type="text" placeholder="Tenant" class="tax-input" value="${esc(p.tenant || '')}"></div>
+          <div><label class="tax-label">Tenant PAN</label><input data-field="tenant_pan" type="text" placeholder="PAN" class="tax-input" value="${esc(p.tenant_pan || '')}"></div>
+          <div><label class="tax-label">Annual Rent Received</label><input data-field="annual_rent" type="text" placeholder="₹" class="tax-input" value="${p.annual_rent ? _fmtInr(p.annual_rent) : ''}"></div>
+          <div><label class="tax-label">Municipal Tax Paid</label><input data-field="municipal_tax" type="text" placeholder="₹" class="tax-input" value="${p.municipal_tax ? _fmtInr(p.municipal_tax) : ''}"></div>
+          `}
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+          <div><label class="tax-label">Home Loan Interest (Sec 24b)</label><input data-field="loan_interest" type="text" placeholder="₹${isSelf ? ' (max ₹2L)' : ' (no cap)'}" class="tax-input" value="${p.loan_interest ? _fmtInr(p.loan_interest) : ''}"></div>
+          <div><label class="tax-label">Pre-construction Interest</label><input data-field="pre_construction_interest" type="text" placeholder="₹ (1/5th per year)" class="tax-input" value="${p.pre_construction_interest ? _fmtInr(p.pre_construction_interest) : ''}"></div>
+          <div><label class="tax-label">Lender Name</label><input data-field="lender_name" type="text" placeholder="Bank / HFC" class="tax-input" value="${esc(p.lender_name || '')}"></div>
+          <div><label class="tax-label">Lender PAN</label><input data-field="lender_pan" type="text" placeholder="Required if interest > ₹50K" class="tax-input" value="${esc(p.lender_pan || '')}"></div>
+          ${isSelf ? `<div><label class="tax-label">Loan Start Date</label><input data-field="loan_date" type="date" class="tax-input" value="${esc(p.loan_date || '')}"></div>` : ''}
+        </div>
+        <p class="text-[10px] text-gray-400">${isSelf
+          ? 'Annual value = ₹0. Interest deduction capped at ₹2,00,000 (₹30,000 if loan before April 1999).'
+          : 'Net = Rent − Municipal Tax − 30% Std Deduction − Loan Interest. No cap on interest.'}</p>
+      </div>
+    </div>`;
+  });
+
+  list.innerHTML = html;
+}
+
+function _syncHouseSummaryFromDetail() {
+  _collectHousePropertiesFromDOM();
+  let totalRent = 0, totalInterest = 0, netIncome = 0;
+  _houseProperties.forEach(p => {
+    const interest = (p.loan_interest || 0) + ((p.pre_construction_interest || 0) / 5);
+    totalInterest += interest;
+    if (p.property_type === 'let_out') {
+      totalRent += (p.annual_rent || 0);
+      const nav = Math.max(0, (p.annual_rent || 0) - (p.municipal_tax || 0));
+      netIncome += nav - (nav * 0.3) - interest;
+    } else {
+      netIncome += -Math.min(interest, 200000);
+    }
+  });
+
+  const sRental = $('house-s-rental');
+  if (sRental) sRental.textContent = totalRent ? _inr(totalRent) : '—';
+  const sInterest = $('house-s-interest');
+  if (sInterest) sInterest.textContent = totalInterest ? _inr(Math.round(totalInterest)) : '—';
+  const sNet = $('house-s-net');
+  if (sNet) sNet.textContent = _houseProperties.length ? _inr(Math.round(netIncome)) : '—';
+  const totalEl = $('house-summary-amount');
+  if (totalEl) totalEl.textContent = _houseProperties.length ? _inr(Math.round(netIncome)) : '';
+}
+
+function _updateHouseAccordionSummaries() {
+  // No-op — summaries are on the property cards themselves
+}
+
+// --- Dividend Detail Modal ---
+
+function openDividendDetail() {
+  const modal = $('dividend-detail-modal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+  if (typeof trackEvent === 'function') trackEvent('dividend_detail_opened');
+}
+
+function closeDividendDetail() {
+  const modal = $('dividend-detail-modal');
+  if (modal) {
+    modal.classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+}
+
+function saveDividendDetailAndClose() {
+  saveAllInputs();
+  closeDividendDetail();
+  // Update summary tiles
+  const total = _numVal('tax-m-dividend');
+  const sTotal = $('dividends-s-total');
+  if (sTotal) sTotal.textContent = total ? _inr(total) : '—';
+  const totalEl = $('dividends-summary-amount');
+  if (totalEl) totalEl.textContent = total ? _inr(total) : '';
+}
+
 function saveSalaryDetailAndClose() {
   // Save all salary fields to backend
   saveAllInputs();
@@ -779,8 +1144,28 @@ const _incomeVerifyPrompts = {
   other: "I'm confirming my dividend and other income. Please verify: " +
     "1) Is dividend income complete per AIS? " +
     "2) Any TDS already deducted on dividends? " +
-    "3) Is rental income correctly computed (standard 30% deduction)? " +
-    "4) Anything missing that should be reported?",
+    "3) Anything missing that should be reported?",
+  dividends: "I'm confirming my dividend income. Please verify: " +
+    "1) Is AIS dividend data complete? " +
+    "2) Any TDS already deducted? " +
+    "3) Any mutual fund dividends missing?",
+  crypto: "I'm confirming my crypto/VDA income. Please verify: " +
+    "1) Is the cost of acquisition correct? " +
+    "2) Are all transfers/sales captured? " +
+    "3) Is 30% flat rate + 1% TDS accounted for?",
+  freelance: "I'm confirming my freelance/side income. Please verify: " +
+    "1) Should I use 44ADA presumptive taxation (50% profit)? " +
+    "2) Are my gross receipts below ₹75L? " +
+    "3) Any TDS deducted by clients that I should claim credit for?",
+  winnings: "I'm confirming my gaming/lottery winnings. Please verify: " +
+    "1) Is 30% flat tax applicable? " +
+    "2) Was TDS already deducted at source? " +
+    "3) Should these be reported under Schedule OS?",
+  house: "I'm confirming my house property details. Please verify: " +
+    "1) Is the self-occupied property loan interest within ₹2L limit? " +
+    "2) For rented property, is 30% standard deduction applied correctly? " +
+    "3) Any conflict between HRA exemption claimed in salary and home loan interest? " +
+    "4) Am I claiming the right ownership percentage?",
 };
 
 function confirmIncomeCard(cardId) {
@@ -1104,33 +1489,58 @@ function _setIfEmpty(id, val) {
 async function saveAllInputs() {
   const body = {};
   const fields = {
+    // Salary
     employer_name: 'tax-f-employer-name', employer_tan: 'tax-f-employer-tan',
-    gross_salary: 'tax-f-gross-salary', hra_exemption: 'tax-f-hra-exemption',
-    lta_exemption: 'tax-f-lta-exemption', standard_deduction: 'tax-f-standard-deduction',
-    professional_tax: 'tax-f-professional-tax', tds_deducted: 'tax-f-tds-deducted',
-    tds_deposited: 'tax-f-tds-deposited',
+    gross_salary: 'tax-f-gross-salary', perquisites: 'tax-f-perquisites',
+    profits_in_lieu: 'tax-f-profits-lieu',
+    hra_exemption: 'tax-f-hra-exemption', lta_exemption: 'tax-f-lta-exemption',
+    other_exemptions: 'tax-f-other-exempt',
+    standard_deduction: 'tax-f-standard-deduction',
+    professional_tax: 'tax-f-professional-tax', entertainment_allowance: 'tax-f-entertainment',
+    tds_deducted: 'tax-f-tds-deducted', tds_deposited: 'tax-f-tds-deposited',
+    // Interest Income
+    savings_interest: 'tax-m-savings-interest', po_savings_interest: 'tax-m-po-savings-interest',
+    fd_interest: 'tax-m-fd-interest', rd_interest: 'tax-m-rd-interest',
+    p2p_interest: 'tax-m-p2p-interest', bond_interest: 'tax-m-bond-interest',
+    epf_interest: 'tax-m-epf-interest', refund_interest: 'tax-m-refund-interest',
+    other_interest: 'tax-m-other-interest',
+    // Capital Gains
+    equity_stcg: 'tax-m-equity-stcg', equity_ltcg: 'tax-m-equity-ltcg',
+    mf_stcg: 'tax-m-mf-stcg', mf_ltcg: 'tax-m-mf-ltcg',
+    debt_stcg: 'tax-m-debt-stcg', debt_ltcg: 'tax-m-debt-ltcg',
+    fno_profit: 'tax-m-fno-profit', fno_turnover: 'tax-m-fno-turnover',
+    rsu_sale: 'tax-m-rsu-sale', rsu_cost: 'tax-m-rsu-cost',
+    property_sale: 'tax-m-prop-sale', property_cost: 'tax-m-prop-cost',
+    property_improvement: 'tax-m-prop-improve', property_year: 'tax-m-prop-year',
+    gold_sale: 'tax-m-gold-sale', gold_cost: 'tax-m-gold-cost', gold_year: 'tax-m-gold-year',
+    // Other Income
+    dividend_income: 'tax-m-dividend',
+    crypto_sale: 'tax-m-crypto-sale', crypto_cost: 'tax-m-crypto-cost',
+    freelance_receipts: 'tax-m-freelance-receipts', freelance_expenses: 'tax-m-freelance-expenses',
+    winnings: 'tax-m-winnings',
+    other_sources: 'tax-m-other-sources',
+    // Deductions (Chapter VI-A)
     epf_contribution: 'tax-f-epf', ppf_contribution: 'tax-f-ppf',
     elss_investment: 'tax-f-elss', life_insurance: 'tax-f-lic',
     home_loan_principal: 'tax-f-hlp', nps_additional: 'tax-f-nps',
     self_premium: 'tax-f-80d-self', parents_premium: 'tax-f-80d-parents',
     education_loan_interest: 'tax-f-80e', donations_100_pct: 'tax-f-80g-100',
     donations_50_pct: 'tax-f-80g-50', home_loan_interest: 'tax-f-hli',
-    savings_interest: 'tax-m-savings-interest', fd_interest: 'tax-m-fd-interest',
-    rd_interest: 'tax-m-rd-interest', dividend_income: 'tax-m-dividend',
-    rental_income: 'tax-m-rental-income', other_sources: 'tax-m-other-sources',
-    equity_stcg: 'tax-m-equity-stcg', equity_ltcg: 'tax-m-equity-ltcg',
-    debt_stcg: 'tax-m-debt-stcg', debt_ltcg: 'tax-m-debt-ltcg',
   };
+  const stringFields = ['employer_name', 'employer_tan', 'property_year', 'gold_year'];
   for (const [f, id] of Object.entries(fields)) {
     const el = $(id);
     if (!el || !el.value) continue;
-    if (f === 'employer_name' || f === 'employer_tan') {
+    if (stringFields.includes(f)) {
       if (el.value.trim()) body[f] = el.value.trim();
     } else {
       const n = parseFloat(el.value.replace(/[^0-9]/g, ''));
       if (n > 0) body[f] = n;
     }
   }
+  // RSU holding period (radio button)
+  const rsuLtcgRadio = $('tax-m-rsu-ltcg');
+  if (rsuLtcgRadio) body.rsu_is_ltcg = rsuLtcgRadio.checked;
   if (Object.keys(body).length > 0) {
     await fetch('/tax/manual-input/2026-27', {
       method: 'POST',

@@ -32,6 +32,9 @@ def compute(filing: TaxFiling, slabs: dict) -> TaxComputation:
     salary = filing.salary
     cg = filing.capital_gains
     other = filing.other_income
+    interest = filing.interest_income
+    dividends = filing.dividend_income
+    hp = filing.house_property
     deductions = filing.deductions
 
     # --- Gross Salary ---
@@ -46,16 +49,13 @@ def compute(filing: TaxFiling, slabs: dict) -> TaxComputation:
     net_salary = max(0, gross_salary - standard_deduction)
 
     # --- Other Income ---
-    # No 30% standard deduction on rental income in new regime
-    net_rental = other.rental_income - other.rental_municipal_tax
-    taxable_rental = max(0, net_rental)
+    # House property: no 30% standard deduction in new regime
+    taxable_rental = hp.net_income if hp.properties else 0
 
     other_income = (
-        other.savings_interest
-        + other.fd_interest
-        + other.rd_interest
-        + other.dividend_income
-        + taxable_rental
+        interest.total
+        + dividends.total
+        + max(0, taxable_rental)
         + other.other_sources
     )
 

@@ -60,13 +60,35 @@ class CapitalGains:
     equity_ltcg: float = 0  # Long-term (≥ 12 months) @ 12.5%
     equity_ltcg_exempt: float = 0  # First ₹1.25L exempt
 
+    # Mutual Funds (separate from direct equity for reporting)
+    mf_stcg: float = 0
+    mf_ltcg: float = 0
+
     # Debt MF — taxed at slab rate
     debt_stcg: float = 0
     debt_ltcg: float = 0
 
+    # F&O / Derivatives — non-speculative business income
+    fno_profit: float = 0  # Net profit (or loss as negative)
+    fno_turnover: float = 0  # For audit threshold check
+
+    # RSU / ESOP capital gains
+    rsu_sale: float = 0  # Sale value
+    rsu_cost: float = 0  # FMV on vest date (cost basis)
+    rsu_is_ltcg: bool = False  # True if held > 12 months from vest date
+
     # Property
+    property_sale: float = 0
+    property_cost: float = 0
+    property_improvement: float = 0
+    property_year: str = ""  # Year of purchase
     property_stcg: float = 0
     property_ltcg: float = 0
+
+    # Gold & Others
+    gold_sale: float = 0
+    gold_cost: float = 0
+    gold_year: str = ""  # Year of purchase for STCG/LTCG determination (LTCG if > 2 years)
 
     # Grandfathering (for pre-2018 equity)
     grandfathered_amount: float = 0
@@ -76,16 +98,162 @@ class CapitalGains:
 
 
 @dataclass
-class OtherIncome:
-    """Interest, dividends, rental, etc."""
+class InterestIncome:
+    """Interest income — Schedule OS, eligible for 80TTA/80TTB."""
 
-    savings_interest: float = 0  # 80TTA deduction up to ₹10K
+    # Savings (80TTA/80TTB eligible)
+    savings_interest: float = 0
+    po_savings_interest: float = 0
+
+    # Fixed/Recurring Deposits
     fd_interest: float = 0
     rd_interest: float = 0
-    dividend_income: float = 0  # Taxable from FY 2020-21
-    rental_income: float = 0
-    rental_municipal_tax: float = 0
-    other_sources: float = 0
+
+    # P2P & Bonds (fully taxable, no 80TTA)
+    p2p_interest: float = 0
+    bond_interest: float = 0
+
+    # EPF (taxable portion post-2021 for contributions > ₹2.5L)
+    epf_interest: float = 0
+
+    # IT Refund
+    refund_interest: float = 0
+
+    # Other
+    other_interest: float = 0
+
+    @property
+    def total(self) -> float:
+        return (self.savings_interest + self.po_savings_interest +
+                self.fd_interest + self.rd_interest +
+                self.p2p_interest + self.bond_interest +
+                self.epf_interest + self.refund_interest + self.other_interest)
+
+    @property
+    def tta_eligible(self) -> float:
+        """Amount eligible for 80TTA deduction (savings only)."""
+        return self.savings_interest + self.po_savings_interest
+
+
+@dataclass
+class DividendIncome:
+    """Dividend income — Schedule OS, taxable at slab rate."""
+
+    total: float = 0  # From stocks, MFs, REITs
+
+
+@dataclass
+class WinningsIncome:
+    """Lottery, gaming, betting — Schedule OS, Sec 115BB, flat 30%."""
+
+    total: float = 0
+
+
+@dataclass
+class OtherIncome:
+    """Catch-all for any other income under Schedule OS."""
+
+    other_sources: float = 0  # Gifts > ₹50K, family pension, etc.
+
+
+@dataclass
+class CryptoIncome:
+    """Virtual Digital Assets (VDA) — Schedule VDA in ITR.
+
+    Flat 30% tax on gains. No deductions except cost of acquisition.
+    No set-off against other income. 1% TDS on transfers > ₹50K.
+    """
+
+    sale_value: float = 0  # Total sale/transfer value
+    cost_of_acquisition: float = 0  # Purchase cost (only deduction allowed)
+
+    @property
+    def taxable_gain(self) -> float:
+        return max(0, self.sale_value - self.cost_of_acquisition)
+
+
+@dataclass
+class FreelanceIncome:
+    """Professional/Business income — Schedule BP (44ADA presumptive).
+
+    For salaried users with side income from consulting, tutoring, content creation.
+    Under 44ADA: 50% of gross receipts is deemed profit if receipts < ₹75L.
+    """
+
+    gross_receipts: float = 0
+    expenses: float = 0  # Only relevant if NOT using presumptive (44ADA)
+    use_presumptive: bool = True  # Default to 44ADA
+
+    @property
+    def taxable_profit(self) -> float:
+        if self.use_presumptive:
+            return self.gross_receipts * 0.5  # 50% deemed profit under 44ADA
+        return max(0, self.gross_receipts - self.expenses)
+
+
+@dataclass
+class HousePropertyEntry:
+    """A single house property — self-occupied or let-out."""
+
+    property_type: str = "self_occupied"  # "self_occupied" | "let_out"
+    address: str = ""
+    ownership_pct: float = 100
+    coowner: str = ""
+    coowner_pan: str = ""
+
+    # Rental (only for let_out)
+    tenant: str = ""
+    tenant_pan: str = ""
+    annual_rent: float = 0
+    municipal_tax: float = 0
+
+    # Loan details
+    loan_interest: float = 0  # Sec 24(b): max ₹2L for self-occupied, no cap for let-out
+    pre_construction_interest: float = 0  # Claimed over 5 years
+    lender_name: str = ""
+    lender_pan: str = ""
+    loan_date: str = ""  # YYYY-MM-DD
+
+    @property
+    def net_income(self) -> float:
+        """Compute net income for this property."""
+        if self.property_type == "self_occupied":
+            # Annual value = 0, only loss from interest (capped at ₹2L)
+            return -min(self.loan_interest + (self.pre_construction_interest / 5), 200000)
+        else:
+            # Let-out: NAV = Rent - Municipal Tax, then 30% std deduction
+            nav = max(0, self.annual_rent - self.municipal_tax)
+            std_deduction = nav * 0.30
+            total_interest = self.loan_interest + (self.pre_construction_interest / 5)
+            return nav - std_deduction - total_interest
+
+
+@dataclass
+class HouseProperty:
+    """All house properties for a taxpayer — ITR Schedule HP."""
+
+    properties: list[HousePropertyEntry] = field(default_factory=list)
+
+    @property
+    def net_income(self) -> float:
+        """Total net income from all house properties."""
+        return sum(p.net_income for p in self.properties)
+
+    # Legacy compat fields — used by old code paths
+    # These map to the first self-occupied and first let-out property
+    @property
+    def self_loan_interest(self) -> float:
+        for p in self.properties:
+            if p.property_type == "self_occupied":
+                return p.loan_interest
+        return 0
+
+    @property
+    def rent_annual(self) -> float:
+        for p in self.properties:
+            if p.property_type == "let_out":
+                return p.annual_rent
+        return 0
 
 
 @dataclass
@@ -208,7 +376,13 @@ class TaxFiling:
     # Income sources
     salary: SalaryIncome = field(default_factory=SalaryIncome)
     capital_gains: CapitalGains = field(default_factory=CapitalGains)
+    interest_income: InterestIncome = field(default_factory=InterestIncome)
+    dividend_income: DividendIncome = field(default_factory=DividendIncome)
+    winnings_income: WinningsIncome = field(default_factory=WinningsIncome)
     other_income: OtherIncome = field(default_factory=OtherIncome)
+    house_property: HouseProperty = field(default_factory=HouseProperty)
+    crypto_income: CryptoIncome = field(default_factory=CryptoIncome)
+    freelance_income: FreelanceIncome = field(default_factory=FreelanceIncome)
     deductions: Deductions = field(default_factory=Deductions)
 
     # Taxes already paid (from AIS)
@@ -256,3 +430,238 @@ class TaxFiling:
         )
         self.itr_form = ITRForm.ITR2 if needs_itr2 else ITRForm.ITR1
         return self.itr_form
+
+
+# --- Section-to-fields mapping for Arth's verification tools ---
+# Each key is a UI accordion section ID. The value defines:
+#   - model_path: dot-notation path on TaxFiling (e.g. "salary", "capital_gains")
+#   - fields: list of field names on that model
+#   - tax_treatment: how this section is taxed (for computation logic)
+#   - itr_schedule: where it maps in the ITR form
+
+FILING_SECTIONS = {
+    # === Salary Detail Modal ===
+    "salary_breakup": {
+        "model_path": "salary",
+        "fields": ["salary_breakup"],
+        "tax_treatment": "informational",
+        "itr_schedule": "Schedule Salary",
+    },
+    "salary_gross": {
+        "model_path": "salary",
+        "fields": ["gross_salary", "perquisites", "profits_in_lieu"],
+        "tax_treatment": "slab_rate",
+        "itr_schedule": "Schedule Salary — Sec 17",
+    },
+    "salary_exemptions": {
+        "model_path": "salary",
+        "fields": ["hra_exemption", "lta_exemption", "other_exemptions"],
+        "tax_treatment": "exempt",
+        "itr_schedule": "Schedule Salary — Sec 10",
+    },
+    "salary_deductions": {
+        "model_path": "salary",
+        "fields": ["standard_deduction", "professional_tax", "entertainment_allowance"],
+        "tax_treatment": "deduction_from_salary",
+        "itr_schedule": "Schedule Salary — Sec 16",
+    },
+    "salary_tds": {
+        "model_path": "salary",
+        "fields": ["tds_deducted", "tds_deposited"],
+        "tax_treatment": "tax_paid",
+        "itr_schedule": "Schedule TDS1",
+    },
+
+    # === Interest Detail Modal ===
+    "interest_savings": {
+        "model_path": "interest_income",
+        "fields": ["savings_interest", "po_savings_interest"],
+        "tax_treatment": "slab_rate",
+        "deduction": "80TTA (max ₹10K) or 80TTB (max ₹50K for seniors)",
+        "itr_schedule": "Schedule OS",
+    },
+    "interest_fd": {
+        "model_path": "interest_income",
+        "fields": ["fd_interest", "rd_interest"],
+        "tax_treatment": "slab_rate",
+        "deduction": "80TTB for seniors only",
+        "itr_schedule": "Schedule OS",
+    },
+    "interest_p2p_bonds": {
+        "model_path": "interest_income",
+        "fields": ["p2p_interest", "bond_interest"],
+        "tax_treatment": "slab_rate",
+        "deduction": None,
+        "itr_schedule": "Schedule OS",
+    },
+    "interest_epf": {
+        "model_path": "interest_income",
+        "fields": ["epf_interest"],
+        "tax_treatment": "slab_rate",
+        "deduction": None,
+        "itr_schedule": "Schedule OS",
+        "note": "Only taxable if EPF contribution > ₹2.5L/yr (post April 2021)",
+    },
+    "interest_refund": {
+        "model_path": "interest_income",
+        "fields": ["refund_interest"],
+        "tax_treatment": "slab_rate",
+        "deduction": None,
+        "itr_schedule": "Schedule OS",
+    },
+    "interest_other": {
+        "model_path": "interest_income",
+        "fields": ["other_interest"],
+        "tax_treatment": "slab_rate",
+        "deduction": None,
+        "itr_schedule": "Schedule OS",
+    },
+
+    # === Capital Gains Detail Modal ===
+    "cg_equity_mf": {
+        "model_path": "capital_gains",
+        "fields": ["equity_stcg", "equity_ltcg", "mf_stcg", "mf_ltcg", "debt_stcg", "debt_ltcg"],
+        "tax_treatment": {
+            "equity_stcg": "flat_20%",
+            "equity_ltcg": "flat_12.5% (exempt up to ₹1.25L)",
+            "mf_stcg": "flat_20%",
+            "mf_ltcg": "flat_12.5% (exempt up to ₹1.25L)",
+            "debt_stcg": "slab_rate",
+            "debt_ltcg": "slab_rate",
+        },
+        "itr_schedule": "Schedule CG — 111A / 112A / 112",
+    },
+    "cg_fno": {
+        "model_path": "capital_gains",
+        "fields": ["fno_profit", "fno_turnover"],
+        "tax_treatment": "slab_rate (business income)",
+        "itr_schedule": "Schedule BP",
+        "note": "Audit u/s 44AB if turnover > ₹10 Cr (or > ₹2 Cr with loss claimed)",
+    },
+    "cg_rsu": {
+        "model_path": "capital_gains",
+        "fields": ["rsu_sale", "rsu_cost", "rsu_is_ltcg"],
+        "tax_treatment": "flat_20% (STCG) or flat_12.5% (LTCG)",
+        "itr_schedule": "Schedule CG — 111A / 112A",
+        "note": "Cost basis = FMV on vest date. Perquisite already taxed under salary.",
+    },
+    "cg_property": {
+        "model_path": "capital_gains",
+        "fields": ["property_sale", "property_cost", "property_improvement", "property_year"],
+        "tax_treatment": "flat_12.5% (LTCG if held > 2 years)",
+        "itr_schedule": "Schedule CG — 112 / 111A",
+        "note": "Section 54/54EC exemptions may apply if reinvested.",
+    },
+    "cg_gold": {
+        "model_path": "capital_gains",
+        "fields": ["gold_sale", "gold_cost", "gold_year"],
+        "tax_treatment": "flat_12.5% (LTCG if held > 2 years)",
+        "itr_schedule": "Schedule CG — 112",
+        "note": "SGB redemption at maturity is fully exempt.",
+    },
+
+    # === House Property ===
+    # === House Property ===
+    "hp_self_occupied": {
+        "model_path": "house_property",
+        "fields": ["properties"],
+        "filter": "self_occupied",
+        "entry_fields": ["address", "coowner", "coowner_pan", "ownership_pct",
+                         "loan_interest", "pre_construction_interest",
+                         "lender_name", "lender_pan", "loan_date"],
+        "tax_treatment": "loss_from_hp (max ₹2L deduction u/s 24b)",
+        "itr_schedule": "Schedule HP",
+    },
+    "hp_let_out": {
+        "model_path": "house_property",
+        "fields": ["properties"],
+        "filter": "let_out",
+        "entry_fields": ["address", "tenant", "tenant_pan", "annual_rent",
+                         "municipal_tax", "loan_interest", "pre_construction_interest",
+                         "lender_name", "lender_pan", "ownership_pct"],
+        "tax_treatment": "slab_rate (30% std deduction on NAV, no cap on interest)",
+        "itr_schedule": "Schedule HP",
+    },
+
+    # === Other Income (standalone cards) ===
+    "other_dividend": {
+        "model_path": "dividend_income",
+        "fields": ["total"],
+        "tax_treatment": "slab_rate",
+        "itr_schedule": "Schedule OS",
+    },
+    "other_crypto": {
+        "model_path": "crypto_income",
+        "fields": ["sale_value", "cost_of_acquisition"],
+        "tax_treatment": "flat_30% (no deductions except cost, no set-off)",
+        "itr_schedule": "Schedule VDA",
+    },
+    "other_freelance": {
+        "model_path": "freelance_income",
+        "fields": ["gross_receipts", "expenses", "use_presumptive"],
+        "tax_treatment": "slab_rate (44ADA: 50% deemed profit if receipts < ₹75L)",
+        "itr_schedule": "Schedule BP — 44ADA",
+    },
+    "other_winnings": {
+        "model_path": "winnings_income",
+        "fields": ["total"],
+        "tax_treatment": "flat_30% (no deductions, TDS at source)",
+        "itr_schedule": "Schedule OS — 115BB",
+    },
+    "other_misc": {
+        "model_path": "other_income",
+        "fields": ["other_sources"],
+        "tax_treatment": "slab_rate",
+        "itr_schedule": "Schedule OS",
+    },
+}
+
+
+def get_section_data(filing: TaxFiling, section_id: str) -> dict | None:
+    """Extract field values for a specific UI section from a filing.
+
+    Used by Arth's verification tools to fetch only the relevant data
+    for a particular accordion section without loading the entire filing.
+
+    Returns dict of {field_name: value} or None if section not found.
+    """
+    section = FILING_SECTIONS.get(section_id)
+    if not section:
+        return None
+
+    model_path = section["model_path"]
+    obj = getattr(filing, model_path, None)
+    if obj is None:
+        return None
+
+    result = {}
+
+    # Handle list-based sections (e.g. house_property.properties)
+    if "filter" in section:
+        prop_filter = section["filter"]
+        entries = getattr(obj, "properties", [])
+        filtered = [p for p in entries if p.property_type == prop_filter]
+        result["entries"] = [
+            {f: getattr(e, f, None) for f in section.get("entry_fields", [])}
+            for e in filtered
+        ]
+        result["count"] = len(filtered)
+    else:
+        for field_name in section["fields"]:
+            result[field_name] = getattr(obj, field_name, None)
+
+    # Include metadata for context
+    result["_section_id"] = section_id
+    result["_tax_treatment"] = section.get("tax_treatment")
+    result["_itr_schedule"] = section.get("itr_schedule")
+    if "note" in section:
+        result["_note"] = section["note"]
+    if "deduction" in section:
+        result["_deduction"] = section["deduction"]
+
+    return result
+
+
+def get_all_section_ids() -> list[str]:
+    """Return all available section IDs."""
+    return list(FILING_SECTIONS.keys())

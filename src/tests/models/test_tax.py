@@ -44,7 +44,7 @@ class TestTaxFilingDefaults:
         filing = TaxFiling()
         assert filing.salary.gross_salary == 0
         assert filing.capital_gains.equity_stcg == 0
-        assert filing.other_income.savings_interest == 0
+        assert filing.interest_income.savings_interest == 0
 
     def test_default_computation_results(self):
         filing = TaxFiling()

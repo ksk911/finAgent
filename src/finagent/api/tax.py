@@ -285,6 +285,12 @@ async def tax_summary(ay: str, user_id: int = Depends(require_auth)):
         "income": {
             "salary": _serialize(filing.salary),
             "capital_gains": _serialize(filing.capital_gains),
+            "interest_income": _serialize(filing.interest_income),
+            "dividend_income": _serialize(filing.dividend_income),
+            "winnings_income": _serialize(filing.winnings_income),
+            "crypto_income": _serialize(filing.crypto_income),
+            "freelance_income": _serialize(filing.freelance_income),
+            "house_property": _serialize(filing.house_property),
             "other_income": _serialize(filing.other_income),
         },
         "deductions": _serialize(filing.deductions),
@@ -519,35 +525,140 @@ async def tax_manual_input(ay: str, request_body: dict, user_id: int = Depends(r
     if "tds_deposited" in request_body:
         filing.salary.tds_deposited = float(request_body["tds_deposited"])
 
-    # Other income fields
+    # Interest income fields
     if "savings_interest" in request_body:
-        filing.other_income.savings_interest = float(request_body["savings_interest"])
+        filing.interest_income.savings_interest = float(request_body["savings_interest"])
+    if "po_savings_interest" in request_body:
+        filing.interest_income.po_savings_interest = float(request_body["po_savings_interest"])
     if "fd_interest" in request_body:
-        filing.other_income.fd_interest = float(request_body["fd_interest"])
+        filing.interest_income.fd_interest = float(request_body["fd_interest"])
     if "rd_interest" in request_body:
-        filing.other_income.rd_interest = float(request_body["rd_interest"])
+        filing.interest_income.rd_interest = float(request_body["rd_interest"])
+    if "p2p_interest" in request_body:
+        filing.interest_income.p2p_interest = float(request_body["p2p_interest"])
+    if "bond_interest" in request_body:
+        filing.interest_income.bond_interest = float(request_body["bond_interest"])
+    if "epf_interest" in request_body:
+        filing.interest_income.epf_interest = float(request_body["epf_interest"])
+    if "refund_interest" in request_body:
+        filing.interest_income.refund_interest = float(request_body["refund_interest"])
+    if "other_interest" in request_body:
+        filing.interest_income.other_interest = float(request_body["other_interest"])
     if "dividend_income" in request_body:
-        filing.other_income.dividend_income = float(request_body["dividend_income"])
-    if "rental_income" in request_body:
-        filing.other_income.rental_income = float(request_body["rental_income"])
-    if "rental_municipal_tax" in request_body:
-        filing.other_income.rental_municipal_tax = float(request_body["rental_municipal_tax"])
+        filing.dividend_income.total = float(request_body["dividend_income"])
+    if "crypto_sale" in request_body:
+        filing.crypto_income.sale_value = float(request_body["crypto_sale"])
+    if "crypto_cost" in request_body:
+        filing.crypto_income.cost_of_acquisition = float(request_body["crypto_cost"])
+    if "freelance_receipts" in request_body:
+        filing.freelance_income.gross_receipts = float(request_body["freelance_receipts"])
+    if "freelance_expenses" in request_body:
+        filing.freelance_income.expenses = float(request_body["freelance_expenses"])
+    if "winnings" in request_body:
+        filing.winnings_income.total = float(request_body["winnings"])
     if "other_sources" in request_body:
         filing.other_income.other_sources = float(request_body["other_sources"])
+
+    # House property fields — adds/updates entries in the properties list
+    if "hp_self_address" in request_body or "hp_self_interest" in request_body:
+        # Find or create the first self-occupied entry
+        from finagent.models.tax import HousePropertyEntry
+        self_props = [p for p in filing.house_property.properties if p.property_type == "self_occupied"]
+        if not self_props:
+            entry = HousePropertyEntry(property_type="self_occupied")
+            filing.house_property.properties.append(entry)
+        else:
+            entry = self_props[0]
+        if "hp_self_address" in request_body:
+            entry.address = str(request_body["hp_self_address"])
+        if "hp_self_coowner" in request_body:
+            entry.coowner = str(request_body["hp_self_coowner"])
+        if "hp_self_coowner_pan" in request_body:
+            entry.coowner_pan = str(request_body["hp_self_coowner_pan"])
+        if "hp_self_share" in request_body:
+            entry.ownership_pct = float(request_body["hp_self_share"])
+        if "hp_self_interest" in request_body:
+            entry.loan_interest = float(request_body["hp_self_interest"])
+        if "hp_self_precon_interest" in request_body:
+            entry.pre_construction_interest = float(request_body["hp_self_precon_interest"])
+        if "hp_self_lender" in request_body:
+            entry.lender_name = str(request_body["hp_self_lender"])
+        if "hp_self_lender_pan" in request_body:
+            entry.lender_pan = str(request_body["hp_self_lender_pan"])
+        if "hp_self_loan_date" in request_body:
+            entry.loan_date = str(request_body["hp_self_loan_date"])
+
+    if "hp_rent_address" in request_body or "hp_rent_annual" in request_body:
+        # Find or create the first let-out entry
+        from finagent.models.tax import HousePropertyEntry
+        rent_props = [p for p in filing.house_property.properties if p.property_type == "let_out"]
+        if not rent_props:
+            entry = HousePropertyEntry(property_type="let_out")
+            filing.house_property.properties.append(entry)
+        else:
+            entry = rent_props[0]
+        if "hp_rent_address" in request_body:
+            entry.address = str(request_body["hp_rent_address"])
+        if "hp_rent_tenant" in request_body:
+            entry.tenant = str(request_body["hp_rent_tenant"])
+        if "hp_rent_tenant_pan" in request_body:
+            entry.tenant_pan = str(request_body["hp_rent_tenant_pan"])
+        if "hp_rent_annual" in request_body:
+            entry.annual_rent = float(request_body["hp_rent_annual"])
+        if "hp_rent_municipal" in request_body:
+            entry.municipal_tax = float(request_body["hp_rent_municipal"])
+        if "hp_rent_interest" in request_body:
+            entry.loan_interest = float(request_body["hp_rent_interest"])
+        if "hp_rent_precon_interest" in request_body:
+            entry.pre_construction_interest = float(request_body["hp_rent_precon_interest"])
+        if "hp_rent_lender" in request_body:
+            entry.lender_name = str(request_body["hp_rent_lender"])
+        if "hp_rent_lender_pan" in request_body:
+            entry.lender_pan = str(request_body["hp_rent_lender_pan"])
+        if "hp_rent_share" in request_body:
+            entry.ownership_pct = float(request_body["hp_rent_share"])
 
     # Capital gains fields
     if "equity_stcg" in request_body:
         filing.capital_gains.equity_stcg = float(request_body["equity_stcg"])
     if "equity_ltcg" in request_body:
         filing.capital_gains.equity_ltcg = float(request_body["equity_ltcg"])
+    if "mf_stcg" in request_body:
+        filing.capital_gains.mf_stcg = float(request_body["mf_stcg"])
+    if "mf_ltcg" in request_body:
+        filing.capital_gains.mf_ltcg = float(request_body["mf_ltcg"])
     if "debt_stcg" in request_body:
         filing.capital_gains.debt_stcg = float(request_body["debt_stcg"])
     if "debt_ltcg" in request_body:
         filing.capital_gains.debt_ltcg = float(request_body["debt_ltcg"])
+    if "fno_profit" in request_body:
+        filing.capital_gains.fno_profit = float(request_body["fno_profit"])
+    if "fno_turnover" in request_body:
+        filing.capital_gains.fno_turnover = float(request_body["fno_turnover"])
+    if "rsu_sale" in request_body:
+        filing.capital_gains.rsu_sale = float(request_body["rsu_sale"])
+    if "rsu_cost" in request_body:
+        filing.capital_gains.rsu_cost = float(request_body["rsu_cost"])
+    if "rsu_is_ltcg" in request_body:
+        filing.capital_gains.rsu_is_ltcg = bool(request_body["rsu_is_ltcg"])
+    if "property_sale" in request_body:
+        filing.capital_gains.property_sale = float(request_body["property_sale"])
+    if "property_cost" in request_body:
+        filing.capital_gains.property_cost = float(request_body["property_cost"])
+    if "property_improvement" in request_body:
+        filing.capital_gains.property_improvement = float(request_body["property_improvement"])
+    if "property_year" in request_body:
+        filing.capital_gains.property_year = str(request_body["property_year"])
     if "property_stcg" in request_body:
         filing.capital_gains.property_stcg = float(request_body["property_stcg"])
     if "property_ltcg" in request_body:
         filing.capital_gains.property_ltcg = float(request_body["property_ltcg"])
+    if "gold_sale" in request_body:
+        filing.capital_gains.gold_sale = float(request_body["gold_sale"])
+    if "gold_cost" in request_body:
+        filing.capital_gains.gold_cost = float(request_body["gold_cost"])
+    if "gold_year" in request_body:
+        filing.capital_gains.gold_year = str(request_body["gold_year"])
 
     # Deduction fields
     if "epf_contribution" in request_body:
@@ -590,6 +701,46 @@ async def tax_manual_input(ay: str, request_body: dict, user_id: int = Depends(r
         "message": "Manual input saved successfully",
         "assessment_year": ay,
         "fields_updated": list(request_body.keys()),
+    })
+
+
+@router.post("/tax/house-property/{ay}")
+async def tax_house_property(ay: str, request_body: dict, user_id: int = Depends(require_auth)):
+    """Save house property entries (list of properties)."""
+    from finagent.models.tax import HousePropertyEntry
+
+    filing = get_tax_filing(user_id, ay)
+    if filing is None:
+        filing = TaxFiling(user_id=user_id, assessment_year=ay)
+
+    properties_data = request_body.get("house_properties", [])
+    entries = []
+    for p in properties_data:
+        entry = HousePropertyEntry(
+            property_type=str(p.get("property_type", "self_occupied")),
+            address=str(p.get("address", "")),
+            ownership_pct=float(p.get("ownership_pct", 100)),
+            coowner=str(p.get("coowner", "")),
+            coowner_pan=str(p.get("coowner_pan", "")),
+            tenant=str(p.get("tenant", "")),
+            tenant_pan=str(p.get("tenant_pan", "")),
+            annual_rent=float(p.get("annual_rent", 0)),
+            municipal_tax=float(p.get("municipal_tax", 0)),
+            loan_interest=float(p.get("loan_interest", 0)),
+            pre_construction_interest=float(p.get("pre_construction_interest", 0)),
+            lender_name=str(p.get("lender_name", "")),
+            lender_pan=str(p.get("lender_pan", "")),
+            loan_date=str(p.get("loan_date", "")),
+        )
+        entries.append(entry)
+
+    filing.house_property.properties = entries
+    save_tax_filing(filing)
+
+    return JSONResponse({
+        "status": "ok",
+        "message": f"{len(entries)} properties saved",
+        "assessment_year": ay,
     })
 
 

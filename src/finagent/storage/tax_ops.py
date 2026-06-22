@@ -15,6 +15,12 @@ from finagent.models.tax import (
     SalaryIncome,
     CapitalGains,
     OtherIncome,
+    InterestIncome,
+    DividendIncome,
+    WinningsIncome,
+    CryptoIncome,
+    FreelanceIncome,
+    HouseProperty,
     Deductions,
     TaxComputation,
     PersonalInfo,
@@ -66,7 +72,9 @@ def _deserialize_filing(data: dict) -> TaxFiling:
                 # Use default from the dataclass
                 continue
             # Handle nested dataclasses
-            if f.type in (SalaryIncome, CapitalGains, OtherIncome, Deductions, PersonalInfo):
+            if f.type in (SalaryIncome, CapitalGains, OtherIncome, Deductions, PersonalInfo,
+                          InterestIncome, DividendIncome, WinningsIncome, CryptoIncome,
+                          FreelanceIncome, HouseProperty):
                 kwargs[f.name] = _build_dataclass(f.type, val)
             elif f.type == TaxComputation:
                 kwargs[f.name] = _build_tax_computation(val)
@@ -104,6 +112,27 @@ def _deserialize_filing(data: dict) -> TaxFiling:
             kwargs[f.name] = _build_dataclass(CapitalGains, val)
         elif f.name == "other_income":
             kwargs[f.name] = _build_dataclass(OtherIncome, val)
+        elif f.name == "interest_income":
+            kwargs[f.name] = _build_dataclass(InterestIncome, val)
+        elif f.name == "dividend_income":
+            kwargs[f.name] = _build_dataclass(DividendIncome, val)
+        elif f.name == "winnings_income":
+            kwargs[f.name] = _build_dataclass(WinningsIncome, val)
+        elif f.name == "crypto_income":
+            kwargs[f.name] = _build_dataclass(CryptoIncome, val)
+        elif f.name == "freelance_income":
+            kwargs[f.name] = _build_dataclass(FreelanceIncome, val)
+        elif f.name == "house_property":
+            # Special handling: HouseProperty contains list of HousePropertyEntry
+            if val and isinstance(val, dict):
+                hp = HouseProperty()
+                props = val.get("properties", [])
+                if props:
+                    from finagent.models.tax import HousePropertyEntry
+                    hp.properties = [HousePropertyEntry(**p) if isinstance(p, dict) else p for p in props]
+                kwargs[f.name] = hp
+            else:
+                kwargs[f.name] = HouseProperty()
         elif f.name == "deductions":
             kwargs[f.name] = _build_dataclass(Deductions, val)
         elif f.name == "old_regime":
