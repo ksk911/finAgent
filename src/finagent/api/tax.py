@@ -524,6 +524,11 @@ async def tax_manual_input(ay: str, request_body: dict, user_id: int = Depends(r
         filing.salary.tds_deducted = float(request_body["tds_deducted"])
     if "tds_deposited" in request_body:
         filing.salary.tds_deposited = float(request_body["tds_deposited"])
+        filing.tds_salary = float(request_body["tds_deposited"])
+    if "tds_non_salary" in request_body:
+        filing.tds_non_salary = float(request_body["tds_non_salary"])
+    if "tcs" in request_body:
+        filing.tcs = float(request_body["tcs"])
 
     # Interest income fields
     if "savings_interest" in request_body:
@@ -681,16 +686,32 @@ async def tax_manual_input(ay: str, request_body: dict, user_id: int = Depends(r
         filing.deductions.tax_saver_fd = float(request_body["tax_saver_fd"])
     if "nps_additional" in request_body:
         filing.deductions.nps_additional = float(request_body["nps_additional"])
+    if "employer_nps" in request_body:
+        filing.deductions.employer_nps_80ccd2 = float(request_body["employer_nps"])
     if "self_premium" in request_body:
         filing.deductions.self_premium = float(request_body["self_premium"])
     if "parents_premium" in request_body:
         filing.deductions.parents_premium = float(request_body["parents_premium"])
+    if "preventive_health" in request_body:
+        filing.deductions.preventive_health = float(request_body["preventive_health"])
     if "education_loan_interest" in request_body:
         filing.deductions.education_loan_interest = float(request_body["education_loan_interest"])
+    if "ev_loan_interest" in request_body:
+        filing.deductions.ev_loan_interest = float(request_body["ev_loan_interest"])
     if "donations_100_pct" in request_body:
         filing.deductions.donations_100_pct = float(request_body["donations_100_pct"])
     if "donations_50_pct" in request_body:
         filing.deductions.donations_50_pct = float(request_body["donations_50_pct"])
+    if "rent_80gg" in request_body:
+        filing.deductions.rent_80gg_monthly = float(request_body["rent_80gg"])
+    if "rent_80gg_months" in request_body:
+        filing.deductions.rent_80gg_months = int(request_body["rent_80gg_months"])
+    if "disability_dependent" in request_body:
+        filing.deductions.disability_dependent = float(request_body["disability_dependent"])
+    if "disability_self" in request_body:
+        filing.deductions.disability_self = float(request_body["disability_self"])
+    if "specified_disease" in request_body:
+        filing.deductions.specified_disease = float(request_body["specified_disease"])
     if "home_loan_interest" in request_body:
         filing.deductions.home_loan_interest = float(request_body["home_loan_interest"])
 

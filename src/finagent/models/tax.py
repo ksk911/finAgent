@@ -302,9 +302,25 @@ class Deductions:
     # Section 80E — Education loan interest (no limit)
     education_loan_interest: float = 0
 
+    # Section 80EEB — Electric vehicle loan interest (max ₹1.5L)
+    ev_loan_interest: float = 0
+
     # Section 80G — Donations
     donations_100_pct: float = 0  # PM Relief etc
     donations_50_pct: float = 0  # Other eligible
+
+    # Section 80GG — Rent paid without HRA
+    rent_80gg_monthly: float = 0
+    rent_80gg_months: int = 12
+
+    # Section 80DD — Disabled dependent (₹75K / ₹1.25L)
+    disability_dependent: float = 0
+
+    # Section 80U — Self disability (₹75K / ₹1.25L)
+    disability_self: float = 0
+
+    # Section 80DDB — Specified diseases (₹40K / ₹1L for seniors)
+    specified_disease: float = 0
 
     # Section 80TTA/80TTB
     savings_interest_deduction: float = 0  # Max ₹10K (₹50K for seniors)
@@ -385,7 +401,10 @@ class TaxFiling:
     freelance_income: FreelanceIncome = field(default_factory=FreelanceIncome)
     deductions: Deductions = field(default_factory=Deductions)
 
-    # Taxes already paid (from AIS)
+    # Taxes already paid (from AIS / Form 26AS)
+    tds_salary: float = 0  # TDS on salary (Form 16)
+    tds_non_salary: float = 0  # TDS on FD interest, dividends, freelance
+    tcs: float = 0  # Tax Collected at Source (foreign travel, car purchase)
     advance_tax_paid: float = 0
     self_assessment_tax_paid: float = 0
 

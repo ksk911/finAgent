@@ -30,6 +30,7 @@ function switchTaxTab(tab) {
   document.querySelector('main').scrollTo({ top: 0, behavior: 'smooth' });
   if (tab === 'personal') prefillPersonalInfo();
   if (tab === 'income') prefillIncomeFields();
+  if (tab === 'deductions') prefillDeductions();
   if (typeof trackEvent === 'function') trackEvent('tax_tab_switch', { tab });
 }
 
@@ -508,8 +509,6 @@ async function prefillIncomeFields() {
       const sExempt = $('salary-s-exempt');
       const totalExempt = (sal.hra_exemption || 0) + (sal.lta_exemption || 0) + (sal.other_exemptions || 0);
       if (sExempt) sExempt.textContent = totalExempt ? _inr(totalExempt) : '₹0';
-      const sTds = $('salary-s-tds');
-      if (sTds) sTds.textContent = _inr(sal.tds_deducted);
       _setBadge('salary', 'Review', 'badge-autofilled');
     }
 
@@ -640,8 +639,9 @@ async function prefillIncomeFields() {
     }
 
     // --- Taxes Paid (sources: Form 16 tds_deposited + AIS advance/self-assessment tax) ---
-    if (sal && sal.tds_deposited) {
-      _setIfEmpty('tax-f-tds-deposited', _fmtInr(sal.tds_deposited));
+    if (sal) {
+      const tdsAmount = sal.tds_deposited || sal.tds_deducted || 0;
+      if (tdsAmount) _setIfEmpty('tax-f-tds-deposited', _fmtInr(tdsAmount));
     }
     if (ais) {
       if (ais.advance_tax_paid) _setIfEmpty('tax-f-advance-tax', _fmtInr(ais.advance_tax_paid));
@@ -653,6 +653,124 @@ async function prefillIncomeFields() {
 
   } catch (e) {
     console.debug('Could not prefill income fields:', e);
+  }
+}
+
+// --- Deductions Pre-fill ---
+let _deductionsPrefilledOnce = false;
+
+async function prefillDeductions() {
+  if (_deductionsPrefilledOnce) return;
+  _deductionsPrefilledOnce = true;
+
+  try {
+    const res = await fetch('/tax/source-data/2026-27');
+    if (!res.ok) return;
+    const data = await res.json();
+
+    const form16 = data.form16;
+    const f16 = Array.isArray(form16) ? form16[0] : form16;
+    const sal = f16 ? f16.salary : null;
+
+    // --- From Form 16: EPF, NPS Employer ---
+    if (sal) {
+      // EPF contribution (employee share from Form 16 deductions)
+      const deductions = f16.deductions || {};
+      if (deductions.epf_contribution) _setIfEmpty('tax-f-epf', _fmtInr(deductions.epf_contribution));
+
+      // NPS Employer 80CCD(2) — often in Form 16 Part B deductions
+      if (deductions.employer_nps_80ccd2) _setIfEmpty('tax-f-employer-nps', _fmtInr(deductions.employer_nps_80ccd2));
+      // Also check salary breakup for NPS component
+      if (sal.salary_breakup) {
+        const npsComp = sal.salary_breakup.find(c => c.component === 'ANN_NPS' || (c.component || '').toLowerCase().includes('nps'));
+        if (npsComp && npsComp.amount) _setIfEmpty('tax-f-employer-nps', _fmtInr(npsComp.amount));
+      }
+    }
+
+    // --- From saved filing (previously entered values) ---
+    const filingRes = await fetch('/tax/summary/2026-27');
+    if (filingRes.ok) {
+      const filingData = await filingRes.json();
+      const ded = filingData.summary?.deductions;
+      if (ded) {
+        if (ded.epf_contribution) _setIfEmpty('tax-f-epf', _fmtInr(ded.epf_contribution));
+        if (ded.ppf_contribution) _setIfEmpty('tax-f-ppf', _fmtInr(ded.ppf_contribution));
+        if (ded.elss_investment) _setIfEmpty('tax-f-elss', _fmtInr(ded.elss_investment));
+        if (ded.life_insurance) _setIfEmpty('tax-f-lic', _fmtInr(ded.life_insurance));
+        if (ded.home_loan_principal) _setIfEmpty('tax-f-hlp', _fmtInr(ded.home_loan_principal));
+        if (ded.tuition_fees) _setIfEmpty('tax-f-tuition', _fmtInr(ded.tuition_fees));
+        if (ded.nsc) _setIfEmpty('tax-f-nsc', _fmtInr(ded.nsc));
+        if (ded.tax_saver_fd) _setIfEmpty('tax-f-tax-saver-fd', _fmtInr(ded.tax_saver_fd));
+        if (ded.sukanya_samriddhi) _setIfEmpty('tax-f-sukanya', _fmtInr(ded.sukanya_samriddhi));
+        if (ded.nps_additional) _setIfEmpty('tax-f-nps', _fmtInr(ded.nps_additional));
+        if (ded.employer_nps_80ccd2) _setIfEmpty('tax-f-employer-nps', _fmtInr(ded.employer_nps_80ccd2));
+        if (ded.self_premium) _setIfEmpty('tax-f-80d-self', _fmtInr(ded.self_premium));
+        if (ded.parents_premium) _setIfEmpty('tax-f-80d-parents', _fmtInr(ded.parents_premium));
+        if (ded.preventive_health) _setIfEmpty('tax-f-80d-checkup', _fmtInr(ded.preventive_health));
+        if (ded.education_loan_interest) _setIfEmpty('tax-f-80e', _fmtInr(ded.education_loan_interest));
+        if (ded.ev_loan_interest) _setIfEmpty('tax-f-80eeb', _fmtInr(ded.ev_loan_interest));
+        if (ded.donations_100_pct) _setIfEmpty('tax-f-80g-100', _fmtInr(ded.donations_100_pct));
+        if (ded.donations_50_pct) _setIfEmpty('tax-f-80g-50', _fmtInr(ded.donations_50_pct));
+        if (ded.rent_80gg_monthly) _setIfEmpty('tax-f-80gg-rent', _fmtInr(ded.rent_80gg_monthly));
+        if (ded.rent_80gg_months) _setIfEmpty('tax-f-80gg-months', String(ded.rent_80gg_months));
+        if (ded.disability_dependent) _setIfEmpty('tax-f-80dd', _fmtInr(ded.disability_dependent));
+        if (ded.disability_self) _setIfEmpty('tax-f-80u', _fmtInr(ded.disability_self));
+        if (ded.specified_disease) _setIfEmpty('tax-f-80ddb', _fmtInr(ded.specified_disease));
+      }
+
+      // Taxes paid
+      const filing = filingData.summary;
+      if (filing) {
+        if (filing.advance_tax_paid) _setIfEmpty('tax-f-advance-tax', _fmtInr(filing.advance_tax_paid));
+        if (filing.self_assessment_tax_paid) _setIfEmpty('tax-f-self-assessment-tax', _fmtInr(filing.self_assessment_tax_paid));
+      }
+    }
+
+    // --- 80TTA auto-compute from interest income ---
+    const savingsInterest = _numVal('tax-m-savings-interest') + _numVal('tax-m-po-savings-interest');
+    const ttaDeduction = Math.min(savingsInterest, 10000);
+    const ttaEl = $('ded-sum-80c');
+    // Show 80TTA in the summary
+    if (savingsInterest > 0) {
+      // This is informational — 80TTA is auto-applied during computation
+    }
+
+    // --- TDS from salary (carry over from income tab) ---
+    const tdsVal = _numVal('tax-f-tds-deducted');
+    if (tdsVal) _setIfEmpty('tax-f-tds-deposited', $('tax-f-tds-deducted')?.value || '');
+
+    // Also try AIS directly for advance/self-assessment tax
+    const aisRes = await fetch('/tax/source-data/2026-27');
+    if (aisRes.ok) {
+      const aisData = await aisRes.json();
+      const aisRaw = aisData.ais;
+      const aisEntry = Array.isArray(aisRaw) ? aisRaw?.[0] : aisRaw;
+      const ais = aisEntry ? (aisEntry.ais_data || aisEntry) : null;
+      if (ais) {
+        if (ais.advance_tax_paid) _setIfEmpty('tax-f-advance-tax', _fmtInr(ais.advance_tax_paid));
+        if (ais.self_assessment_tax_paid) _setIfEmpty('tax-f-self-assessment-tax', _fmtInr(ais.self_assessment_tax_paid));
+
+        // Non-salary TDS: sum TDS from interest, dividends, other entries
+        let nonSalaryTds = 0;
+        if (ais.interest_entries) nonSalaryTds += ais.interest_entries.reduce((s, e) => s + (e.tds_deducted || 0), 0);
+        if (ais.dividend_entries) nonSalaryTds += ais.dividend_entries.reduce((s, e) => s + (e.tds_deducted || 0), 0);
+        if (ais.other_entries) nonSalaryTds += ais.other_entries.reduce((s, e) => s + (e.tds || 0), 0);
+        if (nonSalaryTds) _setIfEmpty('tax-f-tds-non-salary', _fmtInr(Math.round(nonSalaryTds)));
+
+        // TCS (if reported in AIS)
+        if (ais.tcs_paid) _setIfEmpty('tax-f-tcs', _fmtInr(ais.tcs_paid));
+      }
+      // TDS from Form 16 salary
+      const f16 = aisData.form16;
+      const entry = Array.isArray(f16) ? f16?.[0] : f16;
+      if (entry?.salary) {
+        const tds = entry.salary.tds_deposited || entry.salary.tds_deducted || 0;
+        if (tds) _setIfEmpty('tax-f-tds-deposited', _fmtInr(tds));
+      }
+    }
+
+  } catch (e) {
+    console.debug('Could not prefill deductions:', e);
   }
 }
 
@@ -753,11 +871,6 @@ function _updateSalaryAccordionSummaries() {
   const dedTotal = sd + pt + ent;
   const dedEl = $('deductions-summary');
   if (dedEl) dedEl.textContent = dedTotal ? _inr(dedTotal) : '';
-
-  // TDS summary
-  const tds = _numVal('tax-f-tds-deducted');
-  const tdsEl = $('tds-summary');
-  if (tdsEl) tdsEl.textContent = tds ? _inr(tds) : '';
 
   // Breakup summary (count of components)
   const rows = document.querySelectorAll('.salary-breakup-row');
@@ -1195,7 +1308,6 @@ function _syncSalarySummaryFromDetail() {
   const hra = $('tax-f-hra-exemption');
   const lta = $('tax-f-lta-exemption');
   const otherExempt = $('tax-f-other-exempt');
-  const tds = $('tax-f-tds-deducted');
 
   if (gross && gross.value) {
     const el = $('salary-s-gross');
@@ -1213,10 +1325,6 @@ function _syncSalarySummaryFromDetail() {
   if (exemptTotal > 0) {
     const el = $('salary-s-exempt');
     if (el) el.textContent = _inr(exemptTotal);
-  }
-  if (tds && tds.value) {
-    const el = $('salary-s-tds');
-    if (el) el.textContent = _fmtInr(tds.value);
   }
 }
 
@@ -1497,7 +1605,8 @@ async function saveAllInputs() {
     other_exemptions: 'tax-f-other-exempt',
     standard_deduction: 'tax-f-standard-deduction',
     professional_tax: 'tax-f-professional-tax', entertainment_allowance: 'tax-f-entertainment',
-    tds_deducted: 'tax-f-tds-deducted', tds_deposited: 'tax-f-tds-deposited',
+    tds_deposited: 'tax-f-tds-deposited', tds_non_salary: 'tax-f-tds-non-salary',
+    tcs: 'tax-f-tcs',
     // Interest Income
     savings_interest: 'tax-m-savings-interest', po_savings_interest: 'tax-m-po-savings-interest',
     fd_interest: 'tax-m-fd-interest', rd_interest: 'tax-m-rd-interest',
@@ -1523,9 +1632,16 @@ async function saveAllInputs() {
     epf_contribution: 'tax-f-epf', ppf_contribution: 'tax-f-ppf',
     elss_investment: 'tax-f-elss', life_insurance: 'tax-f-lic',
     home_loan_principal: 'tax-f-hlp', nps_additional: 'tax-f-nps',
+    employer_nps: 'tax-f-employer-nps',
+    tuition_fees: 'tax-f-tuition', nsc: 'tax-f-nsc',
+    tax_saver_fd: 'tax-f-tax-saver-fd', sukanya_samriddhi: 'tax-f-sukanya',
     self_premium: 'tax-f-80d-self', parents_premium: 'tax-f-80d-parents',
-    education_loan_interest: 'tax-f-80e', donations_100_pct: 'tax-f-80g-100',
-    donations_50_pct: 'tax-f-80g-50', home_loan_interest: 'tax-f-hli',
+    preventive_health: 'tax-f-80d-checkup',
+    education_loan_interest: 'tax-f-80e', ev_loan_interest: 'tax-f-80eeb',
+    donations_100_pct: 'tax-f-80g-100', donations_50_pct: 'tax-f-80g-50',
+    rent_80gg: 'tax-f-80gg-rent', rent_80gg_months: 'tax-f-80gg-months',
+    disability_dependent: 'tax-f-80dd', disability_self: 'tax-f-80u',
+    specified_disease: 'tax-f-80ddb',
   };
   const stringFields = ['employer_name', 'employer_tan', 'property_year', 'gold_year'];
   for (const [f, id] of Object.entries(fields)) {
