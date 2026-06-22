@@ -682,8 +682,8 @@ def tax_check_deductions(
     # Section 80TTA
     current_80tta = deductions.savings_interest_deduction
     limit_80tta = DEDUCTION_LIMITS["80TTA"]["limit"]
-    if current_80tta < limit_80tta and filing.other_income.savings_interest > 0:
-        gap = min(limit_80tta - current_80tta, filing.other_income.savings_interest)
+    if current_80tta < limit_80tta and filing.interest_income.savings_interest > 0:
+        gap = min(limit_80tta - current_80tta, filing.interest_income.savings_interest)
         opportunities.append({
             "section": "80TTA",
             "label": DEDUCTION_LIMITS["80TTA"]["label"],
@@ -1147,17 +1147,28 @@ def _apply_manual_input(filing, input_type: str, values: dict) -> None:
     """Apply manually entered values to the TaxFiling object."""
     if input_type == "interest":
         if "savings_interest" in values:
-            filing.other_income.savings_interest = float(values["savings_interest"])
+            filing.interest_income.savings_interest = float(values["savings_interest"])
         if "fd_interest" in values:
-            filing.other_income.fd_interest = float(values["fd_interest"])
+            filing.interest_income.fd_interest = float(values["fd_interest"])
         if "rd_interest" in values:
-            filing.other_income.rd_interest = float(values["rd_interest"])
+            filing.interest_income.rd_interest = float(values["rd_interest"])
 
     elif input_type == "rent":
+        from finagent.models.tax import HousePropertyEntry
         if "monthly_rent" in values:
-            filing.other_income.rental_income = float(values["monthly_rent"]) * 12
+            annual = float(values["monthly_rent"]) * 12
         elif "annual_rent" in values:
-            filing.other_income.rental_income = float(values["annual_rent"])
+            annual = float(values["annual_rent"])
+        else:
+            annual = 0
+        if annual > 0:
+            # Find or create let-out property
+            let_out = [p for p in filing.house_property.properties if p.property_type == "let_out"]
+            if let_out:
+                let_out[0].annual_rent = annual
+            else:
+                entry = HousePropertyEntry(property_type="let_out", annual_rent=annual)
+                filing.house_property.properties.append(entry)
 
     elif input_type == "capital_gains":
         if "equity_stcg" in values:

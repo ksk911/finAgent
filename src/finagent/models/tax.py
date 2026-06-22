@@ -337,16 +337,16 @@ class TaxComputation:
     gross_total_income: float = 0
     total_deductions: float = 0
     taxable_income: float = 0
-    tax_on_income: float = 0
+    tax_on_income: float = 0  # Aggregate: slab tax + special rate CG + flat rate (crypto/winnings)
     surcharge: float = 0
     cess: float = 0  # 4% Health & Education cess
     total_tax_liability: float = 0
-    tds_already_paid: float = 0
+    tds_already_paid: float = 0  # TDS salary + non-salary + TCS
     advance_tax_paid: float = 0
     self_assessment_tax: float = 0
     tax_refund_or_payable: float = 0  # Negative = refund
     effective_tax_rate: float = 0
-    rebate_87a: float = 0  # Up to ₹25K (new) / ₹12.5K (old)
+    rebate_87a: float = 0  # Up to ₹60K (new) / ₹12.5K (old)
     deduction_breakdown: dict = field(default_factory=dict)  # e.g. {"80C": 150000, "80CCD(2)": 357978}
 
 
@@ -425,13 +425,22 @@ class TaxFiling:
         ITR-1 when ALL of:
         - Total income ≤ ₹50L
         - No capital gains except equity LTCG u/s 112A ≤ ₹1.25L (AY 2026-27)
-        - No business income, no foreign assets
+        - No business/professional income (no freelance, no F&O)
+        - No crypto/VDA income
+        - No foreign assets
+        - Single house property only
 
         ITR-2 when ANY of:
         - Equity STCG exists
         - Equity LTCG > ₹1.25L
         - Debt or property capital gains exist
+        - Gold capital gains exist
+        - RSU/ESOP capital gains exist
+        - F&O income/loss exists
+        - Freelance/business income exists
+        - Crypto/VDA income exists
         - Salary > ₹50L
+        - Multiple house properties
         - Equity transactions listed (Schedule 112A detail needed)
         """
         # LTCG u/s 112A up to ₹1.25L is allowed in ITR-1 from AY 2026-27
@@ -440,12 +449,21 @@ class TaxFiling:
         needs_itr2 = (
             self.capital_gains.equity_stcg > 0
             or equity_ltcg_exceeds_limit
+            or self.capital_gains.mf_stcg > 0
+            or self.capital_gains.mf_ltcg > 125000
             or self.capital_gains.debt_stcg > 0
             or self.capital_gains.debt_ltcg > 0
             or self.capital_gains.property_stcg > 0
             or self.capital_gains.property_ltcg > 0
+            or self.capital_gains.gold_sale > 0
+            or self.capital_gains.rsu_sale > 0
+            or self.capital_gains.fno_profit != 0
+            or self.capital_gains.fno_turnover > 0
+            or self.freelance_income.gross_receipts > 0
+            or self.crypto_income.sale_value > 0
             or self.salary.gross_salary > 5000000  # > ₹50L
             or len(self.capital_gains.equity_transactions) > 0
+            or len(self.house_property.properties) > 1
         )
         self.itr_form = ITRForm.ITR2 if needs_itr2 else ITRForm.ITR1
         return self.itr_form

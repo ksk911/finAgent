@@ -167,7 +167,7 @@ class TestTaxManualInput:
         from finagent.storage.tax_ops import get_tax_filing
         filing = get_tax_filing(USER_ID, AY)
         assert filing is not None
-        assert filing.other_income.fd_interest == 50000
+        assert filing.interest_income.fd_interest == 50000
 
 
 # ---------------------------------------------------------------------------

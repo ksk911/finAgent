@@ -93,6 +93,8 @@ def _convert_legacy_slabs(combined: dict, regime: TaxRegime) -> dict:
         "cess": combined["cess"],
         "deduction_limits": combined.get("deduction_limits", {}),
         "capital_gains": combined.get("capital_gains", {}),
+        "special_rates": combined.get("special_rates", {}),
+        "house_property": combined.get("house_property", {}),
     }
 
     # Add max_rate to surcharge from new_regime_cap if present

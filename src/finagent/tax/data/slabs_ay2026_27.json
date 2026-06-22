@@ -105,6 +105,32 @@
     "debt_funds": {
       "rate": null,
       "description": "Taxed at slab rate (no special concessional rate)"
+    },
+    "property_ltcg": {
+      "section": "112",
+      "rate": 0.125,
+      "description": "Long-term capital gains on property (held > 2 years) — no indexation from AY 2024-25"
+    },
+    "gold_ltcg": {
+      "section": "112",
+      "rate": 0.125,
+      "description": "Long-term capital gains on gold (held > 2 years) — no indexation from AY 2024-25"
     }
+  },
+  "special_rates": {
+    "crypto_vda": {
+      "section": "115BBH",
+      "rate": 0.30,
+      "description": "Virtual Digital Assets — flat 30%, no deductions except cost, no set-off"
+    },
+    "winnings": {
+      "section": "115BB",
+      "rate": 0.30,
+      "description": "Lottery, gaming, betting — flat 30%, no deductions"
+    }
+  },
+  "house_property": {
+    "loss_setoff_limit": 200000,
+    "description": "Max HP loss that can be set off against other income per year (Sec 71(3A))"
   }
 }
