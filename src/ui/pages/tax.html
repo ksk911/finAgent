@@ -609,185 +609,80 @@
       <!-- ===== TAB: Tax Saving ===== -->
       <div id="tab-deductions" class="tab-panel space-y-3">
 
-        <!-- Tax Savings Deductions — single card with inner accordion -->
-        <div class="section-card p-5">
-          <div class="mb-4">
-            <h3 class="text-base font-bold text-gray-900">Tax Savings Deductions</h3>
-            <p class="text-xs text-gray-400 mt-1">Chapter VI-A deductions — applicable under old regime. Enter relevant details below.</p>
+        <!-- Tax Savings Deductions -->
+        <div class="section-card p-5" id="card-deductions">
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-lg">🏛️</div>
+              <div>
+                <h3 class="text-sm font-bold text-gray-800">Tax Savings Deductions</h3>
+                <p class="text-xs text-gray-400">Chapter VI-A — 80C, 80D, NPS, donations, loans</p>
+              </div>
+            </div>
+            <span id="badge-deductions" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span>
           </div>
 
-          <div class="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
-
-            <!-- 1. Popular Investments (80C + NPS) -->
-            <div class="salary-accordion-item">
-              <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
-                <div class="flex items-center gap-3">
-                  <span class="text-base">🏛️</span>
-                  <div class="text-left">
-                    <span class="text-sm font-bold text-gray-800">Popular Tax Saving Investments</span>
-                    <p class="text-[11px] text-gray-400">80C, PPF, ELSS, NPS, Savings Interest, and more</p>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2">
-                  <span id="ded-sum-80c" class="text-xs font-semibold text-gray-600"></span>
-                  <svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-                </div>
-              </button>
-              <div class="sal-accordion-body hidden px-4 pb-4">
-                <p class="text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-2">Section 80C (limit ₹1.5L)</p>
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
-                  <div><label class="tax-label">EPF (Employee)</label><input id="tax-f-epf" type="text" placeholder="₹" class="tax-input"></div>
-                  <div><label class="tax-label">PPF</label><input id="tax-f-ppf" type="text" placeholder="₹" class="tax-input"></div>
-                  <div><label class="tax-label">ELSS Mutual Funds</label><input id="tax-f-elss" type="text" placeholder="₹" class="tax-input"></div>
-                  <div><label class="tax-label">Life Insurance</label><input id="tax-f-lic" type="text" placeholder="₹" class="tax-input"></div>
-                  <div><label class="tax-label">Home Loan Principal</label><input id="tax-f-hlp" type="text" placeholder="₹" class="tax-input"></div>
-                  <div><label class="tax-label">Tuition Fees</label><input id="tax-f-tuition" type="text" placeholder="₹" class="tax-input"></div>
-                  <div><label class="tax-label">NSC</label><input id="tax-f-nsc" type="text" placeholder="₹" class="tax-input"></div>
-                  <div><label class="tax-label">Tax Saver FD</label><input id="tax-f-tax-saver-fd" type="text" placeholder="₹" class="tax-input"></div>
-                  <div><label class="tax-label">Sukanya Samriddhi</label><input id="tax-f-sukanya" type="text" placeholder="₹" class="tax-input"></div>
-                </div>
-                <p class="text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-2">NPS — 80CCD(1B) & 80CCD(2)</p>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-                  <div><label class="tax-label">Your NPS — 80CCD(1B)</label><input id="tax-f-nps" type="text" placeholder="₹ (max ₹50K)" class="tax-input"></div>
-                  <div><label class="tax-label">Employer NPS — 80CCD(2)</label><input id="tax-f-employer-nps" type="text" placeholder="₹ (from Form 16)" class="tax-input"></div>
-                </div>
-                <p class="text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-2">80TTA — Savings Interest</p>
-                <p class="text-xs text-gray-500 mb-2">Auto-computed: up to ₹10,000 on savings bank interest (₹50,000 for seniors under 80TTB).</p>
-                <p class="text-[10px] text-gray-400">80CCD(2) is allowed in both old and new regimes (max 14% of basic for govt / 10% for others).</p>
-              </div>
+          <!-- Summary tiles -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+            <div class="bg-emerald-50 rounded-lg p-3 text-center">
+              <p class="text-[10px] font-semibold text-emerald-600 uppercase tracking-wide">80C</p>
+              <p id="ded-s-80c" class="text-sm font-bold text-gray-800 mt-1">—</p>
             </div>
-
-            <!-- 2. Medical Insurance & Health -->
-            <div class="salary-accordion-item">
-              <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
-                <div class="flex items-center gap-3">
-                  <span class="text-base">🏥</span>
-                  <div class="text-left">
-                    <span class="text-sm font-bold text-gray-800">Medical Insurance, Health Check-ups, Disabilities</span>
-                    <p class="text-[11px] text-gray-400">80D insurance, 80DD/80U disability, 80DDB diseases</p>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2">
-                  <span id="ded-sum-medical" class="text-xs font-semibold text-gray-600"></span>
-                  <svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-                </div>
-              </button>
-              <div class="sal-accordion-body hidden px-4 pb-4">
-                <p class="text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-2">80D — Health Insurance</p>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-                  <div><label class="tax-label">Self & Family Premium</label><input id="tax-f-80d-self" type="text" placeholder="₹ (max ₹25K/₹50K)" class="tax-input"></div>
-                  <div><label class="tax-label">Parents Premium</label><input id="tax-f-80d-parents" type="text" placeholder="₹ (max ₹25K/₹50K)" class="tax-input"></div>
-                  <div><label class="tax-label">Preventive Checkup</label><input id="tax-f-80d-checkup" type="text" placeholder="₹ (max ₹5K)" class="tax-input"></div>
-                </div>
-                <p class="text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-2">Disabilities & Diseases</p>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div><label class="tax-label">80DD — Disabled Dependent</label><input id="tax-f-80dd" type="text" placeholder="₹75K / ₹1.25L" class="tax-input"></div>
-                  <div><label class="tax-label">80U — Self Disability</label><input id="tax-f-80u" type="text" placeholder="₹75K / ₹1.25L" class="tax-input"></div>
-                  <div><label class="tax-label">80DDB — Specified Diseases</label><input id="tax-f-80ddb" type="text" placeholder="₹40K / ₹1L" class="tax-input"></div>
-                </div>
-              </div>
+            <div class="bg-blue-50 rounded-lg p-3 text-center">
+              <p class="text-[10px] font-semibold text-blue-600 uppercase tracking-wide">NPS</p>
+              <p id="ded-s-nps" class="text-sm font-bold text-gray-800 mt-1">—</p>
             </div>
-
-            <!-- 3. Donations -->
-            <div class="salary-accordion-item">
-              <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
-                <div class="flex items-center gap-3">
-                  <span class="text-base">🙏</span>
-                  <div class="text-left">
-                    <span class="text-sm font-bold text-gray-800">Donations / Contributions</span>
-                    <p class="text-[11px] text-gray-400">80G charitable donations, political parties</p>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2">
-                  <span id="ded-sum-donations" class="text-xs font-semibold text-gray-600"></span>
-                  <svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-                </div>
-              </button>
-              <div class="sal-accordion-body hidden px-4 pb-4">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-                  <div><label class="tax-label">100% Deduction (PM Relief etc.)</label><input id="tax-f-80g-100" type="text" placeholder="₹" class="tax-input"></div>
-                  <div><label class="tax-label">50% Deduction (Other eligible)</label><input id="tax-f-80g-50" type="text" placeholder="₹" class="tax-input"></div>
-                </div>
-                <p class="text-[10px] text-gray-400">ITR requires itemized details (donee name, PAN, amount). Arth can help fill those during verification.</p>
-              </div>
+            <div class="bg-red-50 rounded-lg p-3 text-center">
+              <p class="text-[10px] font-semibold text-red-600 uppercase tracking-wide">80D Health</p>
+              <p id="ded-s-80d" class="text-sm font-bold text-gray-800 mt-1">—</p>
             </div>
-
-            <!-- 4. Loans -->
-            <div class="salary-accordion-item">
-              <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
-                <div class="flex items-center gap-3">
-                  <span class="text-base">📚</span>
-                  <div class="text-left">
-                    <span class="text-sm font-bold text-gray-800">Loans</span>
-                    <p class="text-[11px] text-gray-400">Education loan (80E), Electric vehicle (80EEB)</p>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2">
-                  <span id="ded-sum-loans" class="text-xs font-semibold text-gray-600"></span>
-                  <svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-                </div>
-              </button>
-              <div class="sal-accordion-body hidden px-4 pb-4">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div><label class="tax-label">Education Loan Interest (80E)</label><input id="tax-f-80e" type="text" placeholder="₹ (no limit)" class="tax-input"></div>
-                  <div><label class="tax-label">EV Loan Interest (80EEB)</label><input id="tax-f-80eeb" type="text" placeholder="₹ (max ₹1.5L)" class="tax-input"></div>
-                </div>
-              </div>
+            <div class="bg-gray-100 rounded-lg p-3 text-center">
+              <p class="text-[10px] font-semibold text-gray-600 uppercase tracking-wide">Total</p>
+              <p id="ded-s-total" class="text-sm font-bold text-gray-800 mt-1">—</p>
             </div>
-
-            <!-- 5. Other Deductions -->
-            <div class="salary-accordion-item">
-              <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
-                <div class="flex items-center gap-3">
-                  <span class="text-base">📋</span>
-                  <div class="text-left">
-                    <span class="text-sm font-bold text-gray-800">Other Deductions</span>
-                    <p class="text-[11px] text-gray-400">Rent without HRA (80GG), other</p>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2">
-                  <span id="ded-sum-other" class="text-xs font-semibold text-gray-600"></span>
-                  <svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-                </div>
-              </button>
-              <div class="sal-accordion-body hidden px-4 pb-4">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div><label class="tax-label">Monthly Rent (80GG)</label><input id="tax-f-80gg-rent" type="text" placeholder="₹ per month" class="tax-input"></div>
-                  <div><label class="tax-label">Months Paid</label><input id="tax-f-80gg-months" type="text" placeholder="12" class="tax-input"></div>
-                </div>
-                <p class="text-[10px] text-gray-400 mt-2">80GG: Only if no HRA in salary. Deduction = min(₹5000/month, 25% of income, rent − 10% of income).</p>
-              </div>
-            </div>
-
           </div>
+
+          <button type="button" onclick="openDeductionsDetail()" class="w-full py-2.5 text-xs font-bold text-blue-600 hover:text-blue-800 border border-blue-200 rounded-lg hover:bg-blue-50 transition-colors">
+            View / Edit Details →
+          </button>
+
+          <button type="button" onclick="confirmIncomeCard('deductions')" id="confirm-income-deductions" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
         </div>
 
-        <!-- Taxes Already Paid (separate card) -->
+        <!-- Taxes Already Paid -->
         <div class="section-card p-5" id="card-tds">
-          <button onclick="toggleCard('tds')" class="w-full flex items-center justify-between">
+          <div class="flex items-center justify-between mb-4">
             <div class="flex items-center gap-3">
               <div class="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-lg">🧾</div>
-              <div class="text-left">
+              <div>
                 <h3 class="text-sm font-bold text-gray-800">Taxes Already Paid</h3>
-                <p class="text-xs text-gray-400">TDS, advance tax, self-assessment</p>
+                <p class="text-xs text-gray-400">TDS, TCS, advance tax, self-assessment</p>
               </div>
             </div>
-            <div class="flex items-center gap-3">
-              <span id="ded-tds-amount" class="text-sm font-bold text-gray-800"></span>
-              <span class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-done">Auto</span>
-              <svg class="chevron w-5 h-5 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-            </div>
-          </button>
-          <div class="card-body mt-4 pt-4 border-t">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div><label class="tax-label">TDS on Salary</label><input id="tax-f-tds-deposited" type="text" placeholder="₹" class="tax-input"></div>
-              <div><label class="tax-label">Non-Salary TDS</label><input id="tax-f-tds-non-salary" type="text" placeholder="₹ (FD, dividend, freelance)" class="tax-input"></div>
-              <div><label class="tax-label">TCS (Tax Collected at Source)</label><input id="tax-f-tcs" type="text" placeholder="₹ (foreign travel, car)" class="tax-input"></div>
-              <div><label class="tax-label">Advance Tax Paid</label><input id="tax-f-advance-tax" type="text" placeholder="₹" class="tax-input"></div>
-              <div><label class="tax-label">Self-Assessment Tax</label><input id="tax-f-self-assessment-tax" type="text" placeholder="₹" class="tax-input"></div>
-            </div>
-            <p class="text-[10px] text-gray-400 mt-2">All TDS/TCS from Form 26AS and AIS. Claim credit for everything paid — reduces your final tax liability.</p>
+            <span id="badge-tds" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-autofilled">Review</span>
           </div>
+
+          <!-- Summary tiles -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
+            <div class="bg-amber-50 rounded-lg p-3 text-center">
+              <p class="text-[10px] font-semibold text-amber-600 uppercase tracking-wide">TDS Salary</p>
+              <p id="tds-s-salary" class="text-sm font-bold text-gray-800 mt-1">—</p>
+            </div>
+            <div class="bg-orange-50 rounded-lg p-3 text-center">
+              <p class="text-[10px] font-semibold text-orange-600 uppercase tracking-wide">Other TDS + TCS</p>
+              <p id="tds-s-other" class="text-sm font-bold text-gray-800 mt-1">—</p>
+            </div>
+            <div class="bg-gray-100 rounded-lg p-3 text-center">
+              <p class="text-[10px] font-semibold text-gray-600 uppercase tracking-wide">Total Paid</p>
+              <p id="tds-s-total" class="text-sm font-bold text-gray-800 mt-1">—</p>
+            </div>
+          </div>
+
+          <button type="button" onclick="openTaxesPaidDetail()" class="w-full py-2.5 text-xs font-bold text-blue-600 hover:text-blue-800 border border-blue-200 rounded-lg hover:bg-blue-50 transition-colors">
+            View / Edit Details →
+          </button>
+
+          <button type="button" onclick="confirmIncomeCard('tds')" id="confirm-income-tds" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
         </div>
 
         <div class="flex justify-between pt-4">
@@ -1389,6 +1284,147 @@
     <div class="sticky bottom-0 bg-white border-t px-5 py-4 flex items-center justify-between gap-3">
       <button type="button" onclick="openAndChat('Check my dividend income — is AIS complete? Any TDS to claim credit for?')" class="text-xs font-semibold text-blue-600 hover:text-blue-800">🤖 Ask Arth to review</button>
       <button type="button" onclick="saveDividendDetailAndClose()" class="bg-gray-900 text-white px-6 py-2.5 rounded-xl text-sm font-bold hover:bg-gray-800 transition-colors">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Deductions Detail Modal -->
+<div id="deductions-detail-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm">
+  <div class="bg-white w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-2xl sm:rounded-3xl overflow-y-auto custom-scrollbar shadow-2xl relative">
+    <div class="sticky top-0 bg-white border-b z-10 px-5 py-4 flex items-center justify-between">
+      <div>
+        <h2 class="text-lg font-bold text-gray-900">Tax Savings Deductions</h2>
+        <p class="text-xs text-gray-400 mt-0.5">Chapter VI-A — enter all applicable deductions</p>
+      </div>
+      <button onclick="closeDeductionsDetail()" class="p-2 bg-gray-100 hover:bg-gray-200 rounded-full">
+        <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="p-5 sm:p-6 space-y-2">
+      <div class="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
+
+        <!-- 80C + NPS -->
+        <div class="salary-accordion-item">
+          <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
+            <div class="flex items-center gap-3"><span class="text-base">🏛️</span><div class="text-left"><span class="text-sm font-bold text-gray-800">80C + NPS</span><p class="text-[11px] text-gray-400">EPF, PPF, ELSS, LIC, NPS — limit ₹1.5L + ₹50K</p></div></div>
+            <div class="flex items-center gap-2"><span id="ded-sum-80c" class="text-xs font-semibold text-gray-600"></span><svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></div>
+          </button>
+          <div class="sal-accordion-body hidden px-4 pb-4">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-3">
+              <div><label class="tax-label">EPF (Employee)</label><input id="tax-f-epf" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">PPF</label><input id="tax-f-ppf" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">ELSS Mutual Funds</label><input id="tax-f-elss" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Life Insurance</label><input id="tax-f-lic" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Home Loan Principal</label><input id="tax-f-hlp" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Tuition Fees</label><input id="tax-f-tuition" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">NSC</label><input id="tax-f-nsc" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Tax Saver FD</label><input id="tax-f-tax-saver-fd" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">Sukanya Samriddhi</label><input id="tax-f-sukanya" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><label class="tax-label">Your NPS — 80CCD(1B)</label><input id="tax-f-nps" type="text" placeholder="₹ (max ₹50K)" class="tax-input"></div>
+              <div><label class="tax-label">Employer NPS — 80CCD(2)</label><input id="tax-f-employer-nps" type="text" placeholder="₹ (from Form 16)" class="tax-input"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 80D Medical -->
+        <div class="salary-accordion-item">
+          <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
+            <div class="flex items-center gap-3"><span class="text-base">🏥</span><div class="text-left"><span class="text-sm font-bold text-gray-800">Medical & Health</span><p class="text-[11px] text-gray-400">80D insurance, disabilities, specified diseases</p></div></div>
+            <div class="flex items-center gap-2"><span id="ded-sum-medical" class="text-xs font-semibold text-gray-600"></span><svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></div>
+          </button>
+          <div class="sal-accordion-body hidden px-4 pb-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+              <div><label class="tax-label">Self & Family Premium</label><input id="tax-f-80d-self" type="text" placeholder="₹ (max ₹25K/₹50K)" class="tax-input"></div>
+              <div><label class="tax-label">Parents Premium</label><input id="tax-f-80d-parents" type="text" placeholder="₹ (max ₹25K/₹50K)" class="tax-input"></div>
+              <div><label class="tax-label">Preventive Checkup</label><input id="tax-f-80d-checkup" type="text" placeholder="₹ (max ₹5K)" class="tax-input"></div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div><label class="tax-label">80DD Disabled Dependent</label><input id="tax-f-80dd" type="text" placeholder="₹75K / ₹1.25L" class="tax-input"></div>
+              <div><label class="tax-label">80U Self Disability</label><input id="tax-f-80u" type="text" placeholder="₹75K / ₹1.25L" class="tax-input"></div>
+              <div><label class="tax-label">80DDB Specified Diseases</label><input id="tax-f-80ddb" type="text" placeholder="₹40K / ₹1L" class="tax-input"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Donations -->
+        <div class="salary-accordion-item">
+          <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
+            <div class="flex items-center gap-3"><span class="text-base">🙏</span><div class="text-left"><span class="text-sm font-bold text-gray-800">Donations (80G)</span><p class="text-[11px] text-gray-400">Charitable organizations, PM Relief Fund</p></div></div>
+            <div class="flex items-center gap-2"><span id="ded-sum-donations" class="text-xs font-semibold text-gray-600"></span><svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></div>
+          </button>
+          <div class="sal-accordion-body hidden px-4 pb-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><label class="tax-label">100% Deduction (PM Relief etc.)</label><input id="tax-f-80g-100" type="text" placeholder="₹" class="tax-input"></div>
+              <div><label class="tax-label">50% Deduction (Other eligible)</label><input id="tax-f-80g-50" type="text" placeholder="₹" class="tax-input"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Loans -->
+        <div class="salary-accordion-item">
+          <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
+            <div class="flex items-center gap-3"><span class="text-base">📚</span><div class="text-left"><span class="text-sm font-bold text-gray-800">Loans (80E, 80EEB)</span><p class="text-[11px] text-gray-400">Education loan, electric vehicle loan</p></div></div>
+            <div class="flex items-center gap-2"><span id="ded-sum-loans" class="text-xs font-semibold text-gray-600"></span><svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></div>
+          </button>
+          <div class="sal-accordion-body hidden px-4 pb-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><label class="tax-label">Education Loan Interest (80E)</label><input id="tax-f-80e" type="text" placeholder="₹ (no limit)" class="tax-input"></div>
+              <div><label class="tax-label">EV Loan Interest (80EEB)</label><input id="tax-f-80eeb" type="text" placeholder="₹ (max ₹1.5L)" class="tax-input"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Other -->
+        <div class="salary-accordion-item">
+          <button type="button" onclick="_toggleSalaryAccordion(this)" class="w-full flex items-center justify-between px-4 py-3.5 hover:bg-gray-50 transition-colors">
+            <div class="flex items-center gap-3"><span class="text-base">📋</span><div class="text-left"><span class="text-sm font-bold text-gray-800">Other (80GG, 80TTA)</span><p class="text-[11px] text-gray-400">Rent without HRA, savings interest deduction</p></div></div>
+            <div class="flex items-center gap-2"><span id="ded-sum-other" class="text-xs font-semibold text-gray-600"></span><svg class="sal-chev w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></div>
+          </button>
+          <div class="sal-accordion-body hidden px-4 pb-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><label class="tax-label">Monthly Rent (80GG)</label><input id="tax-f-80gg-rent" type="text" placeholder="₹ per month" class="tax-input"></div>
+              <div><label class="tax-label">Months Paid</label><input id="tax-f-80gg-months" type="text" placeholder="12" class="tax-input"></div>
+            </div>
+            <p class="text-[10px] text-gray-400 mt-2">80TTA (₹10K savings interest) auto-applied. 80GG only if no HRA in salary.</p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+    <div class="sticky bottom-0 bg-white border-t px-5 py-4 flex items-center justify-between gap-3">
+      <button type="button" onclick="openAndChat('Review my tax saving deductions — am I within limits and are there any deductions I am missing?')" class="text-xs font-semibold text-blue-600 hover:text-blue-800">🤖 Ask Arth to review</button>
+      <button type="button" onclick="saveDeductionsDetailAndClose()" class="bg-gray-900 text-white px-6 py-2.5 rounded-xl text-sm font-bold hover:bg-gray-800 transition-colors">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Taxes Paid Detail Modal -->
+<div id="taxes-paid-detail-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm">
+  <div class="bg-white w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-2xl sm:rounded-3xl overflow-y-auto custom-scrollbar shadow-2xl relative">
+    <div class="sticky top-0 bg-white border-b z-10 px-5 py-4 flex items-center justify-between">
+      <div>
+        <h2 class="text-lg font-bold text-gray-900">Taxes Already Paid</h2>
+        <p class="text-xs text-gray-400 mt-0.5">TDS, TCS, Advance Tax — from Form 26AS & AIS</p>
+      </div>
+      <button onclick="closeTaxesPaidDetail()" class="p-2 bg-gray-100 hover:bg-gray-200 rounded-full">
+        <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="p-5 sm:p-6 space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div><label class="tax-label">TDS on Salary</label><input id="tax-f-tds-deposited" type="text" placeholder="₹" class="tax-input"></div>
+        <div><label class="tax-label">Non-Salary TDS</label><input id="tax-f-tds-non-salary" type="text" placeholder="₹ (FD, dividend, freelance)" class="tax-input"></div>
+        <div><label class="tax-label">TCS (Tax Collected at Source)</label><input id="tax-f-tcs" type="text" placeholder="₹ (foreign travel, car)" class="tax-input"></div>
+        <div><label class="tax-label">Advance Tax Paid</label><input id="tax-f-advance-tax" type="text" placeholder="₹ (Challan 280)" class="tax-input"></div>
+        <div><label class="tax-label">Self-Assessment Tax</label><input id="tax-f-self-assessment-tax" type="text" placeholder="₹" class="tax-input"></div>
+      </div>
+      <p class="text-[10px] text-gray-400">Claim credit for all TDS/TCS — this directly reduces your final tax payable or increases your refund.</p>
+    </div>
+    <div class="sticky bottom-0 bg-white border-t px-5 py-4 flex items-center justify-between gap-3">
+      <button type="button" onclick="openAndChat('Verify my taxes paid — cross-check Form 26AS with AIS. Am I missing any TDS/TCS credit?')" class="text-xs font-semibold text-blue-600 hover:text-blue-800">🤖 Ask Arth to verify</button>
+      <button type="button" onclick="saveTaxesPaidDetailAndClose()" class="bg-gray-900 text-white px-6 py-2.5 rounded-xl text-sm font-bold hover:bg-gray-800 transition-colors">Done</button>
     </div>
   </div>
 </div>

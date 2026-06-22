@@ -769,6 +769,10 @@ async function prefillDeductions() {
       }
     }
 
+    // Sync summary tiles after prefill
+    _syncDeductionsSummary();
+    _syncTaxesPaidSummary();
+
   } catch (e) {
     console.debug('Could not prefill deductions:', e);
   }
@@ -796,19 +800,22 @@ function closeSalaryDetail() {
 
 // Close modals on backdrop click or ESC key
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { closeSalaryDetail(); closeInterestDetail(); closeCapgainsDetail(); closeHouseDetail(); closeDividendDetail(); }
+  if (e.key === 'Escape') { closeSalaryDetail(); closeInterestDetail(); closeCapgainsDetail(); closeHouseDetail(); closeDividendDetail(); closeDeductionsDetail(); closeTaxesPaidDetail(); }
 });
 document.addEventListener('click', (e) => {
-  const salModal = $('salary-detail-modal');
-  if (salModal && e.target === salModal) closeSalaryDetail();
-  const intModal = $('interest-detail-modal');
-  if (intModal && e.target === intModal) closeInterestDetail();
-  const cgModal = $('capgains-detail-modal');
-  if (cgModal && e.target === cgModal) closeCapgainsDetail();
-  const hpModal = $('house-detail-modal');
-  if (hpModal && e.target === hpModal) closeHouseDetail();
-  const divModal = $('dividend-detail-modal');
-  if (divModal && e.target === divModal) closeDividendDetail();
+  const modals = [
+    ['salary-detail-modal', closeSalaryDetail],
+    ['interest-detail-modal', closeInterestDetail],
+    ['capgains-detail-modal', closeCapgainsDetail],
+    ['house-detail-modal', closeHouseDetail],
+    ['dividend-detail-modal', closeDividendDetail],
+    ['deductions-detail-modal', closeDeductionsDetail],
+    ['taxes-paid-detail-modal', closeTaxesPaidDetail],
+  ];
+  for (const [id, fn] of modals) {
+    const m = $(id);
+    if (m && e.target === m) { fn(); break; }
+  }
 });
 
 // Accordion toggle for detail sections
@@ -1228,6 +1235,78 @@ function saveDividendDetailAndClose() {
   if (totalEl) totalEl.textContent = total ? _inr(total) : '';
 }
 
+// --- Deductions Detail Modal ---
+
+function openDeductionsDetail() {
+  const modal = $('deductions-detail-modal');
+  if (modal) { modal.classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
+  if (typeof trackEvent === 'function') trackEvent('deductions_detail_opened');
+}
+
+function closeDeductionsDetail() {
+  const modal = $('deductions-detail-modal');
+  if (modal) { modal.classList.add('hidden'); document.body.style.overflow = ''; }
+}
+
+function saveDeductionsDetailAndClose() {
+  saveAllInputs();
+  closeDeductionsDetail();
+  _syncDeductionsSummary();
+}
+
+function _syncDeductionsSummary() {
+  const c80c = _numVal('tax-f-epf') + _numVal('tax-f-ppf') + _numVal('tax-f-elss') +
+    _numVal('tax-f-lic') + _numVal('tax-f-hlp') + _numVal('tax-f-tuition') +
+    _numVal('tax-f-nsc') + _numVal('tax-f-tax-saver-fd') + _numVal('tax-f-sukanya');
+  const nps = _numVal('tax-f-nps') + _numVal('tax-f-employer-nps');
+  const d80d = _numVal('tax-f-80d-self') + _numVal('tax-f-80d-parents') + _numVal('tax-f-80d-checkup');
+  const total = Math.min(c80c, 150000) + nps + d80d +
+    _numVal('tax-f-80e') + _numVal('tax-f-80eeb') +
+    _numVal('tax-f-80g-100') + _numVal('tax-f-80g-50') * 0.5 +
+    _numVal('tax-f-80dd') + _numVal('tax-f-80u') + _numVal('tax-f-80ddb');
+
+  const s80c = $('ded-s-80c');
+  if (s80c) s80c.textContent = c80c ? `₹${Math.min(c80c, 150000).toLocaleString('en-IN')}` : '—';
+  const sNps = $('ded-s-nps');
+  if (sNps) sNps.textContent = nps ? _inr(nps) : '—';
+  const s80d = $('ded-s-80d');
+  if (s80d) s80d.textContent = d80d ? _inr(d80d) : '—';
+  const sTotal = $('ded-s-total');
+  if (sTotal) sTotal.textContent = total ? _inr(Math.round(total)) : '—';
+}
+
+// --- Taxes Paid Detail Modal ---
+
+function openTaxesPaidDetail() {
+  const modal = $('taxes-paid-detail-modal');
+  if (modal) { modal.classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
+  if (typeof trackEvent === 'function') trackEvent('taxes_paid_detail_opened');
+}
+
+function closeTaxesPaidDetail() {
+  const modal = $('taxes-paid-detail-modal');
+  if (modal) { modal.classList.add('hidden'); document.body.style.overflow = ''; }
+}
+
+function saveTaxesPaidDetailAndClose() {
+  saveAllInputs();
+  closeTaxesPaidDetail();
+  _syncTaxesPaidSummary();
+}
+
+function _syncTaxesPaidSummary() {
+  const salary = _numVal('tax-f-tds-deposited');
+  const nonSalary = _numVal('tax-f-tds-non-salary') + _numVal('tax-f-tcs');
+  const total = salary + nonSalary + _numVal('tax-f-advance-tax') + _numVal('tax-f-self-assessment-tax');
+
+  const sSal = $('tds-s-salary');
+  if (sSal) sSal.textContent = salary ? _inr(salary) : '—';
+  const sOther = $('tds-s-other');
+  if (sOther) sOther.textContent = nonSalary ? _inr(nonSalary) : '—';
+  const sTotal = $('tds-s-total');
+  if (sTotal) sTotal.textContent = total ? _inr(total) : '—';
+}
+
 function saveSalaryDetailAndClose() {
   // Save all salary fields to backend
   saveAllInputs();
@@ -1279,6 +1358,16 @@ const _incomeVerifyPrompts = {
     "2) For rented property, is 30% standard deduction applied correctly? " +
     "3) Any conflict between HRA exemption claimed in salary and home loan interest? " +
     "4) Am I claiming the right ownership percentage?",
+  deductions: "I'm confirming my tax saving deductions. Please verify: " +
+    "1) Is 80C total within ₹1.5L limit? " +
+    "2) Is employer NPS (80CCD2) correctly reported from Form 16? " +
+    "3) Are 80D health insurance limits correct for my age? " +
+    "4) Any deductions I'm missing that I could claim?",
+  tds: "I'm confirming my taxes paid. Please verify: " +
+    "1) Does TDS on salary match Form 16 Part A? " +
+    "2) Is non-salary TDS (FD, dividend) complete per Form 26AS? " +
+    "3) Any TCS credit I should claim? " +
+    "4) Total taxes paid vs estimated liability — do I owe more or get a refund?",
 };
 
 function confirmIncomeCard(cardId) {
