@@ -2191,12 +2191,24 @@ async function downloadITR() {
     const r = await fetch('/tax/itr-json/2026-27');
     if (!r.ok) {
       const err = await r.json().catch(() => null);
-      if (err && err.detail && err.detail.missing_sections) {
-        alert(`Please confirm your ${err.detail.missing_sections.join(', ')} details in the Personal Info tab before downloading.`);
-      } else if (err && err.detail && err.detail.message) {
-        alert(err.detail.message);
+      const detail = err && err.detail;
+      let msg = '';
+      let hint = '';
+      if (detail && detail.missing_sections) {
+        msg = 'Personal info not confirmed';
+        hint = `Please confirm your ${detail.missing_sections.join(', ')} details in the Personal Info tab before downloading.`;
+      } else if (detail && detail.message) {
+        msg = detail.message;
+        hint = (detail.errors || []).join('. ') || (detail.hint || '');
+      } else if (typeof detail === 'string') {
+        msg = detail;
       } else {
-        alert('Failed to generate ITR JSON.');
+        msg = 'Failed to generate ITR JSON';
+      }
+      // Show inline error below the download button instead of alert
+      const hintEl = $('tax-download-hint');
+      if (hintEl) {
+        hintEl.innerHTML = `<span class="text-red-600 font-bold">❌ ${msg}</span>${hint ? `<br><span class="text-red-500">${hint}</span>` : ''}`;
       }
       return;
     }
@@ -2207,7 +2219,13 @@ async function downloadITR() {
     document.body.appendChild(a); a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(u);
-  } catch (e) { alert('Download failed.'); }
+    // Success hint
+    const hintEl = $('tax-download-hint');
+    if (hintEl) hintEl.innerHTML = '<span class="text-emerald-600 font-bold">✅ Downloaded! Upload to incometax.gov.in</span>';
+  } catch (e) {
+    const hintEl = $('tax-download-hint');
+    if (hintEl) hintEl.innerHTML = '<span class="text-red-600 font-bold">❌ Download failed. Try again.</span>';
+  }
 }
 
 
