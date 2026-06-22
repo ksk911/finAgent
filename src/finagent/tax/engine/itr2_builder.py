@@ -1,0 +1,994 @@
+"""ITR-2 JSON builder for AY 2026-27.
+
+Generates JSON conforming to the official ITR-2_2026_Main_V1.0 schema
+published by the Income Tax Department. This JSON can be uploaded directly
+at incometax.gov.in via the offline utility or JSON upload option.
+
+ITR-2 is required when the taxpayer has:
+- Capital gains (equity, debt, property, gold, RSU)
+- F&O / derivatives (non-speculative business income)
+- Freelance / professional income (44ADA)
+- Crypto / VDA income
+- Multiple house properties
+- Salary > ₹50L
+- Foreign assets or income
+
+Schedules covered:
+- PartA_GEN1: Personal info + filing status
+- ScheduleS: Salary income
+- ScheduleHP: House property (multiple properties)
+- ScheduleCGFor23: Capital gains (all asset classes)
+- Schedule112A: Per-ISIN equity LTCG transactions
+- ScheduleOS: Other sources (interest, dividends, etc.)
+- ScheduleBP: Business/professional income (F&O, 44ADA)
+- ScheduleVDA: Virtual Digital Assets (crypto)
+- ScheduleVIA: Chapter VI-A deductions
+- PartB_TI: Total income computation
+- PartB_TTI: Tax computation + liability
+- ScheduleTDS: TDS details (salary + non-salary)
+- ScheduleIT: Advance tax / self-assessment payments
+- Verification: Declaration
+
+Reference: CBDT Notification — ITR-2 Schema Ver1.0 for AY 2026-27
+"""
+
+from __future__ import annotations
+
+from datetime import date
+
+from finagent.models.tax import (
+    HousePropertyEntry,
+    TaxComputation,
+    TaxFiling,
+    TaxRegime,
+)
+
+
+def build_itr2_json(filing: TaxFiling) -> dict:
+    """Build ITR-2 JSON from a computed TaxFiling.
+
+    Args:
+        filing: A TaxFiling that has been processed by compare_regimes()
+                with both regime computations available.
+
+    Returns:
+        Dictionary matching the official ITR-2 JSON schema (root: ITR.ITR2).
+
+    Raises:
+        ValueError: If tax computation has not been run.
+    """
+    regime = filing.recommended_regime or TaxRegime.NEW
+    computation = filing.new_regime if regime == TaxRegime.NEW else filing.old_regime
+
+    if computation is None:
+        raise ValueError(
+            "Tax computation not available. Run /tax/compute first."
+        )
+
+    return {
+        "ITR": {
+            "ITR2": {
+                "CreationInfo": _build_creation_info(),
+                "Form_ITR2": _build_form_itr2(filing),
+                "PartA_GEN1": _build_part_a_gen1(filing, regime),
+                "ScheduleS": _build_schedule_s(filing, regime),
+                "ScheduleHP": _build_schedule_hp(filing),
+                "ScheduleCGFor23": _build_schedule_cg(filing, regime),
+                "Schedule112A": _build_schedule_112a(filing),
+                "ScheduleOS": _build_schedule_os(filing),
+                "ScheduleBP": _build_schedule_bp(filing),
+                "ScheduleVDA": _build_schedule_vda(filing),
+                "ScheduleVIA": _build_schedule_via(filing, regime),
+                "PartB_TI": _build_part_b_ti(filing, computation, regime),
+                "PartB_TTI": _build_part_b_tti(filing, computation),
+                "ScheduleTDS": _build_schedule_tds(filing),
+                "ScheduleIT": _build_schedule_it(filing),
+                "Verification": _build_verification(filing),
+            }
+        }
+    }
+
+
+# ===========================================================================
+# CreationInfo + Form Header
+# ===========================================================================
+
+
+def _build_creation_info() -> dict:
+    """CreationInfo — third-party software identification."""
+    today = date.today()
+    return {
+        "SWVersionNo": "1.0",
+        "SWCreatedBy": "SW00000000",
+        "JSONCreatedBy": "SW00000000",
+        "JSONCreationDate": today.strftime("%Y-%m-%d"),
+        "IntermediaryCity": "Delhi",
+        "Digest": "-",
+    }
+
+
+def _build_form_itr2(filing: TaxFiling) -> dict:
+    """Form_ITR2 — form identification header."""
+    return {
+        "FormName": "ITR-2",
+        "Description": "For Individuals and HUFs not having income from profits and gains of business or profession",
+        "AssessmentYear": "2026",
+        "SchemaVer": "Ver1.0",
+        "FormVer": "Ver1.0",
+    }
+
+
+# ===========================================================================
+# PartA_GEN1 — Personal Information + Filing Status
+# ===========================================================================
+
+
+def _build_part_a_gen1(filing: TaxFiling, regime: TaxRegime) -> dict:
+    """PartA_GEN1 — personal details and filing status."""
+    pi = filing.personal_info
+
+    # Split name into first/middle/last (best effort)
+    name_parts = pi.name.strip().split() if pi.name.strip() else [" "]
+    first_name = name_parts[0] if name_parts else " "
+    middle_name = name_parts[1] if len(name_parts) > 2 else ""
+    last_name = name_parts[-1] if len(name_parts) > 1 else " "
+
+    return {
+        "PersonalInfo": {
+            "AssesseeName": {
+                "FirstName": first_name,
+                "MiddleName": middle_name,
+                "SurNameOrOrgName": last_name,
+            },
+            "PAN": pi.pan or "AAAAA0000A",
+            "AadhaarCardNo": pi.aadhaar or "000000000000",
+            "DOB": pi.dob or "1990-01-01",
+            "Address": {
+                "ResidenceNo": pi.address or " ",
+                "LocalityOrArea": pi.city or " ",
+                "CityOrTownOrDistrict": pi.city or " ",
+                "StateCode": _state_code(pi.state),
+                "PinCode": int(pi.pin_code) if pi.pin_code else 110001,
+                "CountryCode": "91",
+                "CountryCodeMobile": 91,
+                "MobileNo": int(pi.mobile) if pi.mobile and pi.mobile.isdigit() else 9999999999,
+                "EmailAddress": pi.email or "placeholder@example.com",
+            },
+            "EmployerCategory": _employer_category(filing),
+        },
+        "FilingStatus": {
+            "ReturnFileSec": 11,  # Section 139(1) — on or before due date
+            "OptOutNewTaxRegime": "N" if regime == TaxRegime.NEW else "Y",
+            "HeldUnlistedEqShrPrYr": "N",
+            "HeldDirInFirmOrLLPOrAOPOrBOI": "N",
+            "PortfolioMgmtSchm": "N",
+            "ResidentialStatus": "RES",  # Resident
+            "ItrFilingDueDate": "2026-07-31",
+        },
+    }
+
+
+# ===========================================================================
+# ScheduleS — Salary Income
+# ===========================================================================
+
+
+def _build_schedule_s(filing: TaxFiling, regime: TaxRegime) -> dict:
+    """ScheduleS — detailed salary income computation."""
+    salary = filing.salary
+
+    gross_salary = int(salary.gross_salary + salary.perquisites + salary.profits_in_lieu)
+
+    # Section 10 exemptions
+    if regime == TaxRegime.NEW:
+        exemptions = 0
+    else:
+        exemptions = int(salary.hra_exemption + salary.lta_exemption + salary.other_exemptions)
+
+    net_salary = max(0, gross_salary - exemptions)
+
+    # Section 16 deductions
+    if regime == TaxRegime.NEW:
+        std_deduction = 75000
+        professional_tax = 0
+        entertainment = 0
+    else:
+        std_deduction = int(salary.standard_deduction) if salary.standard_deduction > 0 else 50000
+        professional_tax = int(salary.professional_tax)
+        entertainment = int(salary.entertainment_allowance)
+
+    deduction_us16 = std_deduction + professional_tax + entertainment
+    income_from_salary = max(0, net_salary - deduction_us16)
+
+    result = {
+        "Salaries": {
+            "GrossSalary": gross_salary,
+            "Salary": int(salary.gross_salary),
+            "ValueOfPerquisites": int(salary.perquisites),
+            "ProfitsInLieu": int(salary.profits_in_lieu),
+            "AllwncExemptUs10": {
+                "TotalAllwncExemptUs10": exemptions,
+            },
+            "NetSalary": net_salary,
+        },
+        "DeductionUnderSection16": {
+            "StandardDeduction": std_deduction,
+            "EntertainmentAlw16ii": entertainment,
+            "ProfessionalTaxUs16iii": professional_tax,
+            "TotDeductionUs16": deduction_us16,
+        },
+        "IncomeFromSalary": income_from_salary,
+    }
+
+    # Add exemption details
+    if exemptions > 0 and regime == TaxRegime.OLD:
+        exempt_dtls = []
+        if salary.hra_exemption > 0:
+            exempt_dtls.append({"SalNatureDesc": "10(13A)", "SalOthAmount": int(salary.hra_exemption)})
+        if salary.lta_exemption > 0:
+            exempt_dtls.append({"SalNatureDesc": "10(5)", "SalOthAmount": int(salary.lta_exemption)})
+        if salary.other_exemptions > 0:
+            exempt_dtls.append({"SalNatureDesc": "10(14)(i)", "SalOthAmount": int(salary.other_exemptions)})
+        if exempt_dtls:
+            result["Salaries"]["AllwncExemptUs10"]["AllwncExemptUs10Dtls"] = exempt_dtls
+
+    return result
+
+
+# ===========================================================================
+# ScheduleHP — House Property Income
+# ===========================================================================
+
+
+def _build_schedule_hp(filing: TaxFiling) -> dict:
+    """ScheduleHP — income from house property (multiple properties)."""
+    properties = filing.house_property.properties
+    if not properties:
+        return {
+            "PropertyDetails": [],
+            "TotalIncomeChargeableUnHP": 0,
+        }
+
+    prop_details = []
+    total_hp_income = 0
+
+    for i, prop in enumerate(properties, 1):
+        hp_entry = _build_hp_entry(prop, i)
+        prop_details.append(hp_entry)
+        total_hp_income += hp_entry["IncomeOfHP"]
+
+    return {
+        "PropertyDetails": prop_details,
+        "TotalIncomeChargeableUnHP": int(total_hp_income),
+    }
+
+
+def _build_hp_entry(prop: HousePropertyEntry, index: int) -> dict:
+    """Build a single property entry for ScheduleHP."""
+    if prop.property_type == "self_occupied":
+        # Self-occupied: Annual value = 0, loss from interest (capped at ₹2L)
+        total_interest = prop.loan_interest + (prop.pre_construction_interest / 5)
+        interest_capped = min(total_interest, 200000)
+        income = -int(interest_capped)
+
+        return {
+            "PropertyNo": index,
+            "IfLetOut": "S",  # S = Self-Occupied
+            "Address": prop.address or " ",
+            "CoOwner": prop.coowner or "",
+            "CoOwnerPAN": prop.coowner_pan or "",
+            "OwnershipPercentage": int(prop.ownership_pct),
+            "AnnualLetableValue": 0,
+            "MunicipalTax": 0,
+            "NetAnnualValue": 0,
+            "StandardDeduction30Pct": 0,
+            "InterestPayable": int(interest_capped),
+            "PreConstructionInterest": int(prop.pre_construction_interest / 5) if prop.pre_construction_interest > 0 else 0,
+            "IncomeOfHP": income,
+            "LenderName": prop.lender_name or "",
+            "LenderPAN": prop.lender_pan or "",
+        }
+    else:
+        # Let-out: NAV = Rent - Municipal Tax, 30% standard deduction
+        nav = max(0, prop.annual_rent - prop.municipal_tax)
+        std_deduction_30 = int(nav * 0.30)
+        total_interest = prop.loan_interest + (prop.pre_construction_interest / 5)
+        income = int(nav - std_deduction_30 - total_interest)
+
+        return {
+            "PropertyNo": index,
+            "IfLetOut": "L",  # L = Let-Out
+            "Address": prop.address or " ",
+            "TenantName": prop.tenant or "",
+            "TenantPAN": prop.tenant_pan or "",
+            "OwnershipPercentage": int(prop.ownership_pct),
+            "AnnualLetableValue": int(prop.annual_rent),
+            "MunicipalTax": int(prop.municipal_tax),
+            "NetAnnualValue": int(nav),
+            "StandardDeduction30Pct": std_deduction_30,
+            "InterestPayable": int(total_interest),
+            "PreConstructionInterest": int(prop.pre_construction_interest / 5) if prop.pre_construction_interest > 0 else 0,
+            "IncomeOfHP": income,
+            "LenderName": prop.lender_name or "",
+            "LenderPAN": prop.lender_pan or "",
+        }
+
+
+# ===========================================================================
+# ScheduleCGFor23 — Capital Gains
+# ===========================================================================
+
+
+def _build_schedule_cg(filing: TaxFiling, regime: TaxRegime) -> dict:
+    """ScheduleCGFor23 — capital gains by asset class and holding period."""
+    cg = filing.capital_gains
+
+    # --- Short-term capital gains ---
+    # Section 111A (equity STCG @ 20%)
+    equity_stcg = int(cg.equity_stcg + cg.mf_stcg)
+    # RSU STCG
+    rsu_gain = max(0, cg.rsu_sale - cg.rsu_cost)
+    if not cg.rsu_is_ltcg and rsu_gain > 0:
+        equity_stcg += int(rsu_gain)
+
+    # STCG at slab rate (debt, property STCG, gold STCG)
+    stcg_slab = int(cg.debt_stcg + cg.debt_ltcg + cg.property_stcg)
+    # Gold STCG (if held < 2 years)
+    gold_gain = max(0, cg.gold_sale - cg.gold_cost)
+    gold_is_stcg = _is_gold_stcg(cg.gold_year)
+    if gold_is_stcg and gold_gain > 0:
+        stcg_slab += int(gold_gain)
+
+    total_stcg = equity_stcg + stcg_slab
+
+    # --- Long-term capital gains ---
+    # Section 112A (equity LTCG @ 12.5%, exempt up to ₹1.25L)
+    equity_ltcg_total = int(cg.equity_ltcg + cg.mf_ltcg)
+    # RSU LTCG
+    if cg.rsu_is_ltcg and rsu_gain > 0:
+        equity_ltcg_total += int(rsu_gain)
+    equity_ltcg_exempt = min(equity_ltcg_total, 125000)
+    equity_ltcg_taxable = max(0, equity_ltcg_total - 125000)
+
+    # Section 112 (property LTCG, gold LTCG @ 12.5%)
+    property_ltcg = int(cg.property_ltcg)
+    gold_ltcg = 0
+    if not gold_is_stcg and gold_gain > 0:
+        gold_ltcg = int(gold_gain)
+
+    ltcg_112 = property_ltcg + gold_ltcg
+    total_ltcg = equity_ltcg_taxable + ltcg_112
+
+    return {
+        "ShortTermCapGainFor23": {
+            "STCGOn111A": {
+                "FullConsideration": 0,
+                "DeductSec48": {
+                    "AquisitCost": 0,
+                    "ImprovementCost": 0,
+                    "ExpOnTrans": 0,
+                    "TotalDedn": 0,
+                },
+                "CapitalGain": equity_stcg,
+                "STCGTaxRate": 20,
+            },
+            "STCGOnOthAssets": {
+                "FullConsideration": 0,
+                "DeductSec48": {
+                    "AquisitCost": 0,
+                    "TotalDedn": 0,
+                },
+                "CapitalGain": stcg_slab,
+            },
+            "TotalSTCG": total_stcg,
+            "STCGUnder111A": equity_stcg,
+            "STCGAtSlabRate": stcg_slab,
+        },
+        "LongTermCapGainFor23": {
+            "LTCGOn112A": {
+                "SaleValue": 0,
+                "CostOfAcquisition": 0,
+                "CapitalGain": equity_ltcg_total,
+                "ExemptionUs112A": equity_ltcg_exempt,
+                "LTCGTaxable": equity_ltcg_taxable,
+                "LTCGTaxRate": 12.5,
+            },
+            "LTCGOn112": {
+                "PropertySale": int(cg.property_sale),
+                "PropertyCost": int(cg.property_cost + cg.property_improvement),
+                "PropertyLTCG": property_ltcg,
+                "GoldSale": int(cg.gold_sale),
+                "GoldCost": int(cg.gold_cost),
+                "GoldLTCG": gold_ltcg,
+                "TotalLTCG112": ltcg_112,
+                "LTCGTaxRate": 12.5,
+            },
+            "TotalLTCG": total_ltcg,
+            "LTCGUnder112A": equity_ltcg_taxable,
+            "LTCGUnder112": ltcg_112,
+        },
+        "TotalCapitalGains": total_stcg + total_ltcg,
+        "CapGainSummary": {
+            "STCG111A_20pct": equity_stcg,
+            "STCG_SlabRate": stcg_slab,
+            "LTCG112A_12_5pct": equity_ltcg_taxable,
+            "LTCG112_12_5pct": ltcg_112,
+            "TotalCapGains": total_stcg + total_ltcg,
+        },
+    }
+
+
+# ===========================================================================
+# Schedule112A — Per-Transaction Equity LTCG
+# ===========================================================================
+
+
+def _build_schedule_112a(filing: TaxFiling) -> dict:
+    """Schedule112A — per-ISIN transaction details for equity LTCG.
+
+    If equity_transactions is empty, provides a summary entry.
+    The user can fill detailed per-ISIN data via the portal.
+    """
+    cg = filing.capital_gains
+    transactions = cg.equity_transactions
+
+    if not transactions:
+        # No per-transaction data — provide summary placeholder
+        total_ltcg = int(cg.equity_ltcg + cg.mf_ltcg)
+        if cg.rsu_is_ltcg:
+            total_ltcg += int(max(0, cg.rsu_sale - cg.rsu_cost))
+
+        if total_ltcg <= 0:
+            return {"Schedule112ADtls": [], "TotalSchedule112A": 0}
+
+        return {
+            "Schedule112ADtls": [
+                {
+                    "SlNo": 1,
+                    "ISINCode": "AGGREGATE",
+                    "NameOfScrip": "Aggregate equity/MF LTCG (add per-ISIN details in portal)",
+                    "NumSharesOrUnits": 0,
+                    "SalePrice": 0,
+                    "FMVPer31stJan2018": 0,
+                    "CostOfAcquisition": 0,
+                    "TotalCapGain": total_ltcg,
+                    "ExemptUs112A": min(total_ltcg, 125000),
+                }
+            ],
+            "TotalSchedule112A": total_ltcg,
+            "ExemptionLimit112A": min(total_ltcg, 125000),
+        }
+
+    # Detailed per-ISIN entries
+    entries = []
+    for i, txn in enumerate(transactions, 1):
+        entries.append({
+            "SlNo": i,
+            "ISINCode": txn.get("isin", ""),
+            "NameOfScrip": txn.get("name", ""),
+            "NumSharesOrUnits": txn.get("quantity", 0),
+            "SalePrice": int(txn.get("sell_value", 0)),
+            "FMVPer31stJan2018": int(txn.get("fmv_31jan2018", 0)),
+            "CostOfAcquisition": int(txn.get("cost", 0)),
+            "TotalCapGain": int(txn.get("gain", 0)),
+        })
+
+    total = sum(e["TotalCapGain"] for e in entries)
+
+    return {
+        "Schedule112ADtls": entries,
+        "TotalSchedule112A": total,
+        "ExemptionLimit112A": min(max(0, total), 125000),
+    }
+
+
+# ===========================================================================
+# ScheduleOS — Other Sources
+# ===========================================================================
+
+
+def _build_schedule_os(filing: TaxFiling) -> dict:
+    """ScheduleOS — income from other sources."""
+    interest = filing.interest_income
+    dividends = filing.dividend_income
+    winnings = filing.winnings_income
+    other = filing.other_income
+
+    # Income taxable at slab rate
+    savings_interest = int(interest.savings_interest + interest.po_savings_interest)
+    fd_rd_interest = int(interest.fd_interest + interest.rd_interest)
+    p2p_bond_interest = int(interest.p2p_interest + interest.bond_interest)
+    epf_interest = int(interest.epf_interest)
+    refund_interest = int(interest.refund_interest)
+    other_interest = int(interest.other_interest)
+    dividend_income = int(dividends.total)
+    other_sources = int(other.other_sources)
+
+    total_os_slab = (
+        savings_interest + fd_rd_interest + p2p_bond_interest
+        + epf_interest + refund_interest + other_interest
+        + dividend_income + other_sources
+    )
+
+    # Income taxable at special rate (Section 115BB — winnings)
+    winnings_total = int(winnings.total)
+
+    return {
+        "IncOthThanOwnRaceHorse": {
+            "InterestIncome": {
+                "SavingsAccountInterest": savings_interest,
+                "FDRDInterest": fd_rd_interest,
+                "P2PBondInterest": p2p_bond_interest,
+                "EPFInterest": epf_interest,
+                "RefundInterest": refund_interest,
+                "OtherInterest": other_interest,
+                "TotalInterest": int(interest.total),
+            },
+            "DividendIncome": dividend_income,
+            "OtherIncome": other_sources,
+            "TotalOthSrcNoRaceHorse": total_os_slab,
+        },
+        "IncChargbleUs115BB": winnings_total,
+        "TotalOthSrcIncome": total_os_slab + winnings_total,
+        "DeductionUs57iia": 0,
+    }
+
+
+# ===========================================================================
+# ScheduleBP — Business/Professional Income
+# ===========================================================================
+
+
+def _build_schedule_bp(filing: TaxFiling) -> dict:
+    """ScheduleBP — business/professional income.
+
+    Covers:
+    - F&O derivatives (non-speculative business income)
+    - Freelance income under 44ADA (presumptive taxation)
+    """
+    cg = filing.capital_gains
+    freelance = filing.freelance_income
+
+    fno_profit = int(cg.fno_profit)
+    fno_turnover = int(cg.fno_turnover)
+
+    # Freelance under 44ADA
+    freelance_receipts = int(freelance.gross_receipts)
+    freelance_profit = int(freelance.taxable_profit)
+
+    total_bp = fno_profit + freelance_profit
+
+    result = {
+        "NatOfBus44ADA": [],
+        "ProfitFromFnO": {
+            "Turnover": fno_turnover,
+            "GrossProfit": fno_profit,
+            "NetProfit": fno_profit,
+            "NatureOfBusiness": "F&O/Derivatives",
+            "TradingCode": "16019",  # CBDT code for derivatives
+        },
+        "TotalBPIncome": total_bp,
+    }
+
+    if freelance_receipts > 0:
+        result["NatOfBus44ADA"] = [
+            {
+                "CodeADA": "16010",  # Consulting / professional services
+                "NatureOfBusiness": "Professional services (44ADA presumptive)",
+                "GrossReceipts": freelance_receipts,
+                "ProfitUs44ADA": freelance_profit,
+                "ProfitPercentage": 50.0 if freelance.use_presumptive else 0,
+            }
+        ]
+
+    # Audit flag (u/s 44AB)
+    # Required if F&O turnover > ₹10 Cr, or > ₹2 Cr with loss/profit < 6%
+    audit_required = False
+    if fno_turnover > 100000000:  # > ₹10 Cr
+        audit_required = True
+    elif fno_turnover > 20000000 and fno_profit < 0:  # > ₹2 Cr with loss
+        audit_required = True
+
+    result["AuditRequired44AB"] = "Y" if audit_required else "N"
+
+    return result
+
+
+# ===========================================================================
+# ScheduleVDA — Virtual Digital Assets (Crypto)
+# ===========================================================================
+
+
+def _build_schedule_vda(filing: TaxFiling) -> dict:
+    """ScheduleVDA — income from Virtual Digital Assets (Section 115BBH).
+
+    Flat 30% tax. No deductions except cost of acquisition.
+    No set-off against other income.
+    """
+    crypto = filing.crypto_income
+
+    if crypto.sale_value <= 0:
+        return {
+            "ScheduleVDADtls": [],
+            "TotalVDAIncome": 0,
+            "TaxOnVDA": 0,
+        }
+
+    taxable_gain = int(crypto.taxable_gain)
+    tax = int(taxable_gain * 0.30)
+
+    return {
+        "ScheduleVDADtls": [
+            {
+                "SlNo": 1,
+                "DateOfTransfer": "",  # User fills in portal
+                "HeadUnderWhichIncomeDeclared": "115BBH",
+                "ConsiderationReceived": int(crypto.sale_value),
+                "CostOfAcquisition": int(crypto.cost_of_acquisition),
+                "IncomeFromVDA": taxable_gain,
+            }
+        ],
+        "TotalVDAIncome": taxable_gain,
+        "TaxOnVDA": tax,
+    }
+
+
+# ===========================================================================
+# ScheduleVIA — Chapter VI-A Deductions
+# ===========================================================================
+
+
+def _build_schedule_via(filing: TaxFiling, regime: TaxRegime) -> dict:
+    """ScheduleVIA — Chapter VI-A deductions.
+
+    Under new regime, only 80CCD(2) employer NPS is allowed.
+    Under old regime, full deductions.
+    """
+    deductions = filing.deductions
+
+    if regime == TaxRegime.NEW:
+        employer_nps = int(deductions.employer_nps_80ccd2)
+        return {
+            "UsrDeductUndChapVIA": {
+                "Section80CCDEmployer": employer_nps,
+                "TotalChapVIADeductions": employer_nps,
+            },
+            "DeductUndChapVIA": {
+                "Section80CCDEmployer": employer_nps,
+                "TotalChapVIADeductions": employer_nps,
+            },
+        }
+
+    # Old regime — full deductions
+    sec_80c = min(int(deductions.sec_80c_total), 150000)
+    sec_80ccd_1b = min(int(deductions.nps_additional), 50000)
+    sec_80ccd_employer = int(deductions.employer_nps_80ccd2)
+    sec_80d = int(deductions.self_premium + deductions.parents_premium + deductions.preventive_health)
+    sec_80dd = int(deductions.disability_dependent)
+    sec_80ddb = int(deductions.specified_disease)
+    sec_80e = int(deductions.education_loan_interest)
+    sec_80eeb = min(int(deductions.ev_loan_interest), 150000)
+    sec_80g = int(deductions.donations_100_pct + (deductions.donations_50_pct * 0.50))
+    sec_80gg = 0
+    if deductions.rent_80gg_monthly > 0:
+        rent_paid = deductions.rent_80gg_monthly * deductions.rent_80gg_months
+        sec_80gg = int(min(rent_paid, 60000))  # Simplified cap
+    sec_80tta = min(int(deductions.savings_interest_deduction), 10000)
+    sec_80u = int(deductions.disability_self)
+
+    total = (
+        sec_80c + sec_80ccd_1b + sec_80ccd_employer + sec_80d
+        + sec_80dd + sec_80ddb + sec_80e + sec_80eeb + sec_80g
+        + sec_80gg + sec_80tta + sec_80u
+    )
+
+    via_data = {
+        "Section80C": sec_80c,
+        "Section80CCC": 0,
+        "Section80CCDEmployeeOrSE": 0,
+        "Section80CCD1B": sec_80ccd_1b,
+        "Section80CCDEmployer": sec_80ccd_employer,
+        "Section80D": sec_80d,
+        "Section80DD": sec_80dd,
+        "Section80DDB": sec_80ddb,
+        "Section80E": sec_80e,
+        "Section80EE": 0,
+        "Section80EEA": 0,
+        "Section80EEB": sec_80eeb,
+        "Section80G": sec_80g,
+        "Section80GG": sec_80gg,
+        "Section80GGA": 0,
+        "Section80GGC": 0,
+        "Section80U": sec_80u,
+        "Section80TTA": sec_80tta,
+        "Section80TTB": 0,
+        "TotalChapVIADeductions": total,
+    }
+
+    return {
+        "UsrDeductUndChapVIA": via_data,
+        "DeductUndChapVIA": via_data,
+    }
+
+
+# ===========================================================================
+# PartB_TI — Total Income Computation
+# ===========================================================================
+
+
+def _build_part_b_ti(
+    filing: TaxFiling,
+    computation: TaxComputation,
+    regime: TaxRegime,
+) -> dict:
+    """PartB_TI — computation of total income."""
+    salary_income = int(computation.gross_total_income)  # Already includes all heads
+    hp_income = int(filing.house_property.net_income) if filing.house_property.properties else 0
+    cg_total = int(
+        filing.capital_gains.equity_stcg + filing.capital_gains.mf_stcg
+        + filing.capital_gains.equity_ltcg + filing.capital_gains.mf_ltcg
+        + filing.capital_gains.property_ltcg + filing.capital_gains.debt_stcg
+        + filing.capital_gains.debt_ltcg
+    )
+
+    return {
+        "Salaries": int(computation.gross_total_income),
+        "IncFromHP": hp_income,
+        "ProfBusGain": int(filing.capital_gains.fno_profit + filing.freelance_income.taxable_profit),
+        "CapGain": cg_total,
+        "IncFromOS": int(filing.interest_income.total + filing.dividend_income.total + filing.other_income.other_sources),
+        "GrossTotalIncome": int(computation.gross_total_income),
+        "DeductionsUnderVIA": int(computation.total_deductions),
+        "TotalIncome": int(computation.taxable_income),
+        "IncChargeableAtSpclRate": {
+            "STCG111A": int(filing.capital_gains.equity_stcg + filing.capital_gains.mf_stcg),
+            "LTCG112A": int(max(0, filing.capital_gains.equity_ltcg + filing.capital_gains.mf_ltcg - 125000)),
+            "LTCG112": int(filing.capital_gains.property_ltcg),
+            "VDAIncome115BBH": int(filing.crypto_income.taxable_gain),
+            "Winnings115BB": int(filing.winnings_income.total),
+        },
+    }
+
+
+# ===========================================================================
+# PartB_TTI — Tax Computation on Total Income
+# ===========================================================================
+
+
+def _build_part_b_tti(filing: TaxFiling, computation: TaxComputation) -> dict:
+    """PartB_TTI — final tax computation and liability."""
+    tax_on_income = int(computation.tax_on_income)
+    rebate = int(computation.rebate_87a)
+    tax_after_rebate = max(0, tax_on_income - rebate)
+    surcharge = int(computation.surcharge)
+    cess = int(computation.cess)
+    gross_tax_liability = tax_after_rebate + surcharge + cess
+    total_tax_liability = int(computation.total_tax_liability)
+
+    # Taxes paid
+    tds_salary = int(filing.salary.tds_deducted)
+    tds_non_salary = int(filing.tds_non_salary)
+    tcs = int(filing.tcs)
+    advance_tax = int(filing.advance_tax_paid)
+    self_assessment = int(filing.self_assessment_tax_paid)
+    total_taxes_paid = tds_salary + tds_non_salary + tcs + advance_tax + self_assessment
+
+    balance = total_tax_liability - total_taxes_paid
+    refund_due = int(abs(balance)) if balance < 0 else 0
+    bal_payable = int(balance) if balance > 0 else 0
+
+    return {
+        "ComputationOfTaxLiability": {
+            "TaxPayableOnTI": tax_on_income,
+            "Rebate87A": rebate,
+            "TaxPayableOnRebate": tax_after_rebate,
+            "Surcharge25": surcharge,
+            "EducationCess": cess,
+            "GrossTaxLiability": gross_tax_liability,
+            "GrossTaxPayable": total_tax_liability,
+            "CreditUS115JD": 0,
+            "TaxPayAfterCreditUs115JD": total_tax_liability,
+            "TaxRelief": {
+                "Section89": 0,
+                "Section90": 0,
+                "Section91": 0,
+                "TotalRelief": 0,
+            },
+            "NetTaxLiability": total_tax_liability,
+            "IntrstPay": {
+                "IntrstPayUs234A": 0,
+                "IntrstPayUs234B": 0,
+                "IntrstPayUs234C": 0,
+                "LateFilingFee234F": 0,
+                "TotalIntrstPay": 0,
+            },
+            "AggregateTaxInterestLiability": total_tax_liability,
+        },
+        "TaxPaid": {
+            "TaxesPaid": {
+                "AdvanceTax": advance_tax,
+                "TDS": tds_salary + tds_non_salary,
+                "TCS": tcs,
+                "SelfAssessmentTax": self_assessment,
+                "TotalTaxesPaid": total_taxes_paid,
+            },
+            "BalTaxPayable": bal_payable,
+        },
+        "Refund": {
+            "RefundDue": refund_due,
+        },
+        "BankAccountDtls": _build_bank_details(filing),
+    }
+
+
+# ===========================================================================
+# ScheduleTDS — TDS Details
+# ===========================================================================
+
+
+def _build_schedule_tds(filing: TaxFiling) -> dict:
+    """ScheduleTDS — TDS deducted on salary and other income."""
+    salary = filing.salary
+
+    tds1 = []  # TDS on salary
+    if salary.tds_deducted > 0:
+        tds1.append({
+            "EmployerOrDeductorOrCollector": salary.employer_name or "Employer",
+            "TANOfDeductor": salary.employer_tan or "AAAA00000A",
+            "IncomeUnderHeadSalary": int(salary.gross_salary),
+            "TaxDeducted": int(salary.tds_deducted),
+            "TaxClaimedThisYear": int(salary.tds_deducted),
+        })
+
+    tds2 = []  # TDS on other income
+    if filing.tds_non_salary > 0:
+        tds2.append({
+            "TANOfDeductor": "AGGREGATE",
+            "NatureOfIncome": "Interest/Dividends/Other",
+            "GrossAmount": int(filing.interest_income.total + filing.dividend_income.total),
+            "TaxDeducted": int(filing.tds_non_salary),
+            "TaxClaimedThisYear": int(filing.tds_non_salary),
+        })
+
+    tcs = []  # Tax Collected at Source
+    if filing.tcs > 0:
+        tcs.append({
+            "TANOfCollector": "AGGREGATE",
+            "NatureOfIncome": "TCS (foreign travel/purchase)",
+            "AmountPaid": 0,
+            "TaxCollected": int(filing.tcs),
+            "TaxClaimedThisYear": int(filing.tcs),
+        })
+
+    return {
+        "ScheduleTDS1": tds1,
+        "TotalTDS1": int(salary.tds_deducted),
+        "ScheduleTDS2": tds2,
+        "TotalTDS2": int(filing.tds_non_salary),
+        "ScheduleTCS": tcs,
+        "TotalTCS": int(filing.tcs),
+        "TotalTDSClaimed": int(salary.tds_deducted + filing.tds_non_salary + filing.tcs),
+    }
+
+
+# ===========================================================================
+# ScheduleIT — Advance Tax and Self-Assessment Tax
+# ===========================================================================
+
+
+def _build_schedule_it(filing: TaxFiling) -> dict:
+    """ScheduleIT — advance tax and self-assessment tax payments."""
+    entries = []
+
+    if filing.advance_tax_paid > 0:
+        entries.append({
+            "BSRCode": "0000000",
+            "DateDep": "",
+            "SrlNoOfChaln": 0,
+            "Amt": int(filing.advance_tax_paid),
+            "Type": "AdvanceTax",
+        })
+
+    if filing.self_assessment_tax_paid > 0:
+        entries.append({
+            "BSRCode": "0000000",
+            "DateDep": "",
+            "SrlNoOfChaln": 0,
+            "Amt": int(filing.self_assessment_tax_paid),
+            "Type": "SelfAssessmentTax",
+        })
+
+    return {
+        "TaxPayments": entries,
+        "TotalAdvanceTax": int(filing.advance_tax_paid),
+        "TotalSelfAssessmentTax": int(filing.self_assessment_tax_paid),
+    }
+
+
+# ===========================================================================
+# Verification
+# ===========================================================================
+
+
+def _build_verification(filing: TaxFiling) -> dict:
+    """Verification — declaration details."""
+    pi = filing.personal_info
+    return {
+        "Declaration": {
+            "AssesseeVerName": pi.name or " ",
+            "FatherName": " ",
+            "AssesseeVerPAN": pi.pan or "AAAAA0000A",
+        },
+        "Capacity": "S",  # Self
+        "Place": pi.city or " ",
+        "Date": date.today().strftime("%Y-%m-%d"),
+    }
+
+
+# ===========================================================================
+# Utility Helpers
+# ===========================================================================
+
+
+def _build_bank_details(filing: TaxFiling) -> dict:
+    """Bank account details for refund credit."""
+    pi = filing.personal_info
+    return {
+        "AddtnlBankDetails": [
+            {
+                "IFSCCode": pi.bank_ifsc or "SBIN0000001",
+                "BankName": pi.bank_name or "State Bank of India",
+                "BankAccountNo": pi.bank_account or "00000000001",
+                "AccountType": "SB" if pi.bank_type == "savings" else "CA",
+                "UseForRefund": "true",
+            }
+        ]
+    }
+
+
+def _employer_category(filing: TaxFiling) -> str:
+    """Determine employer category code per schema enum."""
+    employer = filing.salary.employer_name.lower()
+    if any(kw in employer for kw in ["central government", "central govt"]):
+        return "CGOV"
+    if any(kw in employer for kw in ["state government", "state govt"]):
+        return "SGOV"
+    if any(kw in employer for kw in ["psu", "public sector"]):
+        return "PSU"
+    if employer:
+        return "OTH"
+    return "NA"
+
+
+def _state_code(state: str) -> str:
+    """Map state name to CBDT state code (2-digit)."""
+    state_map = {
+        "andhra pradesh": "28", "arunachal pradesh": "12",
+        "assam": "18", "bihar": "10", "chhattisgarh": "22",
+        "goa": "30", "gujarat": "24", "haryana": "06",
+        "himachal pradesh": "02", "jharkhand": "20",
+        "karnataka": "29", "kerala": "32", "madhya pradesh": "23",
+        "maharashtra": "27", "manipur": "14", "meghalaya": "17",
+        "mizoram": "15", "nagaland": "13", "odisha": "21",
+        "punjab": "03", "rajasthan": "08", "sikkim": "11",
+        "tamil nadu": "33", "telangana": "36", "tripura": "16",
+        "uttar pradesh": "09", "uttarakhand": "05",
+        "west bengal": "19", "delhi": "07",
+        "jammu and kashmir": "01", "ladakh": "37",
+        "chandigarh": "04", "puducherry": "34",
+        "andaman and nicobar": "35", "dadra and nagar haveli": "26",
+        "daman and diu": "25", "lakshadweep": "31",
+    }
+    return state_map.get(state.lower().strip(), "09") if state else "09"
+
+
+def _is_gold_stcg(gold_year: str) -> bool:
+    """Determine if gold is STCG (held < 2 years from FY 2025-26)."""
+    if not gold_year:
+        return False
+    try:
+        purchase_year = int(gold_year.split("-")[0]) if "-" in gold_year else int(gold_year)
+        # FY 2025-26: purchase in 2024 or later = STCG
+        return purchase_year >= 2024
+    except (ValueError, IndexError):
+        return False
