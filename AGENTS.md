@@ -11,13 +11,14 @@ arth (finagent)/
 ├── src/              # Product code (Python + FastAPI)
 │   ├── finagent/     # Main package
 │   │   ├── llm/      # LLM provider abstraction (CLI-first)
-│   │   ├── models/   # Dataclasses (FinancialSummary, MFHolding, etc.)
+│   │   ├── models/   # Dataclasses (FinancialSummary, MFHolding, TaxFiling, etc.)
 │   │   ├── agents/   # Domain agents (MF, Insurance, Loan)
-│   │   ├── connectors/ # PDF parsers + data ingestion
+│   │   ├── connectors/ # PDF parsers + data ingestion (Form 16, AIS, bank certs)
 │   │   ├── orchestrator/ # Intent routing + cross-domain reasoning
+│   │   ├── tax/      # Tax engine (calculator, regime optimizer, ITR builders)
 │   │   ├── storage/  # SQLite per-user storage
 │   │   └── api/      # FastAPI endpoints
-│   ├── ui/           # Chat + upload web UI
+│   ├── ui/           # Chat + upload + tax filing web UI
 │   └── tests/        # Test suite
 ├── website/          # Landing page (GitHub Pages) — DO NOT mix with src/
 ├── research/         # User research, Reddit analysis — reference only
@@ -150,10 +151,114 @@ cd src
 
 ## Current Sprint
 
-- **Phase 2** — Unified Investment Tracker + Cross-Asset Reasoning
+- **Phase 3** — Tax Filing (Digital CA)
 - Phase 1 (MF agent + portfolio tracker + goals + onboarding) is COMPLETE and deployed
-- Focus: Cross-product reasoning, insurance adequacy, tax optimization
+- Phase 2 (Cross-asset reasoning, insurance adequacy) is IN PROGRESS
+- Tax Filing feature is COMPLETE and deployed on beta
 - See `ROADMAP.md` for full status, `DESIGN_PLAN.md` Section 8 for priorities
+
+## Tax Filing System (Digital CA)
+
+Arth's tax filing feature covers end-to-end income tax return preparation for Indian salaried individuals (AY 2026-27). Users upload Form 16 and AIS, the engine computes both regimes, and generates ITR JSON for portal upload.
+
+### Architecture
+
+```
+UI (tax.html)  →  API (api/tax.py)  →  Tax Engine (tax/)  →  Storage (storage/tax_ops.py)
+                                    ↗
+Connectors (form16, ais, bank)      MCP Tools (tax_tools.py) ← Agent (skills/tax-filing/)
+```
+
+### Code Layout
+
+| Directory / File | Purpose |
+|------------------|---------|
+| `src/finagent/models/tax.py` | All tax dataclasses: TaxFiling, SalaryIncome, CapitalGains, Deductions, TaxComputation, PersonalInfo, etc. |
+| `src/finagent/tax/engine/calculator.py` | Dispatcher — routes to old/new regime modules, loads slab JSON configs |
+| `src/finagent/tax/engine/old_regime.py` | Full old regime computation (all income heads, Chapter VI-A, special rates) |
+| `src/finagent/tax/engine/new_regime.py` | New regime computation (Budget 2025 slabs, limited deductions) |
+| `src/finagent/tax/engine/common.py` | Shared math: progressive slabs, surcharge with marginal relief, cess, rebate 87A |
+| `src/finagent/tax/engine/itr1_builder.py` | ITR-1 JSON builder (CBDT schema v1.0 for AY 2026-27) |
+| `src/finagent/tax/engine/itr2_builder.py` | ITR-2 JSON builder (all schedules: S, HP, CG, 112A, OS, BP, VDA, VIA, TDS, IT) |
+| `src/finagent/tax/regime_optimizer.py` | Compares both regimes, recommends optimal, generates explanation |
+| `src/finagent/tax/assembler.py` | (Stub) Will merge all parsed docs into TaxFiling |
+| `src/finagent/tax/reconciler.py` | (Stub) Will cross-check Form 16 vs AIS, flag discrepancies |
+| `src/finagent/connectors/form16.py` | Form 16 PDF connector (text + table parsers, multi-employer consolidation) |
+| `src/finagent/connectors/ais.py` | AIS JSON connector (encrypted + decrypted, PBKDF2+AES-CBC decryption) |
+| `src/finagent/connectors/bank_interest.py` | Bank interest certificate parser |
+| `src/finagent/api/tax.py` | FastAPI endpoints: upload, compute, summary, ITR export, manual input, personal info |
+| `src/finagent/storage/tax_ops.py` | SQLAlchemy CRUD: save/get TaxFiling, save/list tax documents |
+| `src/finagent/mcp_server/tools/tax_tools.py` | 7 MCP tools for agent conversational flow |
+| `src/finagent/tax/engine/data/` | JSON slab configs (old_regime_ay2026_27.json, new_regime_ay2026_27.json) |
+| `agent/arth-test/skills/tax-filing/SKILL.md` | Agent skill: conversational tax filing workflow |
+| `src/ui/pages/tax.html` | 5-tab UI: Documents, Personal Info, Income, Tax Saving, Summary |
+| `src/tests/tax/` | Calculator tests, regime optimizer tests, scenario verification |
+
+### Tax Slab Rates (AY 2026-27)
+
+**New Regime (Budget 2025):** 0% to ₹4L → 5% to ₹8L → 10% to ₹12L → 15% to ₹16L → 20% to ₹20L → 25% to ₹24L → 30% above. Std deduction ₹75K. Rebate up to ₹12L taxable income. Surcharge capped at 25%.
+
+**Old Regime:** 0% to ₹2.5L → 5% to ₹5L → 20% to ₹10L → 30% above. Std deduction ₹50K. Rebate up to ₹5L. Full Chapter VI-A deductions.
+
+**Special rates:** Equity STCG 20%, LTCG 12.5% (₹1.25L exempt), Crypto/Winnings flat 30%.
+
+### API Endpoints
+
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `/tax/upload` | POST | Upload Form 16/AIS/bank cert — auto-detect, parse, persist |
+| `/tax/upload-other` | POST | Upload generic docs (PDF/XLSX/CSV) via generic parser |
+| `/tax/source-data/{ay}` | GET | Raw parsed data from all uploaded documents (immutable) |
+| `/tax/summary/{ay}` | GET | TaxFiling summary: income, deductions, computation |
+| `/tax/documents/{ay}` | GET | List uploaded documents with metadata |
+| `/tax/compute/{ay}` | POST | Run regime optimizer, return comparison + recommendation |
+| `/tax/itr-json/{ay}` | GET | Generate/download ITR JSON (requires personal info confirmation) |
+| `/tax/manual-input/{ay}` | POST | Accept user-entered data for any income/deduction field |
+| `/tax/house-property/{ay}` | POST | Save house property entries |
+| `/tax/personal-info/{ay}` | GET/POST | Manage personal info (PAN, Aadhaar, address, bank) |
+
+### MCP Tools (Agent-callable)
+
+| Tool | When to use |
+|------|-------------|
+| `tax_filing_start` | User says "file taxes" — initiates filing, returns document checklist |
+| `tax_parse_document` | User uploads a file in chat |
+| `tax_get_source_data` | User says docs are already uploaded via Tax tab — retrieves parsed data |
+| `tax_update_filing` | User provides numbers verbally or agent applies reconciled data |
+| `tax_compute` | User is ready for computation — runs optimizer, returns comparison |
+| `tax_check_deductions` | User asks about unused deduction space |
+| `tax_generate_itr` | User is ready to download ITR JSON |
+
+### DB Schema
+
+```sql
+tax_filings: id, user_id (FK), assessment_year, status, data (JSON), created_at, updated_at
+  UNIQUE(user_id, assessment_year)
+  -- Status flow: draft → documents_parsed → computed → validated → exported
+
+tax_documents: id, user_id (FK), assessment_year, filename, doc_type, extraction_json (JSON), confidence, uploaded_at
+  INDEX(user_id, assessment_year)
+```
+
+### Testing Tax Code
+
+```bash
+cd src
+
+# Calculator exact-amount tests
+.venv/bin/pytest tests/tax/test_calculator.py -v
+
+# Regime optimizer
+.venv/bin/pytest tests/tax/test_regime_optimizer.py -v
+
+# All tax tests
+.venv/bin/pytest tests/tax/ -v
+
+# Scenario verification
+.venv/bin/pytest tests/tax/verify_all_scenarios.py -v
+```
+
+
 
 ## Development & Testing
 

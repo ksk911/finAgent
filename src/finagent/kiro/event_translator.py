@@ -312,17 +312,40 @@ class EventTranslator:
         """Parse rawOutput from a tool_call_update event.
 
         rawOutput may be a JSON string, a dict, or None.
+        Handles the kiro-cli envelope format:
+        {"items": [{"Json": {"content": [{"type": "text", "text": "..."}], "isError": false}}]}
         """
         if raw_output is None:
             return None
         if isinstance(raw_output, dict):
-            return raw_output
-        if isinstance(raw_output, str):
+            parsed = raw_output
+        elif isinstance(raw_output, str):
             try:
-                return json.loads(raw_output)
+                parsed = json.loads(raw_output)
             except (json.JSONDecodeError, ValueError):
                 return None
-        return None
+        else:
+            return None
+
+        # Unwrap kiro-cli envelope: items[0].Json.content[0].text
+        if isinstance(parsed, dict) and "items" in parsed and not parsed.get("ui_component"):
+            items = parsed.get("items")
+            if isinstance(items, list) and items:
+                first_item = items[0]
+                if isinstance(first_item, dict):
+                    json_block = first_item.get("Json")
+                    if isinstance(json_block, dict):
+                        content = json_block.get("content")
+                        if isinstance(content, list) and content:
+                            first_content = content[0]
+                            if isinstance(first_content, dict) and first_content.get("type") == "text":
+                                text = first_content.get("text", "")
+                                try:
+                                    return json.loads(text)
+                                except (json.JSONDecodeError, ValueError):
+                                    pass
+
+        return parsed
 
     def strip_ui_data_from_tool_result(self, tool_call_id: str, result: dict) -> dict:
         """Strip ui_data from a tool result before forwarding to model context.
