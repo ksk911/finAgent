@@ -473,8 +473,123 @@ async function prefillIncomeFields() {
   _incomePrefilledOnce = true;
 
   try {
+    // === STEP 1: Load filing data (user's confirmed/entered data — highest priority) ===
+    let _confirmedSections = [];
+    let filingIncome = {};
+    let filingSummary = null;
+    try {
+      const summaryRes = await fetch('/tax/summary/2026-27');
+      if (summaryRes.ok) {
+        const summaryData = await summaryRes.json();
+        filingSummary = summaryData.summary;
+        _confirmedSections = filingSummary?.confirmed_sections || [];
+        filingIncome = filingSummary?.income || {};
+      }
+    } catch (e) { /* non-critical */ }
+
+    // --- Filing: Salary ---
+    const filingSal = filingIncome.salary || {};
+    if (filingSal.gross_salary) {
+      _setIfEmpty('tax-f-employer-name', filingSal.employer_name || '');
+      _setIfEmpty('tax-f-employer-tan', filingSal.employer_tan || '');
+      _setIfEmpty('tax-f-gross-salary', _fmtInr(filingSal.gross_salary));
+      if (filingSal.perquisites) _setIfEmpty('tax-f-perquisites', _fmtInr(filingSal.perquisites));
+      if (filingSal.hra_exemption) _setIfEmpty('tax-f-hra-exemption', _fmtInr(filingSal.hra_exemption));
+      if (filingSal.lta_exemption) _setIfEmpty('tax-f-lta-exemption', _fmtInr(filingSal.lta_exemption));
+      if (filingSal.standard_deduction) _setIfEmpty('tax-f-standard-deduction', _fmtInr(filingSal.standard_deduction));
+      if (filingSal.professional_tax) _setIfEmpty('tax-f-professional-tax', _fmtInr(filingSal.professional_tax));
+      if (filingSal.tds_deducted) _setIfEmpty('tax-f-tds-deducted', _fmtInr(filingSal.tds_deducted));
+      // Summary tiles
+      const salTotal = (filingSal.gross_salary || 0) + (filingSal.perquisites || 0);
+      const el = $('salary-summary-amount');
+      if (el) el.textContent = _inr(salTotal);
+      const sGross = $('salary-s-gross');
+      if (sGross) sGross.textContent = _inr(filingSal.gross_salary);
+      const sPerq = $('salary-s-perq');
+      if (sPerq) sPerq.textContent = filingSal.perquisites ? _inr(filingSal.perquisites) : '₹0';
+      const sExempt = $('salary-s-exempt');
+      const totalExempt = (filingSal.hra_exemption || 0) + (filingSal.lta_exemption || 0) + (filingSal.other_exemptions || 0);
+      if (sExempt) sExempt.textContent = totalExempt ? _inr(totalExempt) : '₹0';
+    }
+
+    // --- Filing: Interest ---
+    const filingInt = filingIncome.interest_income || {};
+    if (filingInt.savings_interest) _setIfEmpty('tax-m-savings-interest', _fmtInr(filingInt.savings_interest));
+    if (filingInt.fd_interest) _setIfEmpty('tax-m-fd-interest', _fmtInr(filingInt.fd_interest));
+    if (filingInt.rd_interest) _setIfEmpty('tax-m-rd-interest', _fmtInr(filingInt.rd_interest));
+    // Summary tiles from filing
+    {
+      const totalInterest = (filingInt.savings_interest || 0) + (filingInt.fd_interest || 0) + (filingInt.rd_interest || 0);
+      if (totalInterest) {
+        const intEl = $('interest-summary-amount');
+        if (intEl) intEl.textContent = _inr(totalInterest);
+        const sSav = $('interest-s-savings');
+        if (sSav) sSav.textContent = filingInt.savings_interest ? _inr(filingInt.savings_interest) : '—';
+        const sFd = $('interest-s-fd');
+        if (sFd) sFd.textContent = (filingInt.fd_interest || 0) + (filingInt.rd_interest || 0) ? _inr((filingInt.fd_interest || 0) + (filingInt.rd_interest || 0)) : '—';
+      }
+    }
+
+    // --- Filing: Capital Gains ---
+    const filingCG = filingIncome.capital_gains || {};
+    if (filingCG.equity_stcg) _setIfEmpty('tax-m-equity-stcg', _fmtInr(filingCG.equity_stcg));
+    if (filingCG.equity_ltcg) _setIfEmpty('tax-m-equity-ltcg', _fmtInr(filingCG.equity_ltcg));
+    if (filingCG.mf_stcg) _setIfEmpty('tax-m-mf-stcg', _fmtInr(filingCG.mf_stcg));
+    if (filingCG.mf_ltcg) _setIfEmpty('tax-m-mf-ltcg', _fmtInr(filingCG.mf_ltcg));
+    if (filingCG.debt_stcg) _setIfEmpty('tax-m-debt-stcg', _fmtInr(filingCG.debt_stcg));
+    if (filingCG.debt_ltcg) _setIfEmpty('tax-m-debt-ltcg', _fmtInr(filingCG.debt_ltcg));
+    // Summary tiles from filing
+    {
+      const totalSTCG = (filingCG.equity_stcg || 0) + (filingCG.mf_stcg || 0) + (filingCG.debt_stcg || 0);
+      const totalLTCG = (filingCG.equity_ltcg || 0) + (filingCG.mf_ltcg || 0) + (filingCG.debt_ltcg || 0);
+      const totalGain = totalSTCG + totalLTCG;
+      if (totalGain) {
+        const cgEl = $('capgains-summary-amount');
+        if (cgEl) cgEl.textContent = _inr(Math.round(totalGain));
+        const sStcg = $('capgains-s-stcg');
+        if (sStcg) sStcg.textContent = totalSTCG ? _inr(Math.round(totalSTCG)) : '—';
+        const sLtcg = $('capgains-s-ltcg');
+        if (sLtcg) sLtcg.textContent = totalLTCG ? _inr(Math.round(totalLTCG)) : '—';
+        const sNet = $('capgains-s-net');
+        if (sNet) sNet.textContent = _inr(Math.round(totalGain));
+      }
+    }
+
+    // --- Filing: Dividends ---
+    const filingDiv = filingIncome.dividend_income || {};
+    if (filingDiv.total) {
+      _setIfEmpty('tax-m-dividend', _fmtInr(filingDiv.total));
+      const divSummary = $('dividends-summary-amount');
+      if (divSummary) divSummary.textContent = _inr(filingDiv.total);
+      const sTotal = $('dividends-s-total');
+      if (sTotal) sTotal.textContent = _inr(filingDiv.total);
+    }
+
+    // --- Filing: Other income ---
+    const filingOther = filingIncome.other_income || {};
+    if (filingOther.other_sources) _setIfEmpty('tax-m-other-sources', _fmtInr(filingOther.other_sources));
+
+    // --- Filing: Crypto ---
+    const filingCrypto = filingIncome.crypto_income || {};
+    if (filingCrypto.gains) _setIfEmpty('tax-m-crypto-gains', _fmtInr(filingCrypto.gains));
+
+    // --- Filing: Freelance ---
+    const filingFL = filingIncome.freelance_income || {};
+    if (filingFL.gross_receipts) _setIfEmpty('tax-m-freelance-receipts', _fmtInr(filingFL.gross_receipts));
+
+    // --- Filing: Winnings ---
+    const filingWin = filingIncome.winnings_income || {};
+    if (filingWin.total) _setIfEmpty('tax-m-winnings', _fmtInr(filingWin.total));
+
+    // --- Filing: Taxes paid ---
+    if (filingSummary) {
+      if (filingSummary.advance_tax_paid) _setIfEmpty('tax-f-advance-tax', _fmtInr(filingSummary.advance_tax_paid));
+      if (filingSummary.self_assessment_tax_paid) _setIfEmpty('tax-f-self-assessment-tax', _fmtInr(filingSummary.self_assessment_tax_paid));
+    }
+
+    // === STEP 2: Load source data (AIS/Form16) to fill remaining empty fields ===
     const res = await fetch('/tax/source-data/2026-27');
-    if (!res.ok) return;
+    if (!res.ok) { _applyBadges(_confirmedSections); return; }
     const data = await res.json();
 
     const form16 = data.form16;
@@ -486,7 +601,7 @@ async function prefillIncomeFields() {
 
     const flags = []; // reconciliation issues
 
-    // --- Salary (primary source: Form 16) ---
+    // --- Source: Salary (Form 16) ---
     if (sal) {
       _setIfEmpty('tax-f-employer-name', sal.employer_name || '');
       _setIfEmpty('tax-f-employer-tan', sal.employer_tan || '');
@@ -500,16 +615,15 @@ async function prefillIncomeFields() {
       // Summary amount on collapsed header
       const salTotal = (sal.gross_salary || 0) + (sal.perquisites || 0);
       const el = $('salary-summary-amount');
-      if (el) el.textContent = _inr(salTotal);
+      if (el && (!el.textContent || el.textContent === '₹0')) el.textContent = _inr(salTotal);
       // Summary cards
       const sGross = $('salary-s-gross');
-      if (sGross) sGross.textContent = _inr(sal.gross_salary);
+      if (sGross && !sGross.textContent) sGross.textContent = _inr(sal.gross_salary);
       const sPerq = $('salary-s-perq');
-      if (sPerq) sPerq.textContent = sal.perquisites ? _inr(sal.perquisites) : '₹0';
+      if (sPerq && !sPerq.textContent) sPerq.textContent = sal.perquisites ? _inr(sal.perquisites) : '₹0';
       const sExempt = $('salary-s-exempt');
       const totalExempt = (sal.hra_exemption || 0) + (sal.lta_exemption || 0) + (sal.other_exemptions || 0);
-      if (sExempt) sExempt.textContent = totalExempt ? _inr(totalExempt) : '₹0';
-      _setBadge('salary', 'Review', 'badge-autofilled');
+      if (sExempt && !sExempt.textContent) sExempt.textContent = totalExempt ? _inr(totalExempt) : '₹0';
     }
 
     // Salary breakup from Form 16 Annexure
@@ -544,7 +658,7 @@ async function prefillIncomeFields() {
       }
     }
 
-    // --- Interest Income (source: AIS) ---
+    // --- Source: Interest Income (AIS) ---
     if (ais && ais.interest_entries && ais.interest_entries.length > 0) {
       let savings = 0, fd = 0, rd = 0;
       ais.interest_entries.forEach(e => {
@@ -569,10 +683,9 @@ async function prefillIncomeFields() {
       // Bank-wise detail table
       _renderDetailTable('interest-detail-table', 'Bank/Payer', 'Amount',
         ais.interest_entries.map(e => [e.payer_name || 'Unknown', _inr(e.interest_amount || 0)]));
-      _setBadge('interest', 'Review', 'badge-autofilled');
     }
 
-    // --- Capital Gains (source: AIS) ---
+    // --- Source: Capital Gains (AIS) ---
     if (ais && ais.capital_gains_entries && ais.capital_gains_entries.length > 0) {
       let eqSTCG = 0, eqLTCG = 0, mfSTCG = 0, mfLTCG = 0, debtSTCG = 0, debtLTCG = 0;
       ais.capital_gains_entries.forEach(e => {
@@ -599,46 +712,43 @@ async function prefillIncomeFields() {
       const totalLTCG = eqLTCG + mfLTCG + debtLTCG;
       const totalGain = totalSTCG + totalLTCG;
       const cgEl = $('capgains-summary-amount');
-      if (cgEl) cgEl.textContent = _inr(Math.round(totalGain));
+      if (cgEl && (!cgEl.textContent || cgEl.textContent === '₹0')) cgEl.textContent = _inr(Math.round(totalGain));
       const sStcg = $('capgains-s-stcg');
-      if (sStcg) sStcg.textContent = totalSTCG ? _inr(Math.round(totalSTCG)) : '—';
+      if (sStcg && sStcg.textContent === '—') sStcg.textContent = totalSTCG ? _inr(Math.round(totalSTCG)) : '—';
       const sLtcg = $('capgains-s-ltcg');
-      if (sLtcg) sLtcg.textContent = totalLTCG ? _inr(Math.round(totalLTCG)) : '—';
+      if (sLtcg && sLtcg.textContent === '—') sLtcg.textContent = totalLTCG ? _inr(Math.round(totalLTCG)) : '—';
       const sNet = $('capgains-s-net');
-      if (sNet) sNet.textContent = totalGain ? _inr(Math.round(totalGain)) : '—';
-
+      if (sNet && sNet.textContent === '—') sNet.textContent = totalGain ? _inr(Math.round(totalGain)) : '—';
       // Source hint
       const eqCount = ais.capital_gains_entries.filter(e => e.type === 'equity').length;
       const mfCount = ais.capital_gains_entries.filter(e => e.type === 'mf').length;
       const hintEl = $('capgains-source-hint');
       if (hintEl) hintEl.textContent = `${eqCount} equity + ${mfCount} MF transactions`;
-      _setBadge('capgains', 'Review', 'badge-autofilled');
     }
 
-    // --- Dividends (source: AIS) ---
+    // --- Source: Dividends (AIS) ---
     if (ais && ais.dividend_entries && ais.dividend_entries.length > 0) {
       const totalDiv = ais.dividend_entries.reduce((sum, e) => sum + (e.amount || 0), 0);
       if (totalDiv) _setIfEmpty('tax-m-dividend', _fmtInr(totalDiv));
       // Summary tiles
       const divSummary = $('dividends-summary-amount');
-      if (divSummary) divSummary.textContent = _inr(totalDiv);
+      if (divSummary && (!divSummary.textContent || divSummary.textContent === '₹0')) divSummary.textContent = _inr(totalDiv);
       const sTotal = $('dividends-s-total');
-      if (sTotal) sTotal.textContent = _inr(totalDiv);
+      if (sTotal && !sTotal.textContent) sTotal.textContent = _inr(totalDiv);
       const sCount = $('dividends-s-count');
       if (sCount) sCount.textContent = `${ais.dividend_entries.length} companies`;
       // Company-wise detail table
       _renderDetailTable('dividend-detail-table', 'Company', 'Dividend',
         ais.dividend_entries.filter(e => e.amount > 0).map(e => [e.payer_name || 'Unknown', _inr(e.amount)]));
-      _setBadge('dividends', 'Review', 'badge-autofilled');
     }
 
-    // --- Other entries (foreign remittance, etc.) ---
+    // --- Source: Other entries (AIS) ---
     if (ais && ais.other_entries && ais.other_entries.length > 0) {
       const totalOther = ais.other_entries.reduce((sum, e) => sum + (e.amount || 0), 0);
       if (totalOther) _setIfEmpty('tax-m-other-sources', _fmtInr(totalOther));
     }
 
-    // --- Taxes Paid (sources: Form 16 tds_deposited + AIS advance/self-assessment tax) ---
+    // --- Source: Taxes Paid (Form 16 + AIS) ---
     if (sal) {
       const tdsAmount = sal.tds_deposited || sal.tds_deducted || 0;
       if (tdsAmount) _setIfEmpty('tax-f-tds-deposited', _fmtInr(tdsAmount));
@@ -651,8 +761,35 @@ async function prefillIncomeFields() {
     // --- Render reconciliation flags ---
     _renderReconciliationFlags(flags);
 
+    // === STEP 3: Apply badges based on data + confirmation status ===
+    _applyBadges(_confirmedSections);
+
   } catch (e) {
     console.debug('Could not prefill income fields:', e);
+  }
+}
+
+// Badge logic: confirmed > review (has data) > pending (no data)
+function _applyBadges(confirmedSections) {
+  const sections = {
+    salary: ['tax-f-gross-salary'],
+    interest: ['tax-m-savings-interest', 'tax-m-fd-interest', 'tax-m-rd-interest'],
+    capgains: ['tax-m-equity-stcg', 'tax-m-equity-ltcg', 'tax-m-mf-stcg', 'tax-m-mf-ltcg', 'tax-m-debt-stcg', 'tax-m-debt-ltcg'],
+    dividends: ['tax-m-dividend'],
+    crypto: ['tax-m-crypto-gains'],
+    freelance: ['tax-m-freelance-receipts'],
+    winnings: ['tax-m-winnings'],
+  };
+
+  for (const [section, fields] of Object.entries(sections)) {
+    const hasData = fields.some(id => { const el = $(id); return el && el.value && el.value !== '0' && el.value.trim() !== ''; });
+    if (confirmedSections.includes(section)) {
+      _setBadge(section, 'Confirmed', 'badge-done');
+      const btn = $(`confirm-income-${section}`); if (btn) btn.classList.add('hidden');
+    } else if (hasData) {
+      _setBadge(section, 'Review', 'badge-autofilled');
+    }
+    // else: stays Pending (default from HTML)
   }
 }
 
@@ -1318,56 +1455,28 @@ function saveSalaryDetailAndClose() {
 // --- Income Card Confirmation (triggers Arth verification) ---
 
 const _incomeVerifyPrompts = {
-  salary: "I'm confirming my salary income for ITR filing. Please verify: " +
-    "1) Compare my Form 16 salary with AIS — are the numbers consistent? " +
-    "2) Are exemptions (HRA, LTA) correctly calculated? " +
-    "3) Is standard deduction applied? " +
-    "4) Any red flags or missing items I should check before filing?",
-  interest: "I'm confirming my interest income. Please verify: " +
-    "1) Does AIS capture all my savings/FD/RD interest? " +
-    "2) Should I check bank certificates for any missing entries? " +
-    "3) Is TDS on interest correctly reflected? " +
-    "4) Any 80TTA/80TTB deduction I should claim?",
-  capgains: "I'm confirming my capital gains. Please verify: " +
-    "1) Are STCG and LTCG splits correct based on holding periods? " +
-    "2) Does grandfathering apply to any pre-2018 equity? " +
-    "3) Is LTCG exemption up to ₹1.25L applied? " +
-    "4) Any set-off or carry-forward losses I should consider?",
-  other: "I'm confirming my dividend and other income. Please verify: " +
-    "1) Is dividend income complete per AIS? " +
-    "2) Any TDS already deducted on dividends? " +
-    "3) Anything missing that should be reported?",
-  dividends: "I'm confirming my dividend income. Please verify: " +
-    "1) Is AIS dividend data complete? " +
-    "2) Any TDS already deducted? " +
-    "3) Any mutual fund dividends missing?",
-  crypto: "I'm confirming my crypto/VDA income. Please verify: " +
-    "1) Is the cost of acquisition correct? " +
-    "2) Are all transfers/sales captured? " +
-    "3) Is 30% flat rate + 1% TDS accounted for?",
-  freelance: "I'm confirming my freelance/side income. Please verify: " +
-    "1) Should I use 44ADA presumptive taxation (50% profit)? " +
-    "2) Are my gross receipts below ₹75L? " +
-    "3) Any TDS deducted by clients that I should claim credit for?",
-  winnings: "I'm confirming my gaming/lottery winnings. Please verify: " +
-    "1) Is 30% flat tax applicable? " +
-    "2) Was TDS already deducted at source? " +
-    "3) Should these be reported under Schedule OS?",
-  house: "I'm confirming my house property details. Please verify: " +
-    "1) Is the self-occupied property loan interest within ₹2L limit? " +
-    "2) For rented property, is 30% standard deduction applied correctly? " +
-    "3) Any conflict between HRA exemption claimed in salary and home loan interest? " +
-    "4) Am I claiming the right ownership percentage?",
-  deductions: "I'm confirming my tax saving deductions. Please verify: " +
-    "1) Is 80C total within ₹1.5L limit? " +
-    "2) Is employer NPS (80CCD2) correctly reported from Form 16? " +
-    "3) Are 80D health insurance limits correct for my age? " +
-    "4) Any deductions I'm missing that I could claim?",
-  tds: "I'm confirming my taxes paid. Please verify: " +
-    "1) Does TDS on salary match Form 16 Part A? " +
-    "2) Is non-salary TDS (FD, dividend) complete per Form 26AS? " +
-    "3) Any TCS credit I should claim? " +
-    "4) Total taxes paid vs estimated liability — do I owe more or get a refund?",
+  salary: "Please verify my salary income for ITR filing — gross salary, standard deduction, and TDS on salary. " +
+    "Let me know if anything looks off, and confirm this section once done.",
+  interest: "Please verify my interest income for ITR filing — savings, FD, and RD interest. " +
+    "Let me know if anything looks off, and confirm this section once done.",
+  capgains: "Please verify my capital gains for ITR filing — STCG, LTCG, and holding periods. " +
+    "Let me know if anything looks off, and confirm this section once done.",
+  other: "Please verify my other income for ITR filing — dividends, gifts, and miscellaneous. " +
+    "Let me know if anything looks off, and confirm this section once done.",
+  dividends: "Please verify my dividend income for ITR filing. " +
+    "Let me know if anything looks off, and confirm this section once done.",
+  crypto: "Please verify my crypto/VDA income for ITR filing — cost of acquisition, transfers, and TDS. " +
+    "Let me know if anything looks off, and confirm this section once done.",
+  freelance: "Please verify my freelance/side income for ITR filing — gross receipts and presumptive treatment. " +
+    "Let me know if anything looks off, and confirm this section once done.",
+  winnings: "Please verify my gaming/lottery winnings for ITR filing. " +
+    "Let me know if anything looks off, and confirm this section once done.",
+  house: "Please verify my house property details for ITR filing — rental income, loan interest, and ownership. " +
+    "Let me know if anything looks off, and confirm this section once done.",
+  deductions: "Please verify my tax saving deductions for ITR filing — 80C, NPS, 80D, and other Chapter VI-A claims. " +
+    "Let me know if anything looks off, and confirm this section once done.",
+  tds: "Please verify my taxes paid for ITR filing — salary TDS, non-salary TDS, and advance tax. " +
+    "Let me know if anything looks off, and confirm this section once done.",
 };
 
 function confirmIncomeCard(cardId) {
@@ -1584,6 +1693,38 @@ function _setCardAutoFilled(cardId) {
   _setBadge(cardId, 'Review', 'badge-autofilled');
   const btn = $(`confirm-btn-${cardId}`);
   if (btn) btn.classList.remove('hidden');
+}
+
+// Show confirm button when user manually fills any field in a card
+function _showConfirmIfCardHasData(fieldId) {
+  const fieldToCard = {
+    'pi-name': 'identity', 'pi-pan': 'identity', 'pi-aadhaar': 'identity', 'pi-dob': 'identity',
+    'pi-address': 'address', 'pi-city': 'address', 'pi-pin': 'address',
+    'pi-state': 'address', 'pi-mobile': 'address', 'pi-email': 'address',
+    'pi-bank-name': 'bank', 'pi-bank-acct': 'bank', 'pi-bank-ifsc': 'bank', 'pi-bank-type': 'bank',
+  };
+  const cardId = fieldToCard[fieldId];
+  if (!cardId) return;
+  // If the card is already confirmed, don't re-show the button
+  const badge = $(`badge-${cardId}`);
+  if (badge && badge.textContent.trim().toLowerCase() === 'confirmed') return;
+  // Check if any field in this card has a value
+  const cardFields = {
+    identity: ['pi-name', 'pi-pan', 'pi-aadhaar', 'pi-dob'],
+    address: ['pi-address', 'pi-city', 'pi-pin', 'pi-state', 'pi-mobile', 'pi-email'],
+    bank: ['pi-bank-name', 'pi-bank-acct', 'pi-bank-ifsc'],
+  };
+  const hasData = (cardFields[cardId] || []).some(id => {
+    const el = $(id);
+    return el && el.value.trim();
+  });
+  if (hasData) {
+    const btn = $(`confirm-btn-${cardId}`);
+    if (btn && btn.classList.contains('hidden')) {
+      _setBadge(cardId, 'Review', 'badge-autofilled');
+      btn.classList.remove('hidden');
+    }
+  }
 }
 
 function confirmCard(cardId) {
@@ -1819,6 +1960,7 @@ function initPersonalInfoAutoSave() {
       el.addEventListener('blur', () => {
         _validateField(id);
         _schedulePersonalInfoSave();
+        _showConfirmIfCardHasData(id);
       });
     }
   });
@@ -2169,6 +2311,7 @@ function renderValidation(s) {
 function updateDownloadBtn(s) {
   const btn = $('tax-download-btn');
   const hint = $('tax-download-hint');
+  const reportBtn = $('tax-report-btn');
   const hasErr = s.validation_errors && s.validation_errors.length > 0;
   const itr = s.itr_form || null;
   if (!itr) { btn.disabled = true; hint.textContent = 'Compute tax first'; return; }
@@ -2182,6 +2325,17 @@ function updateDownloadBtn(s) {
     btn.className = 'bg-gray-300 text-gray-500 px-8 py-4 rounded-2xl text-base font-extrabold cursor-not-allowed';
     btn.textContent = `📥 Download ${itr} JSON`;
     hint.textContent = 'Fix validation errors first';
+  }
+  // Enable verification report button if any section is confirmed
+  if (reportBtn) {
+    const hasConfirmations = s.confirmed_sections && s.confirmed_sections.length > 0;
+    if (hasConfirmations) {
+      reportBtn.disabled = false;
+      reportBtn.className = 'bg-white text-gray-700 border-2 border-gray-300 px-6 py-4 rounded-2xl text-sm font-bold hover:border-emerald-500 hover:text-emerald-700 cursor-pointer transition-all';
+    } else {
+      reportBtn.disabled = true;
+      reportBtn.className = 'bg-gray-200 text-gray-400 px-6 py-4 rounded-2xl text-sm font-bold cursor-not-allowed';
+    }
   }
 }
 
@@ -2226,6 +2380,215 @@ async function downloadITR() {
     const hintEl = $('tax-download-hint');
     if (hintEl) hintEl.innerHTML = '<span class="text-red-600 font-bold">❌ Download failed. Try again.</span>';
   }
+}
+
+
+async function downloadVerificationReport() {
+  if (!window.jspdf || !window.jspdf.jsPDF) {
+    const hintEl = $('tax-download-hint');
+    if (hintEl) hintEl.innerHTML = '<span class="text-red-600 font-bold">❌ PDF library not loaded. Please refresh the page and try again.</span>';
+    return;
+  }
+
+  try {
+    if (typeof trackEvent === 'function') trackEvent('tax_verification_report_download');
+    const r = await fetch('/tax/verification-report/2026-27');
+    if (!r.ok) {
+      const err = await r.json().catch(() => null);
+      const msg = (err && err.detail) || 'Failed to load verification data.';
+      const hintEl = $('tax-download-hint');
+      if (hintEl) hintEl.innerHTML = `<span class="text-red-600 font-bold">❌ ${typeof msg === 'string' ? msg : msg.message || 'Error'}</span>`;
+      return;
+    }
+    const data = await r.json();
+    _generateVerificationPDF(data);
+  } catch (e) {
+    console.error('Verification report error:', e);
+    const hintEl = $('tax-download-hint');
+    if (hintEl) hintEl.innerHTML = '<span class="text-red-600 font-bold">❌ Report generation failed.</span>';
+  }
+}
+
+function _generateVerificationPDF(data) {
+  const jsPDF = window.jspdf.jsPDF;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+  // jsPDF default fonts don't support ₹ — replace throughout
+  const _sanitize = (s) => s ? String(s).replace(/₹/g, 'Rs.') : s;
+  const _fmtAmount = (n) => {
+    if (n == null) return '\u2014';
+    const num = typeof n === 'number' ? n : parseFloat(n);
+    if (isNaN(num)) return String(n);
+    if (num === 0) return 'Rs.0';
+    return 'Rs.' + Math.round(num).toLocaleString('en-IN');
+  };
+
+  const margin = 15;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const contentWidth = pageWidth - margin * 2;
+  let y = margin;
+
+  // Colors
+  const teal = [13, 115, 119];
+  const dark = [31, 41, 55];
+  const gray = [107, 114, 128];
+  const green = [5, 150, 105];
+  const red = [220, 38, 38];
+  const amber = [217, 119, 6];
+
+  // --- Header ---
+  doc.setFontSize(16);
+  doc.setTextColor(...teal);
+  doc.setFont('helvetica', 'bold');
+  doc.text('Arth \u2014 Tax Filing Verification Report', margin, y);
+  y += 8;
+
+  // Filing info line
+  doc.setFontSize(9);
+  doc.setTextColor(...gray);
+  doc.setFont('helvetica', 'normal');
+  const filing = data.filing;
+  const metaParts = [];
+  if (filing.name) metaParts.push(`Name: ${filing.name}`);
+  if (filing.pan) metaParts.push(`PAN: ${filing.pan}`);
+  metaParts.push(`AY: ${filing.assessment_year}`);
+  if (filing.regime) metaParts.push(`Regime: ${filing.regime}`);
+  if (filing.itr_form) metaParts.push(`Form: ${filing.itr_form}`);
+  metaParts.push(`Generated: ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`);
+  doc.text(_sanitize(metaParts.join('  |  ')), margin, y);
+  y += 6;
+
+  // Divider
+  doc.setDrawColor(229, 231, 235);
+  doc.line(margin, y, pageWidth - margin, y);
+  y += 6;
+
+  // --- Summary ---
+  doc.setFontSize(11);
+  doc.setTextColor(...teal);
+  doc.setFont('helvetica', 'bold');
+  doc.text('Verification Summary', margin, y);
+  y += 6;
+
+  doc.setFontSize(9);
+  doc.setTextColor(...dark);
+  doc.setFont('helvetica', 'normal');
+  const summary = data.summary;
+  doc.text(`${summary.verified_count} of ${summary.total_sections} sections verified. ${summary.flagged_count} field(s) flagged during review.`, margin, y);
+  y += 10;
+
+  // --- Section names mapping ---
+  const sectionNames = {
+    salary: 'Salary Income', interest: 'Interest Income', capgains: 'Capital Gains',
+    house: 'House Property', dividends: 'Dividend Income', crypto: 'Crypto / VDA',
+    freelance: 'Freelance / Business', winnings: 'Winnings', deductions: 'Deductions (Ch VI-A)',
+    tds: 'Taxes Paid (TDS/TCS)',
+  };
+
+  const verdictLabels = {
+    matches_source: 'Matches source', user_confirmed: 'User confirmed',
+    calculated: 'Calculated', flagged: 'Flagged',
+  };
+
+  const sourceLabels = {
+    form_16: 'Form 16', ais: 'AIS', bank_cert: 'Bank Cert', cg_statement: 'CG Statement',
+    broker_pnl: 'Broker P&L', user_verbal: 'User (verbal)', derived: 'Derived',
+  };
+
+  // --- Per-section tables ---
+  for (const section of data.sections) {
+    // Check if we need a new page
+    if (y > 250) { doc.addPage(); y = margin; }
+
+    const displayName = sectionNames[section.section] || section.section;
+    const statusColor = section.status === 'verified' ? green : red;
+    const statusLabel = section.status === 'verified' ? 'Verified' : 'Not Verified';
+
+    doc.setFontSize(10);
+    doc.setTextColor(...dark);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`${displayName} \u2014 `, margin, y);
+    const nameWidth = doc.getTextWidth(`${displayName} \u2014 `);
+    doc.setTextColor(...statusColor);
+    doc.text(statusLabel, margin + nameWidth, y);
+    y += 5;
+
+    if (section.summary) {
+      doc.setFontSize(8);
+      doc.setTextColor(...gray);
+      doc.setFont('helvetica', 'italic');
+      const summaryLines = doc.splitTextToSize(`"${_sanitize(section.summary)}"`, contentWidth - 5);
+      doc.text(summaryLines, margin + 2, y);
+      y += summaryLines.length * 4 + 2;
+    }
+
+    if (section.judgements && section.judgements.length > 0) {
+      const tableBody = section.judgements.map(j => {
+        const fieldName = j.field.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+        const value = j.value != null ? _sanitize(_fmtAmount(j.value)) : '\u2014';
+        const verdict = verdictLabels[j.verdict] || j.verdict;
+        const source = sourceLabels[j.source] || j.source || '\u2014';
+        const note = _sanitize(j.note) || '\u2014';
+        return [fieldName, value, verdict, source, note];
+      });
+
+      doc.autoTable({
+        startY: y,
+        margin: { left: margin, right: margin },
+        head: [['Field', 'Value', 'Verdict', 'Source', 'Note']],
+        body: tableBody,
+        styles: { fontSize: 7.5, cellPadding: 2, textColor: gray },
+        headStyles: { fillColor: [249, 250, 251], textColor: dark, fontStyle: 'bold', lineWidth: 0.2, lineColor: [229, 231, 235] },
+        columnStyles: {
+          0: { cellWidth: 30 },
+          1: { cellWidth: 22 },
+          2: { cellWidth: 22 },
+          3: { cellWidth: 22 },
+          4: { cellWidth: 'auto' },
+        },
+        bodyStyles: { lineWidth: 0.1, lineColor: [229, 231, 235] },
+        didParseCell: function(hookData) {
+          if (hookData.section === 'body' && hookData.column.index === 2) {
+            const verdict = hookData.cell.raw;
+            if (verdict === 'Flagged') hookData.cell.styles.textColor = red;
+            else if (verdict === 'Calculated') hookData.cell.styles.textColor = amber;
+            else if (verdict === 'Matches source') hookData.cell.styles.textColor = green;
+          }
+        },
+      });
+
+      y = doc.lastAutoTable.finalY + 6;
+    } else if (section.status === 'unverified') {
+      doc.setFontSize(8);
+      doc.setTextColor(...red);
+      doc.setFont('helvetica', 'normal');
+      doc.text('This section has data but was not verified by Arth.', margin + 2, y);
+      y += 6;
+    }
+
+    y += 3;
+  }
+
+  // --- Disclaimer ---
+  if (y > 260) { doc.addPage(); y = margin; }
+  y += 5;
+  doc.setDrawColor(229, 231, 235);
+  doc.line(margin, y, pageWidth - margin, y);
+  y += 5;
+  doc.setFontSize(7);
+  doc.setTextColor(...gray);
+  doc.setFont('helvetica', 'italic');
+  const disclaimer = 'This report is generated by Arth (askarth.com) as a verification aid. It is NOT professional tax advice. For complex cases, consult a qualified Chartered Accountant. The user is responsible for verifying all data before filing on incometax.gov.in.';
+  const disclaimerLines = doc.splitTextToSize(disclaimer, contentWidth);
+  doc.text(disclaimerLines, margin, y);
+
+  // Save
+  const filename = `Arth_Verification_Report_AY${(filing.assessment_year || '2026-27').replace('-', '_')}.pdf`;
+  doc.save(filename);
+
+  // Success hint
+  const hintEl = $('tax-download-hint');
+  if (hintEl) hintEl.innerHTML = '<span class="text-emerald-600 font-bold">\u2705 Verification report downloaded!</span>';
 }
 
 
@@ -2325,3 +2688,35 @@ async function loadUploadedDocs() {
     });
   } catch (e) { console.error('Failed to load docs:', e); }
 }
+
+
+// --- Handle tax_section_confirmed action from Arth's tool call ---
+function renderActionComponent(type, data, container) {
+  if (type === 'tax_section_confirmed' && data && data.section) {
+    const section = data.section;
+    // Update badge to Confirmed
+    _setBadge(section, 'Confirmed', 'badge-done');
+    // Hide the verify button and reset its state
+    const btn = $(`confirm-income-${section}`);
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '✓ Confirmed';
+      btn.classList.remove('border-blue-300', 'text-blue-500', 'bg-blue-50');
+      btn.classList.add('border-emerald-500', 'text-emerald-600', 'bg-emerald-50');
+      setTimeout(() => btn.classList.add('hidden'), 2000);
+    }
+    // Render a compact confirmation card in chat
+    const el = document.createElement('div');
+    el.className = 'bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-sm';
+    const progress = data.progress ? ` (${data.progress.confirmed}/${data.progress.total} sections done)` : '';
+    el.innerHTML = `<span class="font-bold text-emerald-700">✅ ${esc(section)} confirmed</span><span class="text-emerald-600 text-xs ml-2">${esc(data.summary || '')}${esc(progress)}</span>`;
+    container.appendChild(el);
+    return;
+  }
+  // Fallback: render raw JSON for unrecognized types
+  const el = document.createElement('div');
+  el.className = 'bg-gray-50 border rounded-2xl p-4 text-xs';
+  el.innerHTML = `<pre class="whitespace-pre-wrap">${esc(JSON.stringify(data, null, 2))}</pre>`;
+  container.appendChild(el);
+}
+window.renderActionComponent = renderActionComponent;

@@ -28,6 +28,7 @@ from finagent.mcp_server.tools.tax_tools import (
     tax_compute,
     tax_check_deductions,
     tax_generate_itr,
+    tax_confirm_section,
 )
 
 
@@ -37,6 +38,31 @@ from finagent.mcp_server.tools.tax_tools import (
 
 USER_ID = 42
 AY = "2026-27"
+
+
+def _confirm_all_sections(user_id: int = USER_ID, ay: str = AY):
+    """Helper: confirm all non-zero sections so tax_generate_itr can proceed."""
+    from finagent.storage.tax_ops import get_tax_filing
+    from finagent.models.tax import get_non_zero_fields_for_section
+
+    filing = get_tax_filing(user_id, ay)
+    if not filing:
+        return
+
+    for section in filing.get_non_zero_sections():
+        # Build minimal valid judgements for all non-zero fields
+        fields = get_non_zero_fields_for_section(filing, section)
+        judgements = [
+            {"field": f, "verdict": "matches_source", "source": "form_16"}
+            for f in fields
+        ]
+        tax_confirm_section(
+            user_id=user_id,
+            section=section,
+            judgements=judgements,
+            summary=f"Test confirmation for {section}.",
+            assessment_year=ay,
+        )
 
 
 @pytest.fixture(autouse=True)
@@ -289,6 +315,10 @@ class TestTaxGenerateItr:
         save_tax_filing(filing)
 
         tax_compute(user_id=USER_ID, assessment_year=AY)
+
+        # Must confirm all sections before generating ITR
+        _confirm_all_sections()
+
         result = tax_generate_itr(user_id=USER_ID, assessment_year=AY)
 
         assert "agent_summary" in result
@@ -390,6 +420,9 @@ class TestFullFilingFlow:
         # Step 6: Check deductions
         r = tax_check_deductions(user_id=USER_ID, assessment_year=AY)
         assert r["ui_component"] == "tax_deduction_optimizer"
+
+        # Step 6.5: Confirm all sections (required before ITR generation)
+        _confirm_all_sections()
 
         # Step 7: Generate ITR
         r = tax_generate_itr(user_id=USER_ID, assessment_year=AY)

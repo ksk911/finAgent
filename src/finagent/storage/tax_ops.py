@@ -24,6 +24,8 @@ from finagent.models.tax import (
     Deductions,
     TaxComputation,
     PersonalInfo,
+    SectionConfirmation,
+    FieldJudgement,
 )
 from finagent.storage.database import get_session
 from finagent.storage.models import TaxFilingRecord, TaxDocumentRecord
@@ -143,6 +145,23 @@ def _deserialize_filing(data: dict) -> TaxFiling:
             kwargs[f.name] = TaxRegime(val) if val else None
         elif f.name == "itr_form":
             kwargs[f.name] = ITRForm(val) if val else None
+        elif f.name == "section_confirmations":
+            # Reconstruct dict[str, SectionConfirmation] from serialized data
+            if isinstance(val, dict):
+                confirmations = {}
+                for sec_id, sec_data in val.items():
+                    if isinstance(sec_data, dict):
+                        judgements = [
+                            FieldJudgement(**j) if isinstance(j, dict) else j
+                            for j in sec_data.get("judgements", [])
+                        ]
+                        confirmations[sec_id] = SectionConfirmation(
+                            section=sec_data.get("section", sec_id),
+                            confirmed_at=sec_data.get("confirmed_at", ""),
+                            judgements=judgements,
+                            summary=sec_data.get("summary", ""),
+                        )
+                kwargs[f.name] = confirmations
         else:
             kwargs[f.name] = val
 

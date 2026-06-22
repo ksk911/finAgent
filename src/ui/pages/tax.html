@@ -11,6 +11,8 @@
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <script>marked.setOptions({ breaks: true, gfm: true }); function md(src) { return marked.parse(src || '').replace(/<ul>/g,'<ul class="list-disc pl-5 my-2">').replace(/<ol>/g,'<ol class="list-decimal pl-5 my-2">'); }</script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="/static/js/common.js"></script>
 <script src="/static/js/analytics.js"></script>
 </head>
@@ -351,7 +353,7 @@
               View / Edit Details →
             </button>
 
-            <button type="button" onclick="confirmIncomeCard('salary')" id="confirm-income-salary" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
+            <button type="button" onclick="confirmIncomeCard('salary')" id="confirm-income-salary" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
           </div>
         </div>
 
@@ -396,7 +398,7 @@
               View / Edit Details →
             </button>
 
-            <button type="button" onclick="confirmIncomeCard('interest')" id="confirm-income-interest" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
+            <button type="button" onclick="confirmIncomeCard('interest')" id="confirm-income-interest" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
           </div>
         </div>
 
@@ -441,7 +443,7 @@
               View / Edit Details →
             </button>
 
-            <button type="button" onclick="confirmIncomeCard('capgains')" id="confirm-income-capgains" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
+            <button type="button" onclick="confirmIncomeCard('capgains')" id="confirm-income-capgains" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
           </div>
         </div>
 
@@ -482,7 +484,7 @@
               View / Edit Details →
             </button>
 
-            <button type="button" onclick="confirmIncomeCard('house')" id="confirm-income-house" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
+            <button type="button" onclick="confirmIncomeCard('house')" id="confirm-income-house" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
           </div>
         </div>
 
@@ -519,7 +521,7 @@
               View / Edit Details →
             </button>
 
-            <button type="button" onclick="confirmIncomeCard('dividends')" id="confirm-income-dividends" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
+            <button type="button" onclick="confirmIncomeCard('dividends')" id="confirm-income-dividends" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
           </div>
         </div>
 
@@ -545,7 +547,7 @@
               <div><label class="tax-label">Cost of Acquisition</label><input id="tax-m-crypto-cost" type="text" placeholder="₹" class="tax-input"></div>
             </div>
             <p class="text-[10px] text-gray-400">Flat 30% tax on gains. No deductions except cost. No set-off against other income. 1% TDS on transfers > ₹50K.</p>
-            <button type="button" onclick="confirmIncomeCard('crypto')" id="confirm-income-crypto" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
+            <button type="button" onclick="confirmIncomeCard('crypto')" id="confirm-income-crypto" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
           </div>
         </div>
 
@@ -571,7 +573,7 @@
               <div><label class="tax-label">Expenses (if not using 44ADA)</label><input id="tax-m-freelance-expenses" type="text" placeholder="₹" class="tax-input"></div>
             </div>
             <p class="text-[10px] text-gray-400">Under 44ADA: 50% of gross receipts is taxable profit (no expense proof needed). Applicable if receipts < ₹75L.</p>
-            <button type="button" onclick="confirmIncomeCard('freelance')" id="confirm-income-freelance" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
+            <button type="button" onclick="confirmIncomeCard('freelance')" id="confirm-income-freelance" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
           </div>
         </div>
 
@@ -596,7 +598,7 @@
               <div><label class="tax-label">Total Winnings</label><input id="tax-m-winnings" type="text" placeholder="₹" class="tax-input"></div>
             </div>
             <p class="text-[10px] text-gray-400">Flat 30% tax + cess. No deductions. TDS deducted at source if > ₹10,000.</p>
-            <button type="button" onclick="confirmIncomeCard('winnings')" id="confirm-income-winnings" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
+            <button type="button" onclick="confirmIncomeCard('winnings')" id="confirm-income-winnings" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
           </div>
         </div>
 
@@ -646,7 +648,7 @@
             View / Edit Details →
           </button>
 
-          <button type="button" onclick="confirmIncomeCard('deductions')" id="confirm-income-deductions" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
+          <button type="button" onclick="confirmIncomeCard('deductions')" id="confirm-income-deductions" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
         </div>
 
         <!-- Taxes Already Paid -->
@@ -682,7 +684,7 @@
             View / Edit Details →
           </button>
 
-          <button type="button" onclick="confirmIncomeCard('tds')" id="confirm-income-tds" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Looks good, confirm with Arth</button>
+          <button type="button" onclick="confirmIncomeCard('tds')" id="confirm-income-tds" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
         </div>
 
         <div class="flex justify-between pt-4">
@@ -740,7 +742,10 @@
         <div class="section-card p-8 text-center">
           <h3 class="text-xl font-extrabold text-gray-900 mb-3">📥 Download & File</h3>
           <p class="text-sm text-gray-400 mb-6">Download ITR JSON → upload on income tax portal → verify with Aadhaar OTP</p>
-          <button id="tax-download-btn" onclick="downloadITR()" disabled class="bg-gray-300 text-gray-500 px-8 py-4 rounded-2xl text-base font-extrabold cursor-not-allowed">📥 Download ITR JSON</button>
+          <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button id="tax-download-btn" onclick="downloadITR()" disabled class="bg-gray-300 text-gray-500 px-8 py-4 rounded-2xl text-base font-extrabold cursor-not-allowed">📥 Download ITR JSON</button>
+            <button id="tax-report-btn" onclick="downloadVerificationReport()" disabled class="bg-gray-200 text-gray-400 px-6 py-4 rounded-2xl text-sm font-bold cursor-not-allowed">📋 Verification Report</button>
+          </div>
           <p id="tax-download-hint" class="text-sm text-gray-400 mt-3"></p>
           <div class="mt-6 pt-6 border-t flex items-center justify-center gap-8">
             <button onclick="openAndChat('I want a CA to review my filing')" class="text-sm font-bold text-gray-500 hover:text-gray-700">👨‍💼 Get CA Review</button>

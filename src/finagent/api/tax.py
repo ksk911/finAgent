@@ -282,6 +282,7 @@ async def tax_summary(ay: str, user_id: int = Depends(require_auth)):
         "financial_year": filing.financial_year,
         "itr_form": filing.itr_form.value if filing.itr_form else None,
         "status": filing.status,
+        "confirmed_sections": list(filing.section_confirmations.keys()),
         "income": {
             "salary": _serialize(filing.salary),
             "capital_gains": _serialize(filing.capital_gains),
@@ -424,6 +425,18 @@ async def tax_itr_json(ay: str, user_id: int = Depends(require_auth)):
             },
         )
 
+    # Gate: all non-zero income/deduction sections must be verified by Arth
+    unconfirmed_income = filing.get_unconfirmed_sections()
+    if unconfirmed_income:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "message": "Cannot export ITR JSON — income/deduction sections not verified by Arth",
+                "unconfirmed_sections": unconfirmed_income,
+                "hint": "Click 'Verify with Arth' on each section or ask Arth to verify your income and deductions before downloading.",
+            },
+        )
+
     if filing.validation_errors:
         raise HTTPException(
             status_code=400,
@@ -502,6 +515,121 @@ async def tax_itr_json(ay: str, user_id: int = Depends(require_auth)):
         media_type="application/json",
         headers={"Content-Disposition": f'attachment; filename="ITR_{ay}.json"'},
     )
+
+
+@router.get("/tax/verification-report/{ay}")
+async def tax_verification_report(ay: str, user_id: int = Depends(require_auth)):
+    """Return structured verification data for client-side PDF generation."""
+    from finagent.models.tax import get_non_zero_fields_for_section, SECTION_FIELD_MAP
+
+    filing = get_tax_filing(user_id, ay)
+    if filing is None:
+        raise HTTPException(status_code=404, detail=f"No tax filing found for AY {ay}")
+
+    if not filing.section_confirmations:
+        raise HTTPException(
+            status_code=400,
+            detail="No sections have been verified yet. Ask Arth to verify your income and deduction sections first.",
+        )
+
+    # Helper to get field value from the filing
+    def _get_field_value(section_id: str, field_name: str):
+        spec = SECTION_FIELD_MAP.get(section_id)
+        if not spec:
+            return None
+        if spec.get("type") == "property_list":
+            # For house property, aggregate across entries
+            hp = filing.house_property
+            # Strip trailing _0, _1 etc. from field name
+            base_field = field_name.rsplit("_", 1)[0] if field_name[-1].isdigit() and "_" in field_name else field_name
+            total = 0
+            for prop in hp.properties:
+                val = getattr(prop, base_field, 0)
+                if isinstance(val, (int, float)):
+                    total += val
+            return total if total else None
+        elif spec["model_path"] is None:
+            # Top-level fields (tds)
+            val = getattr(filing, field_name, None)
+            if val is not None:
+                return val
+            # Fuzzy: try all fields in spec
+            for f in spec["fields"]:
+                if f.replace("_", "") == field_name.replace("_", ""):
+                    return getattr(filing, f, None)
+            return None
+        else:
+            obj = getattr(filing, spec["model_path"], None)
+            if obj is None:
+                return None
+            # Exact match first
+            val = getattr(obj, field_name, None)
+            if val is not None:
+                return val
+            # Fuzzy: try all fields in the spec
+            for f in spec["fields"]:
+                if f.replace("_", "") == field_name.replace("_", ""):
+                    return getattr(obj, f, None)
+            # Last resort: if section has only one field, return it
+            if len(spec["fields"]) == 1:
+                return getattr(obj, spec["fields"][0], None)
+            return None
+
+    # Build structured report data
+    sections = []
+    for section_id in filing.get_non_zero_sections():
+        confirmation = filing.section_confirmations.get(section_id)
+        if confirmation:
+            judgements_with_values = []
+            for j in confirmation.judgements:
+                value = _get_field_value(section_id, j.field)
+                judgements_with_values.append({
+                    "field": j.field,
+                    "value": value,
+                    "verdict": j.verdict,
+                    "source": j.source,
+                    "note": j.note,
+                })
+            sections.append({
+                "section": section_id,
+                "status": "verified",
+                "confirmed_at": confirmation.confirmed_at,
+                "summary": confirmation.summary,
+                "judgements": judgements_with_values,
+            })
+        else:
+            sections.append({
+                "section": section_id,
+                "status": "unverified",
+                "confirmed_at": None,
+                "summary": None,
+                "judgements": [],
+            })
+
+    # Count flagged items
+    flagged_count = sum(
+        1 for s in sections
+        for j in s["judgements"] if j["verdict"] == "flagged"
+    )
+
+    report = {
+        "filing": {
+            "name": filing.personal_info.name,
+            "pan": filing.personal_info.pan,
+            "assessment_year": filing.assessment_year,
+            "financial_year": filing.financial_year,
+            "regime": filing.recommended_regime.value if filing.recommended_regime else None,
+            "itr_form": filing.itr_form.value if filing.itr_form else None,
+        },
+        "summary": {
+            "total_sections": len(filing.get_non_zero_sections()),
+            "verified_count": len(filing.section_confirmations),
+            "flagged_count": flagged_count,
+        },
+        "sections": sections,
+    }
+
+    return JSONResponse(content=report)
 
 
 @router.post("/tax/manual-input/{ay}")

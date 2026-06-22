@@ -5,6 +5,7 @@ Covers AY 2026-27 (FY 2025-26) filing under Income Tax Act, 1961.
 
 from dataclasses import dataclass, field
 from enum import Enum
+from datetime import datetime
 
 
 class TaxRegime(Enum):
@@ -19,6 +20,60 @@ class ITRForm(Enum):
 
     ITR1 = "ITR-1"  # Salary + 1 house property + other sources (< ₹50L)
     ITR2 = "ITR-2"  # Salary + capital gains + multiple properties + foreign
+
+
+# ---------------------------------------------------------------------------
+# Section Verification (Arth's CA sign-off on income/deduction sections)
+# ---------------------------------------------------------------------------
+
+# Valid verdicts for field-level judgement
+VALID_VERDICTS = ("matches_source", "user_confirmed", "calculated", "flagged")
+
+# Valid sources for field-level judgement
+VALID_SOURCES = ("form_16", "ais", "bank_cert", "cg_statement", "broker_pnl",
+                 "user_verbal", "derived", "")
+
+# Income/deduction section IDs that can be confirmed by Arth
+# These are the top-level UI card IDs (not the detailed sub-sections)
+CONFIRMABLE_SECTIONS = (
+    "salary",
+    "interest",
+    "capgains",
+    "house",
+    "dividends",
+    "crypto",
+    "freelance",
+    "winnings",
+    "deductions",
+    "tds",
+)
+
+
+@dataclass
+class FieldJudgement:
+    """Arth's per-field verification verdict for a tax filing section.
+
+    Every non-zero field in a confirmed section must have a judgement entry.
+    """
+
+    field: str  # Field name, e.g. "gross_salary", "fd_interest"
+    verdict: str  # "matches_source" | "user_confirmed" | "calculated" | "flagged"
+    source: str = ""  # "form_16" | "ais" | "bank_cert" | "cg_statement" | "broker_pnl" | "user_verbal" | "derived"
+    note: str = ""  # Required when verdict is "flagged" or "calculated"
+
+
+@dataclass
+class SectionConfirmation:
+    """Arth's sign-off on one income/deduction section.
+
+    Created when Arth calls tax_confirm_section after verifying a section
+    with the user in conversation.
+    """
+
+    section: str  # "salary", "interest", "capgains", etc.
+    confirmed_at: str = ""  # ISO timestamp
+    judgements: list[FieldJudgement] = field(default_factory=list)
+    summary: str = ""  # One-line summary of the verification outcome
 
 
 @dataclass
@@ -414,6 +469,10 @@ class TaxFiling:
     recommended_regime: TaxRegime | None = None
     savings_from_recommendation: float = 0
 
+    # Section confirmations (Arth's verification sign-off)
+    # Key = section ID (salary, interest, capgains, etc.), Value = SectionConfirmation
+    section_confirmations: dict[str, SectionConfirmation] = field(default_factory=dict)
+
     # Output
     itr_json: dict | None = None  # The JSON blob for portal upload
     validation_errors: list[str] = field(default_factory=list)
@@ -467,6 +526,83 @@ class TaxFiling:
         )
         self.itr_form = ITRForm.ITR2 if needs_itr2 else ITRForm.ITR1
         return self.itr_form
+
+    def get_non_zero_sections(self) -> list[str]:
+        """Return list of income/deduction section IDs that have non-zero data.
+
+        These are the sections that MUST be confirmed by Arth before ITR export.
+        """
+        non_zero: list[str] = []
+
+        # Salary — check gross_salary
+        if self.salary.gross_salary > 0:
+            non_zero.append("salary")
+
+        # Interest — check total
+        if self.interest_income.total > 0:
+            non_zero.append("interest")
+
+        # Capital gains — check any non-zero field
+        cg = self.capital_gains
+        if any([
+            cg.equity_stcg, cg.equity_ltcg, cg.mf_stcg, cg.mf_ltcg,
+            cg.debt_stcg, cg.debt_ltcg, cg.fno_profit, cg.fno_turnover,
+            cg.rsu_sale, cg.property_sale, cg.gold_sale,
+        ]):
+            non_zero.append("capgains")
+
+        # House property
+        if self.house_property.properties:
+            non_zero.append("house")
+
+        # Dividends
+        if self.dividend_income.total > 0:
+            non_zero.append("dividends")
+
+        # Crypto
+        if self.crypto_income.sale_value > 0:
+            non_zero.append("crypto")
+
+        # Freelance
+        if self.freelance_income.gross_receipts > 0:
+            non_zero.append("freelance")
+
+        # Winnings
+        if self.winnings_income.total > 0:
+            non_zero.append("winnings")
+
+        # Deductions — check any non-zero field
+        d = self.deductions
+        if any([
+            d.epf_contribution, d.ppf_contribution, d.elss_investment,
+            d.life_insurance, d.nsc, d.tuition_fees, d.home_loan_principal,
+            d.sukanya_samriddhi, d.tax_saver_fd, d.nps_additional,
+            d.employer_nps_80ccd2, d.self_premium, d.parents_premium,
+            d.education_loan_interest, d.ev_loan_interest,
+            d.donations_100_pct, d.donations_50_pct, d.rent_80gg_monthly,
+            d.disability_dependent, d.disability_self, d.specified_disease,
+            d.savings_interest_deduction, d.home_loan_interest,
+        ]):
+            non_zero.append("deductions")
+
+        # TDS — check any tax paid
+        if any([
+            self.tds_salary, self.tds_non_salary, self.tcs,
+            self.advance_tax_paid, self.self_assessment_tax_paid,
+        ]):
+            non_zero.append("tds")
+
+        return non_zero
+
+    def get_unconfirmed_sections(self) -> list[str]:
+        """Return non-zero sections that have NOT been confirmed by Arth."""
+        required = self.get_non_zero_sections()
+        confirmed = set(self.section_confirmations.keys())
+        return [s for s in required if s not in confirmed]
+
+    def unconfirm_section(self, section: str) -> None:
+        """Remove confirmation for a section (e.g., when data is edited)."""
+        self.section_confirmations.pop(section, None)
 
 
 # --- Section-to-fields mapping for Arth's verification tools ---
@@ -702,3 +838,124 @@ def get_section_data(filing: TaxFiling, section_id: str) -> dict | None:
 def get_all_section_ids() -> list[str]:
     """Return all available section IDs."""
     return list(FILING_SECTIONS.keys())
+
+
+# ---------------------------------------------------------------------------
+# Section → non-zero fields mapping (for judgement validation)
+# ---------------------------------------------------------------------------
+
+# Maps UI card section IDs to the fields the agent must provide judgements for.
+# Only fields with non-zero values require judgement entries.
+
+SECTION_FIELD_MAP: dict[str, dict] = {
+    "salary": {
+        "model_path": "salary",
+        "fields": [
+            "gross_salary", "perquisites", "profits_in_lieu",
+            "hra_exemption", "lta_exemption", "other_exemptions",
+            "standard_deduction", "professional_tax",
+            "tds_deducted",
+        ],
+    },
+    "interest": {
+        "model_path": "interest_income",
+        "fields": [
+            "savings_interest", "po_savings_interest",
+            "fd_interest", "rd_interest",
+            "p2p_interest", "bond_interest",
+            "epf_interest", "refund_interest", "other_interest",
+        ],
+    },
+    "capgains": {
+        "model_path": "capital_gains",
+        "fields": [
+            "equity_stcg", "equity_ltcg", "mf_stcg", "mf_ltcg",
+            "debt_stcg", "debt_ltcg", "fno_profit", "fno_turnover",
+            "rsu_sale", "rsu_cost",
+            "property_sale", "property_cost",
+            "gold_sale", "gold_cost",
+        ],
+    },
+    "house": {
+        "model_path": "house_property",
+        "type": "property_list",
+        "fields": [
+            "loan_interest", "pre_construction_interest",
+            "annual_rent", "municipal_tax",
+        ],
+    },
+    "dividends": {
+        "model_path": "dividend_income",
+        "fields": ["total"],
+    },
+    "crypto": {
+        "model_path": "crypto_income",
+        "fields": ["sale_value", "cost_of_acquisition"],
+    },
+    "freelance": {
+        "model_path": "freelance_income",
+        "fields": ["gross_receipts", "expenses"],
+    },
+    "winnings": {
+        "model_path": "winnings_income",
+        "fields": ["total"],
+    },
+    "deductions": {
+        "model_path": "deductions",
+        "fields": [
+            "epf_contribution", "ppf_contribution", "elss_investment",
+            "life_insurance", "nsc", "tuition_fees", "home_loan_principal",
+            "sukanya_samriddhi", "tax_saver_fd", "nps_additional",
+            "employer_nps_80ccd2", "self_premium", "parents_premium",
+            "preventive_health", "education_loan_interest", "ev_loan_interest",
+            "donations_100_pct", "donations_50_pct", "rent_80gg_monthly",
+            "disability_dependent", "disability_self", "specified_disease",
+            "savings_interest_deduction", "home_loan_interest",
+        ],
+    },
+    "tds": {
+        "model_path": None,  # Top-level fields on TaxFiling
+        "fields": [
+            "tds_salary", "tds_non_salary", "tcs",
+            "advance_tax_paid", "self_assessment_tax_paid",
+        ],
+    },
+}
+
+
+def get_non_zero_fields_for_section(filing: "TaxFiling", section: str) -> list[str]:
+    """Return field names that have non-zero values in a given section.
+
+    Used to validate that the agent has provided judgements for all relevant fields.
+    """
+    spec = SECTION_FIELD_MAP.get(section)
+    if not spec:
+        return []
+
+    non_zero: list[str] = []
+
+    if spec.get("type") == "property_list":
+        # House property: check across all property entries
+        hp = filing.house_property
+        for i, prop in enumerate(hp.properties):
+            for f in spec["fields"]:
+                val = getattr(prop, f, 0)
+                if val and val != 0:
+                    field_id = f"{f}_{i}" if len(hp.properties) > 1 else f
+                    if field_id not in non_zero:
+                        non_zero.append(field_id)
+    elif spec["model_path"] is None:
+        # Top-level fields (tds)
+        for f in spec["fields"]:
+            val = getattr(filing, f, 0)
+            if val and val != 0:
+                non_zero.append(f)
+    else:
+        obj = getattr(filing, spec["model_path"], None)
+        if obj:
+            for f in spec["fields"]:
+                val = getattr(obj, f, 0)
+                if val and val != 0:
+                    non_zero.append(f)
+
+    return non_zero

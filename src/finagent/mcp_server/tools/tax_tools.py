@@ -1,12 +1,14 @@
 """MCP tools: tax filing assistant — Arth's digital CA feature.
 
-Six tools that power the conversational tax filing experience:
+Seven tools that power the conversational tax filing experience:
 - tax_filing_start: initiate a filing for an assessment year
 - tax_parse_document: parse an uploaded document
 - tax_update_filing: update the final reconciled tax filing with values
 - tax_compute: run assembler + reconciler + optimizer
 - tax_check_deductions: identify unused deduction space
 - tax_generate_itr: generate ITR JSON for portal upload
+- tax_get_source_data: retrieve raw parsed data from uploaded documents
+- tax_confirm_section: mark an income/deduction section as verified by Arth
 
 Tool bodies MUST NOT call any LLM. Returns deterministic data.
 
@@ -359,6 +361,8 @@ def tax_update_filing(
         filing = get_tax_filing(ctx.user_id, assessment_year)
         if filing:
             _apply_manual_input(filing, input_type, values)
+            # Unconfirm affected section(s) since data changed
+            _unconfirm_for_input_type(filing, input_type)
             save_tax_filing(filing)
     except (ImportError, NotImplementedError):
         pass
@@ -822,6 +826,16 @@ def tax_generate_itr(
             f"Please run tax_compute first.",
         )
 
+    # Gate: all non-zero income/deduction sections must be verified
+    unconfirmed = filing.get_unconfirmed_sections()
+    if unconfirmed:
+        return _make_error_response(
+            "validation_error",
+            f"Cannot generate ITR — {len(unconfirmed)} section(s) not yet verified: "
+            f"{', '.join(unconfirmed)}. "
+            f"Use tax_confirm_section to verify each section with the user first.",
+        )
+
     # Step 1: Run validation
     validation_errors: list[str] = []
     validation_warnings: list[str] = []
@@ -1043,8 +1057,240 @@ def tax_get_source_data(
 
 
 # ---------------------------------------------------------------------------
+# Tool 8: tax_confirm_section
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool(
+    description=(
+        "Mark an income or deduction section as verified after reviewing it with "
+        "the user. USE THIS TOOL WHEN you have finished verifying a tax filing "
+        "section (salary, interest, capital gains, etc.) and are satisfied that "
+        "all values are correct.\n\n"
+        "BEFORE calling this tool, you MUST have:\n"
+        "1. Reviewed the section data with the user\n"
+        "2. Cross-checked against source documents (Form 16, AIS, etc.)\n"
+        "3. Resolved any discrepancies through conversation\n"
+        "4. Prepared a judgement for EVERY non-zero field in the section\n\n"
+        "section must be one of: salary, interest, capgains, house, dividends, "
+        "crypto, freelance, winnings, deductions, tds.\n\n"
+        "judgements is a list of dicts, one per non-zero field:\n"
+        "  - field: field name (e.g. 'gross_salary', 'fd_interest')\n"
+        "  - verdict: 'matches_source' | 'user_confirmed' | 'calculated' | 'flagged'\n"
+        "  - source: 'form_16' | 'ais' | 'bank_cert' | 'cg_statement' | "
+        "'broker_pnl' | 'user_verbal' | 'derived'\n"
+        "  - note: explanation (REQUIRED for 'flagged' and 'calculated' verdicts)\n\n"
+        "summary is a one-line summary of the verification outcome.\n\n"
+        "Example:\n"
+        '  section="salary"\n'
+        '  judgements=[{"field": "gross_salary", "verdict": "matches_source", '
+        '"source": "form_16"}, {"field": "hra_exemption", "verdict": "calculated", '
+        '"source": "form_16", "note": "min(actual HRA ₹4.8L, rent-10% basic, '
+        '50% basic) = ₹2.4L"}]\n'
+        '  summary="Salary verified against Form 16. HRA exemption recalculated '
+        'and matches employer computation."\n\n'
+        "The backend validates that all non-zero fields have a judgement entry. "
+        "If any are missing, the tool will return an error listing the missing fields."
+    )
+)
+def tax_confirm_section(
+    user_id: int,
+    section: str,
+    judgements: list[dict],
+    summary: str,
+    assessment_year: str = "2026-27",
+) -> dict:
+    """Mark a tax filing section as verified by Arth.
+
+    Parameters:
+    - user_id: The user's ID (from profile context).
+    - section: Section ID — one of: salary, interest, capgains, house,
+      dividends, crypto, freelance, winnings, deductions, tds.
+    - judgements: List of field judgements (see tool description for format).
+    - summary: One-line summary of the verification outcome.
+    - assessment_year: The assessment year (default "2026-27").
+    """
+    from datetime import datetime, timezone
+    from finagent.models.tax import (
+        CONFIRMABLE_SECTIONS,
+        VALID_VERDICTS,
+        VALID_SOURCES,
+        FieldJudgement,
+        SectionConfirmation,
+        get_non_zero_fields_for_section,
+    )
+
+    # Authenticate
+    try:
+        ctx = resolve_context_from_env(user_id=user_id)
+    except RuntimeError as exc:
+        log.warning("tax_confirm_section auth FAILED: %s", str(exc))
+        return _make_error_response("auth_error", str(exc))
+
+    ctx.log.info("tax_confirm_section: section=%s, ay=%s", section, assessment_year)
+
+    # Validate section ID
+    if section not in CONFIRMABLE_SECTIONS:
+        return _make_error_response(
+            "validation_error",
+            f"Invalid section '{section}'. "
+            f"Must be one of: {', '.join(CONFIRMABLE_SECTIONS)}",
+        )
+
+    # Validate summary
+    if not summary or not summary.strip():
+        return _make_error_response(
+            "validation_error",
+            "summary is required — provide a one-line description of the verification outcome.",
+        )
+
+    # Validate judgements format
+    if not judgements or not isinstance(judgements, list):
+        return _make_error_response(
+            "validation_error",
+            "judgements must be a non-empty list of field judgement dicts.",
+        )
+
+    parsed_judgements: list[FieldJudgement] = []
+    for i, j in enumerate(judgements):
+        if not isinstance(j, dict):
+            return _make_error_response(
+                "validation_error",
+                f"judgements[{i}] must be a dict with keys: field, verdict, source, note.",
+            )
+        if "field" not in j or "verdict" not in j:
+            return _make_error_response(
+                "validation_error",
+                f"judgements[{i}] missing required key 'field' or 'verdict'.",
+            )
+        verdict = j["verdict"]
+        if verdict not in VALID_VERDICTS:
+            return _make_error_response(
+                "validation_error",
+                f"judgements[{i}].verdict '{verdict}' invalid. "
+                f"Must be one of: {', '.join(VALID_VERDICTS)}",
+            )
+        source = j.get("source", "")
+        if source and source not in VALID_SOURCES:
+            return _make_error_response(
+                "validation_error",
+                f"judgements[{i}].source '{source}' invalid. "
+                f"Must be one of: {', '.join(VALID_SOURCES)}",
+            )
+        note = j.get("note", "")
+        if verdict in ("flagged", "calculated") and not note.strip():
+            return _make_error_response(
+                "validation_error",
+                f"judgements[{i}]: verdict '{verdict}' requires a non-empty note "
+                f"explaining the reasoning.",
+            )
+        parsed_judgements.append(FieldJudgement(
+            field=j["field"],
+            verdict=verdict,
+            source=source,
+            note=note,
+        ))
+
+    # Load filing
+    try:
+        from finagent.storage.tax_ops import get_tax_filing, save_tax_filing
+        filing = get_tax_filing(ctx.user_id, assessment_year)
+    except (ImportError, NotImplementedError):
+        return _make_error_response(
+            "tool_error",
+            "Storage module not available.",
+        )
+
+    if filing is None:
+        return _make_error_response(
+            "validation_error",
+            f"No tax filing found for AY {assessment_year}. "
+            f"Start a filing with tax_filing_start first.",
+        )
+
+    # Validate coverage: every non-zero field must have a judgement
+    required_fields = get_non_zero_fields_for_section(filing, section)
+    judged_fields = {j.field for j in parsed_judgements}
+    missing_fields = [f for f in required_fields if f not in judged_fields]
+
+    if missing_fields:
+        return _make_error_response(
+            "validation_error",
+            f"Missing judgements for non-zero fields: {', '.join(missing_fields)}. "
+            f"Every non-zero field in the '{section}' section must have a judgement entry.",
+        )
+
+    # Create confirmation and save
+    confirmation = SectionConfirmation(
+        section=section,
+        confirmed_at=datetime.now(timezone.utc).isoformat(),
+        judgements=parsed_judgements,
+        summary=summary.strip(),
+    )
+
+    filing.section_confirmations[section] = confirmation
+    save_tax_filing(filing)
+
+    # Report status
+    total_sections = len(filing.get_non_zero_sections())
+    confirmed_count = len(filing.section_confirmations)
+    remaining = filing.get_unconfirmed_sections()
+
+    ctx.log.info(
+        "tax_confirm_section: confirmed %s (%d/%d sections done)",
+        section, confirmed_count, total_sections,
+    )
+
+    return {
+        "agent_summary": (
+            f"✅ Section '{section}' confirmed.\n\n"
+            f"Summary: {summary.strip()}\n\n"
+            f"Progress: {confirmed_count}/{total_sections} sections verified.\n"
+            + (f"Remaining: {', '.join(remaining)}." if remaining else
+               "🎉 All sections verified! Ready for tax computation and ITR generation.")
+        ),
+        "ui_data": {
+            "assessment_year": assessment_year,
+            "section": section,
+            "status": "confirmed",
+            "confirmed_at": confirmation.confirmed_at,
+            "judgement_count": len(parsed_judgements),
+            "summary": summary.strip(),
+            "progress": {
+                "confirmed": confirmed_count,
+                "total": total_sections,
+                "remaining": remaining,
+            },
+        },
+        "ui_component": "tax_section_confirmed",
+        "_ui_event": {
+            "type": "tax_section_confirmed",
+            "section": section,
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
 # Private helpers
 # ---------------------------------------------------------------------------
+
+
+def _unconfirm_for_input_type(filing, input_type: str) -> None:
+    """Remove section confirmation when underlying data is updated.
+
+    Maps tax_update_filing input_type to the corresponding confirmable section(s).
+    """
+    INPUT_TYPE_TO_SECTION = {
+        "interest": ["interest"],
+        "rent": ["house"],
+        "capital_gains": ["capgains"],
+        "deductions": ["deductions"],
+        "other_income": ["dividends", "winnings", "freelance", "crypto"],
+    }
+
+    affected_sections = INPUT_TYPE_TO_SECTION.get(input_type, [])
+    for section in affected_sections:
+        filing.unconfirm_section(section)
 
 
 def _register_connectors(registry) -> None:
