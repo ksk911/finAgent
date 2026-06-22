@@ -2075,6 +2075,37 @@ function renderRegime(s) {
   const c = s.computation || {};
   const o = c.old_regime || {}, n = c.new_regime || {}, rec = c.recommended_regime || '';
   if (!o.taxable_income && !n.taxable_income) return;
+
+  // --- Recommendation Banner ---
+  const itrForm = s.itr_form || null;
+  if (rec) {
+    const banner = $('tax-recommendation-banner');
+    banner.classList.remove('hidden');
+    $('tax-rec-regime-title').textContent = rec === 'new' ? 'New Tax Regime' : 'Old Tax Regime';
+    $('tax-rec-savings').textContent = c.savings_from_recommendation ? _inr(c.savings_from_recommendation) : '₹0';
+
+    // ITR Form
+    if (itrForm) {
+      $('tax-rec-itr-form').textContent = itrForm;
+      $('tax-rec-itr-reason').textContent = _itrFormReason(itrForm, s);
+    }
+
+    // Effective tax rate from recommended regime
+    const recComputation = rec === 'new' ? n : o;
+    if (recComputation.effective_tax_rate) {
+      $('tax-rec-effective-rate').textContent = `Effective Rate: ${(recComputation.effective_tax_rate * 100).toFixed(1)}%`;
+    } else {
+      $('tax-rec-effective-rate').textContent = 'Effective Rate: 0%';
+    }
+
+    // Recommendation reason (from compute endpoint)
+    if (c.recommendation_reason) {
+      $('tax-rec-reason-row').classList.remove('hidden');
+      $('tax-rec-reason-text').textContent = '💡 ' + c.recommendation_reason;
+    }
+  }
+
+  // --- Regime Cards ---
   $('tax-regime-cards').innerHTML = `
     <div class="relative bg-gray-50 rounded-xl p-6 border ${rec === 'old' ? 'border-emerald-300 ring-2 ring-emerald-100' : 'border-gray-200'}">
       ${rec === 'old' ? '<span class="absolute -top-2.5 left-4 px-3 py-0.5 bg-emerald-600 text-white text-[11px] font-bold rounded-full">Recommended</span>' : ''}
@@ -2100,6 +2131,29 @@ function renderRegime(s) {
     $('tax-regime-recommendation').classList.remove('hidden');
     $('tax-regime-rec-text').textContent = `💡 ${rec === 'new' ? 'New' : 'Old'} Regime saves you ${_inr(c.savings_from_recommendation)}`;
   }
+}
+
+function _itrFormReason(itrForm, s) {
+  if (itrForm === 'ITR-1') {
+    return 'Salary + interest + dividends only, income ≤ ₹50L';
+  }
+  // ITR-2 — build reason from income types present
+  const reasons = [];
+  const income = s.income || {};
+  const cg = income.capital_gains || {};
+  if (cg.equity_stcg > 0 || cg.equity_ltcg > 0 || cg.mf_stcg > 0 || cg.mf_ltcg > 0) reasons.push('equity/MF capital gains');
+  if (cg.property_ltcg > 0 || cg.property_stcg > 0) reasons.push('property sale');
+  if (cg.fno_profit !== 0 || cg.fno_turnover > 0) reasons.push('F&O trading');
+  if (cg.rsu_sale > 0) reasons.push('RSU/ESOP');
+  if (cg.gold_sale > 0) reasons.push('gold sale');
+  const crypto = income.crypto_income || {};
+  if (crypto.sale_value > 0) reasons.push('crypto/VDA');
+  const freelance = income.freelance_income || {};
+  if (freelance.gross_receipts > 0) reasons.push('freelance income');
+  const salary = income.salary || {};
+  if (salary.gross_salary > 5000000) reasons.push('salary > ₹50L');
+  if (reasons.length === 0) reasons.push('capital gains or special income');
+  return 'Required because: ' + reasons.join(', ');
 }
 
 function renderValidation(s) {

@@ -693,6 +693,35 @@
 
       <!-- ===== TAB: Tax Summary ===== -->
       <div id="tab-summary" class="tab-panel space-y-5">
+        <!-- Regime + ITR Form Recommendation Banner -->
+        <div id="tax-recommendation-banner" class="hidden section-card p-0 overflow-hidden">
+          <div class="bg-emerald-600 px-6 py-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <p id="tax-rec-regime-label" class="text-white/70 text-xs font-bold uppercase tracking-wide">Recommended</p>
+                <h3 id="tax-rec-regime-title" class="text-white text-xl font-extrabold mt-0.5"></h3>
+              </div>
+              <div class="text-right">
+                <p class="text-white/70 text-xs font-bold uppercase tracking-wide">You Save</p>
+                <p id="tax-rec-savings" class="text-white text-xl font-extrabold mt-0.5"></p>
+              </div>
+            </div>
+          </div>
+          <div class="px-6 py-4 flex items-center justify-between bg-emerald-50">
+            <div class="flex items-center gap-3">
+              <span class="text-2xl">📝</span>
+              <div>
+                <p class="text-sm font-bold text-gray-800">ITR Form Required: <span id="tax-rec-itr-form" class="text-emerald-700"></span></p>
+                <p id="tax-rec-itr-reason" class="text-xs text-gray-500 mt-0.5"></p>
+              </div>
+            </div>
+            <span id="tax-rec-effective-rate" class="px-3 py-1.5 bg-white border border-gray-200 rounded-full text-xs font-bold text-gray-600"></span>
+          </div>
+          <div id="tax-rec-reason-row" class="hidden px-6 py-3 border-t border-emerald-100 bg-white">
+            <p id="tax-rec-reason-text" class="text-sm text-gray-600"></p>
+          </div>
+        </div>
+
         <div class="section-card p-6">
           <h3 class="card-title mb-5">⚖️ Old vs New Regime</h3>
           <div id="tax-regime-cards" class="grid grid-cols-1 md:grid-cols-2 gap-4">

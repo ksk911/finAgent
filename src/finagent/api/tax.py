@@ -299,6 +299,7 @@ async def tax_summary(ay: str, user_id: int = Depends(require_auth)):
             "new_regime": _serialize(filing.new_regime),
             "recommended_regime": filing.recommended_regime.value if filing.recommended_regime else None,
             "savings_from_recommendation": filing.savings_from_recommendation,
+            "recommendation_reason": _get_recommendation_reason_safe(filing),
         },
         "validation_errors": filing.validation_errors,
         "validation_warnings": filing.validation_warnings,
@@ -375,6 +376,7 @@ async def tax_compute(ay: str, user_id: int = Depends(require_auth)):
     # Regime optimizer (implemented)
     try:
         filing = compare_regimes(filing)
+        filing.determine_itr_form()
         filing.status = "computed"
         save_tax_filing(filing)
     except Exception as e:
@@ -852,6 +854,16 @@ def _parse_with_hint(file_path: Path, password: str, doc_type: str) -> tuple[str
         connector = _DOC_TYPE_TO_CONNECTOR[doc_type]()
         return connector.target_domain(), connector.parse(file_path, password)
     return _tax_registry.parse(file_path, password)
+
+
+def _get_recommendation_reason_safe(filing) -> str:
+    """Get recommendation reason without raising."""
+    try:
+        if filing.recommended_regime is not None:
+            return get_recommendation_reason(filing)
+    except Exception:
+        pass
+    return ""
 
 
 def _ensure_filing_exists(user_id: int, assessment_year: str) -> None:
