@@ -36,6 +36,12 @@ async def tax_filing_page():
     f = _PAGES_DIR / "tax.html"
     return f.read_text() if f.exists() else "<h1>Tax Filing</h1>"
 
+@router.get("/tax/test", response_class=HTMLResponse)
+async def tax_test_lab():
+    """Tax Test Lab — DEV_MODE only page for seeding test data and debugging."""
+    f = _PAGES_DIR / "tax-test.html"
+    return f.read_text() if f.exists() else "<h1>Tax Test Lab</h1>"
+
 @router.get("/about", response_class=HTMLResponse)
 async def about():
     f = _PAGES_DIR / "about.html"
@@ -344,6 +350,7 @@ async def robots():
         f"\n"
         f"Disallow: /api/\n"
         f"Disallow: /dev/\n"
+        f"Disallow: /tax/test\n"
         f"\n"
         f"Sitemap: {DOMAIN}/sitemap.xml\n",
         media_type="text/plain",
