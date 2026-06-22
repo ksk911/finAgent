@@ -410,6 +410,20 @@ async def tax_itr_json(ay: str, user_id: int = Depends(require_auth)):
     if filing is None:
         raise HTTPException(status_code=404, detail=f"No tax filing found for AY {ay}")
 
+    # Gate: personal info sections must be confirmed before export
+    required_sections = {"identity", "address", "bank"}
+    confirmed = set(filing.personal_info.confirmed_sections)
+    missing = required_sections - confirmed
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "message": "Cannot export ITR JSON — personal info sections not confirmed",
+                "missing_sections": sorted(missing),
+                "hint": "Please confirm your identity, address, and bank details in the Personal Info tab before downloading.",
+            },
+        )
+
     if filing.validation_errors:
         raise HTTPException(
             status_code=400,

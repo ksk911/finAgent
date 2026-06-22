@@ -2189,7 +2189,17 @@ async function downloadITR() {
   try {
     if (typeof trackEvent === 'function') trackEvent('tax_itr_download');
     const r = await fetch('/tax/itr-json/2026-27');
-    if (!r.ok) { alert('Failed to generate ITR JSON.'); return; }
+    if (!r.ok) {
+      const err = await r.json().catch(() => null);
+      if (err && err.detail && err.detail.missing_sections) {
+        alert(`Please confirm your ${err.detail.missing_sections.join(', ')} details in the Personal Info tab before downloading.`);
+      } else if (err && err.detail && err.detail.message) {
+        alert(err.detail.message);
+      } else {
+        alert('Failed to generate ITR JSON.');
+      }
+      return;
+    }
     const b = await r.blob();
     const u = URL.createObjectURL(b);
     const a = document.createElement('a');
