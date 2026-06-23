@@ -2348,22 +2348,46 @@ async function downloadITR() {
       const detail = err && err.detail;
       let msg = '';
       let hint = '';
+      let isSchemaFailure = false;
+
       if (detail && detail.missing_sections) {
         msg = 'Personal info not confirmed';
         hint = `Please confirm your ${detail.missing_sections.join(', ')} details in the Personal Info tab before downloading.`;
       } else if (detail && detail.message) {
         msg = detail.message;
-        hint = (detail.errors || []).join('. ') || (detail.hint || '');
+        // Detect schema validation failure (our builder bug, not user's fault)
+        if (r.status === 500 && detail.errors && detail.message.includes('schema')) {
+          isSchemaFailure = true;
+          msg = 'Something went wrong on our side while generating your ITR file.';
+          hint = 'Arth is looking into it — hang tight.';
+        } else {
+          hint = (detail.errors || []).join('. ') || (detail.hint || '');
+        }
       } else if (typeof detail === 'string') {
         msg = detail;
       } else {
         msg = 'Failed to generate ITR JSON';
       }
-      // Show inline error below the download button instead of alert
+
+      // Show inline error below the download button
       const hintEl = $('tax-download-hint');
       if (hintEl) {
         hintEl.innerHTML = `<span class="text-red-600 font-bold">❌ ${msg}</span>${hint ? `<br><span class="text-red-500">${hint}</span>` : ''}`;
       }
+
+      // On schema failure: auto-feed errors to Arth so the agent can attempt a fix
+      if (isSchemaFailure && detail.errors) {
+        const schemaErrors = detail.errors.slice(0, 5).join('\n• ');
+        const arthPrompt = (
+          `The ITR JSON I generated failed schema validation against the official CBDT schema. ` +
+          `These are the errors:\n• ${schemaErrors}\n\n` +
+          `Please review my filing data, fix any missing or incorrect fields that caused these, ` +
+          `and let me know when I should try downloading again.`
+        );
+        // Small delay so user sees the message first, then Arth opens
+        setTimeout(() => openAndChat(arthPrompt), 1500);
+      }
+
       return;
     }
     const b = await r.blob();

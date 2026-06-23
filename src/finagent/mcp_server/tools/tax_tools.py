@@ -839,16 +839,9 @@ def tax_generate_itr(
     # Step 1: Run validation
     validation_errors: list[str] = []
     validation_warnings: list[str] = []
-    try:
-        from finagent.tax.engine.validator import validate_filing
-        validation_errors, validation_warnings = validate_filing(filing)
-    except (ImportError, NotImplementedError):
-        # Validator not built — basic checks only
-        if filing.salary.gross_salary <= 0:
-            validation_errors.append(
-                "Gross salary is zero — Form 16 may not be parsed."
-            )
-        ctx.log.info("tax_generate_itr: validator not available")
+    from finagent.tax.engine.validator import validate_filing, validate_itr_json
+
+    validation_errors, validation_warnings = validate_filing(filing)
 
     # Block if errors exist
     if validation_errors:
@@ -897,11 +890,87 @@ def tax_generate_itr(
             f"Failed to generate {itr_form} JSON: {str(exc)}",
         )
 
-    # Step 3: Persist and update status
+    # Step 3: Schema validation (CBDT JSON Schema check)
+    schema_errors, schema_warnings = validate_itr_json(itr_json, itr_form)
+    if schema_errors:
+        ctx.log.error(
+            "ITR_SCHEMA_FAILURE user=%s ay=%s form=%s error_count=%d first_error=%s",
+            ctx.user_id, assessment_year, itr_form,
+            len(schema_errors), schema_errors[0][:150] if schema_errors else "",
+        )
+        # Persist the failure so we can query it from the DB
+        try:
+            from finagent.storage.tax_ops import save_tax_filing
+            filing.validation_errors = schema_errors[:20]
+            filing.validation_warnings = schema_warnings[:10]
+            save_tax_filing(filing)
+        except Exception:
+            pass
+
+        return {
+            "agent_summary": (
+                f"⚠️ Generated {itr_form} JSON has {len(schema_errors)} schema error(s) "
+                f"that would cause portal rejection:\n"
+                + "\n".join(f"• {e}" for e in schema_errors[:10])
+                + ("\n..." if len(schema_errors) > 10 else "")
+                + "\n\nThis is a system issue, not something you did wrong. "
+                f"Our team has been notified and will fix this shortly."
+                + "\n\nTo attempt a fix: review the errors above. Most schema failures "
+                f"come from missing personal info fields (PAN, address, bank details) "
+                f"or income fields that weren't populated. Check if the user's data "
+                f"is complete and call tax_update_filing if anything is missing."
+            ),
+            "ui_data": {
+                "assessment_year": assessment_year,
+                "status": "schema_validation_failed",
+                "errors": schema_errors[:20],
+                "warnings": schema_warnings[:10],
+            },
+            "ui_component": "tax_validation_errors",
+        }
+
+    # Step 4: CBDT e-Filing business rules validation
+    from finagent.tax.engine.validator import validate_cbdt_rules
+    cbdt_errors, cbdt_warnings = validate_cbdt_rules(itr_json, itr_form)
+    if cbdt_errors:
+        ctx.log.error(
+            "ITR_CBDT_FAILURE user=%s ay=%s form=%s error_count=%d first_error=%s",
+            ctx.user_id, assessment_year, itr_form,
+            len(cbdt_errors), cbdt_errors[0][:150] if cbdt_errors else "",
+        )
+        try:
+            from finagent.storage.tax_ops import save_tax_filing
+            filing.validation_errors = cbdt_errors[:20]
+            filing.validation_warnings = cbdt_warnings[:10]
+            save_tax_filing(filing)
+        except Exception:
+            pass
+
+        return {
+            "agent_summary": (
+                f"⚠️ Generated {itr_form} JSON fails {len(cbdt_errors)} CBDT portal "
+                f"validation rule(s) — the tax portal would reject this upload:\n"
+                + "\n".join(f"• {e}" for e in cbdt_errors[:10])
+                + ("\n..." if len(cbdt_errors) > 10 else "")
+                + "\n\nThese are arithmetic or limit violations in the generated JSON. "
+                f"Review the filing data and fix any inconsistencies via tax_update_filing."
+            ),
+            "ui_data": {
+                "assessment_year": assessment_year,
+                "status": "cbdt_validation_failed",
+                "errors": cbdt_errors[:20],
+                "warnings": cbdt_warnings[:10],
+            },
+            "ui_component": "tax_validation_errors",
+        }
+
+    # Step 5: Persist and update status
+    all_warnings = validation_warnings + schema_warnings + cbdt_warnings
     try:
         from finagent.storage.tax_ops import save_tax_filing
         filing.itr_json = itr_json
         filing.status = "exported"
+        filing.validation_warnings = all_warnings
         save_tax_filing(filing)
     except (ImportError, NotImplementedError):
         pass
@@ -918,8 +987,8 @@ def tax_generate_itr(
             f"3. Select AY {assessment_year}, {itr_form}, Upload JSON\n"
             f"4. Upload the downloaded JSON file\n"
             f"5. Verify with Aadhaar OTP or DSC\n\n"
-            + (f"⚠️ {len(validation_warnings)} warning(s) to review."
-               if validation_warnings else "No warnings — you're good to go!")
+            + (f"⚠️ {len(all_warnings)} warning(s) to review."
+               if all_warnings else "No warnings — you're good to go!")
             + "\n\n⚠️ This is a computation tool, not professional tax advice. "
             f"For complex cases, consult a CA."
         ),
@@ -928,7 +997,7 @@ def tax_generate_itr(
             "itr_form": itr_form,
             "status": "exported",
             "download_path": download_path,
-            "warnings": validation_warnings,
+            "warnings": all_warnings,
             "filing_instructions": [
                 "Go to incometax.gov.in and login",
                 "Navigate to e-File → Income Tax Returns → File Now",

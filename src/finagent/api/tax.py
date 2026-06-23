@@ -454,17 +454,10 @@ async def tax_itr_json(ay: str, user_id: int = Depends(require_auth)):
                 detail=f"Filing status is '{filing.status}'. Run /tax/compute first to compute taxes before exporting.",
             )
 
-        # Run validation
-        validation_errors: list[str] = []
-        try:
-            from finagent.tax.engine.validator import validate_filing
-            validation_errors, _ = validate_filing(filing)
-        except (ImportError, NotImplementedError):
-            # Validator not built — basic checks only
-            if filing.salary.gross_salary <= 0:
-                validation_errors.append(
-                    "Gross salary is zero — Form 16 may not be parsed."
-                )
+        # Layer 1: Pre-generation validation (filing data checks)
+        from finagent.tax.engine.validator import validate_filing, validate_itr_json
+
+        validation_errors, validation_warnings = validate_filing(filing)
 
         if validation_errors:
             raise HTTPException(
@@ -472,6 +465,7 @@ async def tax_itr_json(ay: str, user_id: int = Depends(require_auth)):
                 detail={
                     "message": "Cannot export ITR JSON — validation errors exist",
                     "errors": validation_errors,
+                    "warnings": validation_warnings,
                 },
             )
 
@@ -505,9 +499,56 @@ async def tax_itr_json(ay: str, user_id: int = Depends(require_auth)):
                 detail=f"Failed to generate {itr_form} JSON: {str(e)}",
             )
 
-        # Persist
+        # Layer 2: Post-generation schema validation (CBDT JSON Schema)
+        schema_errors, schema_warnings = validate_itr_json(itr_json, itr_form)
+        if schema_errors:
+            log.error(
+                f"ITR_SCHEMA_FAILURE user={user_id} ay={ay} form={itr_form} "
+                f"error_count={len(schema_errors)} "
+                f"first_error={schema_errors[0][:150] if schema_errors else ''}"
+            )
+            # Persist the failure on the filing so we can track it
+            filing.validation_errors = schema_errors[:20]
+            filing.validation_warnings = schema_warnings[:10]
+            save_tax_filing(filing)
+
+            raise HTTPException(
+                status_code=500,
+                detail={
+                    "message": f"Generated {itr_form} JSON has schema errors — cannot be uploaded to portal",
+                    "errors": schema_errors[:20],  # Cap at 20 to avoid huge responses
+                    "warnings": schema_warnings[:10],
+                    "hint": "This is a system issue, not something you did wrong. Our team has been notified.",
+                },
+            )
+
+        # Layer 3: CBDT e-Filing business rules validation
+        from finagent.tax.engine.validator import validate_cbdt_rules
+        cbdt_errors, cbdt_warnings = validate_cbdt_rules(itr_json, itr_form)
+        if cbdt_errors:
+            log.error(
+                f"ITR_CBDT_FAILURE user={user_id} ay={ay} form={itr_form} "
+                f"error_count={len(cbdt_errors)} "
+                f"first_error={cbdt_errors[0][:150] if cbdt_errors else ''}"
+            )
+            filing.validation_errors = cbdt_errors[:20]
+            filing.validation_warnings = cbdt_warnings[:10]
+            save_tax_filing(filing)
+
+            raise HTTPException(
+                status_code=500,
+                detail={
+                    "message": f"Generated {itr_form} JSON fails CBDT portal validation rules — cannot be uploaded",
+                    "errors": cbdt_errors[:20],
+                    "warnings": cbdt_warnings[:10],
+                    "hint": "This is a system issue, not something you did wrong. Our team has been notified.",
+                },
+            )
+
+        # All validations passed — persist
         filing.itr_json = itr_json
         filing.status = "exported"
+        filing.validation_warnings = validation_warnings + schema_warnings + cbdt_warnings
         save_tax_filing(filing)
 
     return JSONResponse(
