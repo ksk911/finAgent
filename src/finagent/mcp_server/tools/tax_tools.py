@@ -33,11 +33,18 @@ log = logging.getLogger("finagent.mcp_server.tools.tax_tools")
 # ---------------------------------------------------------------------------
 
 VALID_INPUT_TYPES = (
+    "salary",
     "interest",
+    "dividend",
     "rent",
     "capital_gains",
     "deductions",
     "other_income",
+    "crypto",
+    "freelance",
+    "winnings",
+    "house_property",
+    "tds",
 )
 
 REQUIRED_DOCUMENTS = [
@@ -307,14 +314,39 @@ def tax_parse_document(
         "- The user provides numbers verbally ('my FD interest was 38K')\n"
         "- You are applying reconciled data after comparing Form 16 and AIS\n"
         "- The user confirms a discrepancy should be added to the filing\n\n"
-        "input_type must be one of: interest, rent, capital_gains, deductions, "
-        "other_income.\n\n"
+        "input_type must be one of: salary, interest, dividend, rent, capital_gains, "
+        "deductions, other_income, crypto, freelance, winnings, house_property, tds.\n\n"
         "values is a dict with the relevant amounts. Examples:\n"
-        '- interest: {"savings_interest": 12400, "fd_interest": 38000}\n'
+        '- salary: {"gross_salary": 1800000, "hra_exemption": 240000, "professional_tax": 2400}\n'
+        '- interest: {"savings_interest": 12400, "fd_interest": 38000, "p2p_interest": 20000, '
+        '"bond_interest": 15000, "rd_interest": 5000, "epf_interest": 8000, "refund_interest": 1200}\n'
+        '- dividend: {"total": 8200}\n'
         '- rent: {"monthly_rent": 25000}\n'
-        '- capital_gains: {"equity_ltcg": 120000, "equity_stcg": 45000}\n'
-        '- deductions: {"ppf": 50000, "elss": 100000, "nps": 50000, "employer_nps": 200000}\n'
-        '- other_income: {"dividend": 15000}'
+        '- capital_gains: {"equity_ltcg": 120000, "equity_stcg": 45000, "mf_ltcg": 80000, '
+        '"mf_stcg": 30000, "debt_stcg": 10000, "debt_ltcg": 25000, "property_ltcg": 500000, '
+        '"gold_sale": 200000, "gold_cost": 150000, "rsu_sale": 300000, "rsu_cost": 200000, '
+        '"fno_profit": -50000, "fno_turnover": 1000000}\n'
+        '- deductions: {"ppf": 50000, "elss": 100000, "nps": 50000, "employer_nps": 200000, '
+        '"epf": 121200, "life_insurance": 25000, "tuition_fees": 50000, "home_loan_principal": 100000, '
+        '"education_loan_interest": 80000, "donations_100_pct": 10000, "health_insurance_self": 25000, '
+        '"health_insurance_parents": 30000}\n'
+        '- other_income: {"other": 50000}\n'
+        '- crypto: {"sale_value": 500000, "cost": 300000}\n'
+        '- freelance: {"gross_receipts": 600000, "expenses": 100000}\n'
+        '- winnings: {"total": 50000}\n'
+        '- house_property: {"property_type": "let_out", "annual_rent": 360000, '
+        '"municipal_tax": 12000, "loan_interest": 200000}\n'
+        '- tds: {"tds_salary": 180000, "tds_non_salary": 4500, "tcs": 2000, '
+        '"advance_tax": 10000, "self_assessment_tax": 5000}\n\n'
+        "ROUTING GUIDE — use the correct input_type:\n"
+        "- P2P/peer-to-peer lending interest → interest (p2p_interest)\n"
+        "- FD/RD/savings/bond/EPF/IT refund interest → interest\n"
+        "- Stock/MF dividends → dividend\n"
+        "- Gifts > ₹50K, family pension, misc → other_income\n"
+        "- Equity/MF/debt/property/gold/RSU/F&O gains → capital_gains\n"
+        "- Bitcoin/crypto/NFT → crypto\n"
+        "- Consulting/freelance/side gig → freelance\n"
+        "- Lottery/gaming/betting → winnings"
     )
 )
 def tax_update_filing(
@@ -327,8 +359,9 @@ def tax_update_filing(
 
     Parameters:
     - user_id: The user's ID (from profile context).
-    - input_type: One of "interest", "rent", "capital_gains", "deductions",
-      "other_income".
+    - input_type: One of "salary", "interest", "dividend", "rent", "capital_gains",
+      "deductions", "other_income", "crypto", "freelance", "winnings",
+      "house_property", "tds".
     - values: Dict of field names to amounts.
     - assessment_year: The assessment year (default "2026-27").
     """
@@ -1350,11 +1383,18 @@ def _unconfirm_for_input_type(filing, input_type: str) -> None:
     Maps tax_update_filing input_type to the corresponding confirmable section(s).
     """
     INPUT_TYPE_TO_SECTION = {
+        "salary": ["salary"],
         "interest": ["interest"],
+        "dividend": ["dividends"],
         "rent": ["house"],
         "capital_gains": ["capgains"],
         "deductions": ["deductions"],
-        "other_income": ["dividends", "winnings", "freelance", "crypto"],
+        "other_income": ["other"],
+        "crypto": ["crypto"],
+        "freelance": ["freelance"],
+        "winnings": ["winnings"],
+        "house_property": ["house"],
+        "tds": ["taxes_paid"],
     }
 
     affected_sections = INPUT_TYPE_TO_SECTION.get(input_type, [])
@@ -1467,6 +1507,18 @@ def _apply_manual_input(filing, input_type: str, values: dict) -> None:
             filing.interest_income.fd_interest = float(values["fd_interest"])
         if "rd_interest" in values:
             filing.interest_income.rd_interest = float(values["rd_interest"])
+        if "p2p_interest" in values:
+            filing.interest_income.p2p_interest = float(values["p2p_interest"])
+        if "bond_interest" in values:
+            filing.interest_income.bond_interest = float(values["bond_interest"])
+        if "epf_interest" in values:
+            filing.interest_income.epf_interest = float(values["epf_interest"])
+        if "refund_interest" in values:
+            filing.interest_income.refund_interest = float(values["refund_interest"])
+        if "other_interest" in values:
+            filing.interest_income.other_interest = float(values["other_interest"])
+        if "po_savings_interest" in values:
+            filing.interest_income.po_savings_interest = float(values["po_savings_interest"])
 
     elif input_type == "rent":
         from finagent.models.tax import HousePropertyEntry
@@ -1490,36 +1542,196 @@ def _apply_manual_input(filing, input_type: str, values: dict) -> None:
             filing.capital_gains.equity_stcg = float(values["equity_stcg"])
         if "equity_ltcg" in values:
             filing.capital_gains.equity_ltcg = float(values["equity_ltcg"])
+        if "mf_stcg" in values:
+            filing.capital_gains.mf_stcg = float(values["mf_stcg"])
+        if "mf_ltcg" in values:
+            filing.capital_gains.mf_ltcg = float(values["mf_ltcg"])
         if "debt_stcg" in values:
             filing.capital_gains.debt_stcg = float(values["debt_stcg"])
         if "debt_ltcg" in values:
             filing.capital_gains.debt_ltcg = float(values["debt_ltcg"])
+        if "property_stcg" in values:
+            filing.capital_gains.property_stcg = float(values["property_stcg"])
+        if "property_ltcg" in values:
+            filing.capital_gains.property_ltcg = float(values["property_ltcg"])
+        if "property_sale" in values:
+            filing.capital_gains.property_sale = float(values["property_sale"])
+        if "property_cost" in values:
+            filing.capital_gains.property_cost = float(values["property_cost"])
+        if "property_improvement" in values:
+            filing.capital_gains.property_improvement = float(values["property_improvement"])
+        if "property_year" in values:
+            filing.capital_gains.property_year = str(values["property_year"])
+        if "gold_sale" in values:
+            filing.capital_gains.gold_sale = float(values["gold_sale"])
+        if "gold_cost" in values:
+            filing.capital_gains.gold_cost = float(values["gold_cost"])
+        if "gold_year" in values:
+            filing.capital_gains.gold_year = str(values["gold_year"])
+        if "rsu_sale" in values:
+            filing.capital_gains.rsu_sale = float(values["rsu_sale"])
+        if "rsu_cost" in values:
+            filing.capital_gains.rsu_cost = float(values["rsu_cost"])
+        if "rsu_is_ltcg" in values:
+            filing.capital_gains.rsu_is_ltcg = bool(values["rsu_is_ltcg"])
+        if "fno_profit" in values:
+            filing.capital_gains.fno_profit = float(values["fno_profit"])
+        if "fno_turnover" in values:
+            filing.capital_gains.fno_turnover = float(values["fno_turnover"])
+        if "grandfathered_amount" in values:
+            filing.capital_gains.grandfathered_amount = float(values["grandfathered_amount"])
 
     elif input_type == "deductions":
+        # Section 80C
         if "ppf" in values:
             filing.deductions.ppf_contribution = float(values["ppf"])
         if "elss" in values:
             filing.deductions.elss_investment = float(values["elss"])
-        if "nps" in values:
-            filing.deductions.nps_additional = float(values["nps"])
-        if "employer_nps" in values:
-            filing.deductions.employer_nps_80ccd2 = float(values["employer_nps"])
+        if "epf" in values:
+            filing.deductions.epf_contribution = float(values["epf"])
         if "life_insurance" in values:
             filing.deductions.life_insurance = float(values["life_insurance"])
+        if "nsc" in values:
+            filing.deductions.nsc = float(values["nsc"])
+        if "tuition_fees" in values:
+            filing.deductions.tuition_fees = float(values["tuition_fees"])
+        if "home_loan_principal" in values:
+            filing.deductions.home_loan_principal = float(values["home_loan_principal"])
+        if "sukanya_samriddhi" in values:
+            filing.deductions.sukanya_samriddhi = float(values["sukanya_samriddhi"])
+        if "tax_saver_fd" in values:
+            filing.deductions.tax_saver_fd = float(values["tax_saver_fd"])
+        # Section 80CCD(1B) — NPS
+        if "nps" in values:
+            filing.deductions.nps_additional = float(values["nps"])
+        # Section 80CCD(2) — Employer NPS
+        if "employer_nps" in values:
+            filing.deductions.employer_nps_80ccd2 = float(values["employer_nps"])
+        # Section 80D — Medical insurance
         if "health_insurance_self" in values:
             filing.deductions.self_premium = float(values["health_insurance_self"])
         if "health_insurance_parents" in values:
             filing.deductions.parents_premium = float(values["health_insurance_parents"])
+        if "preventive_health" in values:
+            filing.deductions.preventive_health = float(values["preventive_health"])
+        # Section 80E — Education loan
+        if "education_loan_interest" in values:
+            filing.deductions.education_loan_interest = float(values["education_loan_interest"])
+        # Section 80EEB — EV loan
+        if "ev_loan_interest" in values:
+            filing.deductions.ev_loan_interest = float(values["ev_loan_interest"])
+        # Section 80G — Donations
+        if "donations_100_pct" in values:
+            filing.deductions.donations_100_pct = float(values["donations_100_pct"])
+        if "donations_50_pct" in values:
+            filing.deductions.donations_50_pct = float(values["donations_50_pct"])
+        # Section 80GG — Rent without HRA
+        if "rent_80gg_monthly" in values:
+            filing.deductions.rent_80gg_monthly = float(values["rent_80gg_monthly"])
+        if "rent_80gg_months" in values:
+            filing.deductions.rent_80gg_months = int(values["rent_80gg_months"])
+        # Section 80DD/80U/80DDB — Disability & disease
+        if "disability_dependent" in values:
+            filing.deductions.disability_dependent = float(values["disability_dependent"])
+        if "disability_self" in values:
+            filing.deductions.disability_self = float(values["disability_self"])
+        if "specified_disease" in values:
+            filing.deductions.specified_disease = float(values["specified_disease"])
+        # Section 80TTA/80TTB
+        if "savings_interest_deduction" in values:
+            filing.deductions.savings_interest_deduction = float(values["savings_interest_deduction"])
+        # Section 24(b) — Home loan interest
         if "home_loan_interest" in values:
             filing.deductions.home_loan_interest = float(values["home_loan_interest"])
 
     elif input_type == "other_income":
+        if "other" in values:
+            filing.other_income.other_sources = float(values["other"])
+        if "other_sources" in values:
+            filing.other_income.other_sources = float(values["other_sources"])
+
+    elif input_type == "dividend":
+        if "total" in values:
+            filing.dividend_income.total = float(values["total"])
         if "dividend" in values:
-            filing.other_income.dividend_income = float(values["dividend"])
-        if "freelance" in values or "other" in values:
-            filing.other_income.other_sources = float(
-                values.get("freelance", values.get("other", 0))
+            filing.dividend_income.total = float(values["dividend"])
+
+    elif input_type == "salary":
+        if "gross_salary" in values:
+            filing.salary.gross_salary = float(values["gross_salary"])
+        if "perquisites" in values:
+            filing.salary.perquisites = float(values["perquisites"])
+        if "profits_in_lieu" in values:
+            filing.salary.profits_in_lieu = float(values["profits_in_lieu"])
+        if "hra_exemption" in values:
+            filing.salary.hra_exemption = float(values["hra_exemption"])
+        if "lta_exemption" in values:
+            filing.salary.lta_exemption = float(values["lta_exemption"])
+        if "other_exemptions" in values:
+            filing.salary.other_exemptions = float(values["other_exemptions"])
+        if "standard_deduction" in values:
+            filing.salary.standard_deduction = float(values["standard_deduction"])
+        if "professional_tax" in values:
+            filing.salary.professional_tax = float(values["professional_tax"])
+        if "entertainment_allowance" in values:
+            filing.salary.entertainment_allowance = float(values["entertainment_allowance"])
+        if "tds_deducted" in values:
+            filing.salary.tds_deducted = float(values["tds_deducted"])
+        if "employer_name" in values:
+            filing.salary.employer_name = str(values["employer_name"])
+
+    elif input_type == "crypto":
+        if "sale_value" in values:
+            filing.crypto_income.sale_value = float(values["sale_value"])
+        if "cost" in values or "cost_of_acquisition" in values:
+            filing.crypto_income.cost_of_acquisition = float(
+                values.get("cost", values.get("cost_of_acquisition", 0))
             )
+
+    elif input_type == "freelance":
+        if "gross_receipts" in values:
+            filing.freelance_income.gross_receipts = float(values["gross_receipts"])
+        if "expenses" in values:
+            filing.freelance_income.expenses = float(values["expenses"])
+        if "use_presumptive" in values:
+            filing.freelance_income.use_presumptive = bool(values["use_presumptive"])
+
+    elif input_type == "winnings":
+        if "total" in values:
+            filing.winnings_income.total = float(values["total"])
+
+    elif input_type == "house_property":
+        from finagent.models.tax import HousePropertyEntry
+        prop_type = str(values.get("property_type", "let_out"))
+        # Find existing property of this type or create new
+        existing = [p for p in filing.house_property.properties if p.property_type == prop_type]
+        if existing:
+            entry = existing[0]
+        else:
+            entry = HousePropertyEntry(property_type=prop_type)
+            filing.house_property.properties.append(entry)
+        if "annual_rent" in values:
+            entry.annual_rent = float(values["annual_rent"])
+        if "monthly_rent" in values:
+            entry.annual_rent = float(values["monthly_rent"]) * 12
+        if "municipal_tax" in values:
+            entry.municipal_tax = float(values["municipal_tax"])
+        if "loan_interest" in values:
+            entry.loan_interest = float(values["loan_interest"])
+        if "pre_construction_interest" in values:
+            entry.pre_construction_interest = float(values["pre_construction_interest"])
+
+    elif input_type == "tds":
+        if "tds_salary" in values:
+            filing.tds_salary = float(values["tds_salary"])
+        if "tds_non_salary" in values:
+            filing.tds_non_salary = float(values["tds_non_salary"])
+        if "tcs" in values:
+            filing.tcs = float(values["tcs"])
+        if "advance_tax" in values:
+            filing.advance_tax_paid = float(values["advance_tax"])
+        if "self_assessment_tax" in values:
+            filing.self_assessment_tax_paid = float(values["self_assessment_tax"])
 
 
 def _build_regime_comparison(filing) -> dict:
