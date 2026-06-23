@@ -160,7 +160,7 @@ def parse_xlsx(filepath: Path) -> dict[str, Any]:
     try:
         import openpyxl
 
-        wb = openpyxl.load_workbook(str(filepath), data_only=True, read_only=True)
+        wb = openpyxl.load_workbook(str(filepath), data_only=True)
         for sheet_name in wb.sheetnames:
             ws = wb[sheet_name]
             rows_data: list[list] = []
