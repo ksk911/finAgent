@@ -2744,3 +2744,169 @@ function renderActionComponent(type, data, container) {
   container.appendChild(el);
 }
 window.renderActionComponent = renderActionComponent;
+
+
+// ---------------------------------------------------------------------------
+// Guided Tour (Driver.js) — shows first-time users how the tax flow works
+// ---------------------------------------------------------------------------
+
+const _TAX_TOURS = {
+  income: {
+    storageKey: 'arth_tour_income_done',
+    steps: [
+      {
+        element: '#card-salary',
+        popover: {
+          title: 'Income Cards',
+          description: 'Each card shows one income type, pre-filled from your Form 16 and AIS. Expand any card to see details.',
+          side: 'bottom',
+          align: 'start',
+        },
+      },
+      {
+        element: '#salary-summary-amount',
+        popover: {
+          title: 'Quick Summary',
+          description: 'Key numbers at a glance — no need to expand unless something looks off.',
+          side: 'bottom',
+          align: 'center',
+        },
+      },
+      {
+        element: '#confirm-income-salary',
+        popover: {
+          title: 'Verify with Arth',
+          description: 'This is the key step. Arth will cross-check numbers against your documents, flag discrepancies, and sign off. All sections must be verified before you can download your ITR.',
+          side: 'top',
+          align: 'center',
+        },
+      },
+      {
+        element: '#badge-salary',
+        popover: {
+          title: 'Status Badge',
+          description: 'Pending → Verifying → Confirmed. Once all badges are green, you\'re ready to compute tax and download.',
+          side: 'left',
+          align: 'center',
+        },
+      },
+      {
+        element: '[data-tabtax="deductions"]',
+        popover: {
+          title: 'Next: Tax Saving',
+          description: 'After reviewing income, move to Tax Saving to check your deductions — then compute your tax!',
+          side: 'bottom',
+          align: 'center',
+        },
+      },
+    ],
+  },
+  documents: {
+    storageKey: 'arth_tour_documents_done',
+    steps: [
+      {
+        element: '#card-form16',
+        popover: {
+          title: 'Upload Form 16',
+          description: 'Start here — upload your Form 16 PDF from your employer. We\'ll extract salary, TDS, and deductions automatically.',
+          side: 'bottom',
+          align: 'start',
+        },
+      },
+      {
+        element: '#card-ais',
+        popover: {
+          title: 'Upload AIS',
+          description: 'Next, upload your AIS JSON from the income tax portal. This has interest, dividends, and capital gains the IT department knows about.',
+          side: 'bottom',
+          align: 'start',
+        },
+      },
+      {
+        element: '[data-tabtax="personal"]',
+        popover: {
+          title: 'Then: Personal Info',
+          description: 'After uploading both documents, move through the tabs — Personal Info, Income, Tax Saving, and finally download your ITR.',
+          side: 'bottom',
+          align: 'center',
+        },
+      },
+    ],
+  },
+  deductions: {
+    storageKey: 'arth_tour_deductions_done',
+    steps: [
+      {
+        element: '#card-deductions',
+        popover: {
+          title: 'Tax Saving Deductions',
+          description: 'Your 80C, NPS, health insurance, and other deductions. Pre-filled from Form 16 — add anything extra here.',
+          side: 'bottom',
+          align: 'start',
+        },
+      },
+      {
+        element: '#card-tds',
+        popover: {
+          title: 'Taxes Already Paid',
+          description: 'TDS deducted by employer + banks, advance tax, and self-assessment tax. All auto-filled from your documents.',
+          side: 'bottom',
+          align: 'start',
+        },
+      },
+      {
+        element: '#compute-btn',
+        popover: {
+          title: 'Calculate Tax',
+          description: 'Once everything looks good, hit this to compare Old vs New regime and see your final tax summary.',
+          side: 'top',
+          align: 'center',
+        },
+      },
+    ],
+  },
+};
+
+function startTaxTour(tabId) {
+  if (!window.driver) return;
+  const tourConfig = _TAX_TOURS[tabId];
+  if (!tourConfig) return;
+
+  const driverObj = window.driver.js.driver({
+    showProgress: true,
+    showButtons: ['next', 'previous', 'close'],
+    nextBtnText: 'Next →',
+    prevBtnText: '← Back',
+    doneBtnText: 'Got it!',
+    progressText: '{{current}} of {{total}}',
+    popoverClass: 'arth-tour-popover',
+    onDestroyed: () => {
+      localStorage.setItem(tourConfig.storageKey, '1');
+    },
+    steps: tourConfig.steps,
+  });
+
+  driverObj.drive();
+}
+
+// Auto-trigger tour on first visit to a tab
+function _maybeShowTour(tabId) {
+  if (!window.driver) return;
+  const tourConfig = _TAX_TOURS[tabId];
+  if (!tourConfig) return;
+  if (localStorage.getItem(tourConfig.storageKey)) return;
+  // Small delay to let the tab content render
+  setTimeout(() => startTaxTour(tabId), 600);
+}
+
+// Hook into tab switching — patch the existing switchTaxTab
+(function() {
+  const _original = window.switchTaxTab;
+  if (!_original) return;
+  window.switchTaxTab = function(tab) {
+    _original(tab);
+    _maybeShowTour(tab);
+  };
+  // Alias for onclick handlers
+  window.startTaxTour = startTaxTour;
+})();

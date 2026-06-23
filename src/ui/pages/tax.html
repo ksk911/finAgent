@@ -7,12 +7,23 @@
 <link rel="icon" type="image/png" href="/static/img/logo.png">
 <link rel="stylesheet" href="/static/css/theme.css">
 <link rel="stylesheet" href="/static/css/tax.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/driver.js@1.3.1/dist/driver.css">
+<style>
+  .arth-tour-popover .driver-popover { border-radius: 1rem; font-family: inherit; }
+  .arth-tour-popover .driver-popover-title { font-weight: 800; font-size: 0.95rem; color: #1f2937; }
+  .arth-tour-popover .driver-popover-description { font-size: 0.825rem; color: #4b5563; line-height: 1.5; }
+  .arth-tour-popover .driver-popover-footer button { border-radius: 0.5rem; font-weight: 700; font-size: 0.8rem; }
+  .arth-tour-popover .driver-popover-next-btn { background: #059669; color: white; }
+  .arth-tour-popover .driver-popover-prev-btn { color: #6b7280; }
+  .arth-tour-popover .driver-popover-progress-text { font-size: 0.7rem; color: #9ca3af; }
+</style>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <script>marked.setOptions({ breaks: true, gfm: true }); function md(src) { return marked.parse(src || '').replace(/<ul>/g,'<ul class="list-disc pl-5 my-2">').replace(/<ol>/g,'<ol class="list-decimal pl-5 my-2">'); }</script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/driver.js@1.3.1/dist/driver.js.iife.js"></script>
 <script src="/static/js/common.js"></script>
 <script src="/static/js/analytics.js"></script>
 </head>
@@ -196,7 +207,8 @@
           </div>
         </div>
 
-        <div class="flex justify-end pt-4">
+        <div class="flex justify-end items-center gap-3 pt-4">
+          <button onclick="startTaxTour('documents')" class="w-8 h-8 flex items-center justify-center rounded-full border border-gray-200 text-gray-400 hover:text-emerald-600 hover:border-emerald-300 transition-colors" title="How this works" aria-label="Show guided tour">?</button>
           <button onclick="switchTaxTab('personal')" class="bg-gray-900 text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-gray-800 flex items-center gap-2">Next: Personal Info →</button>
         </div>
       </div>
@@ -602,9 +614,12 @@
           </div>
         </div>
 
-        <div class="flex justify-between pt-4">
+        <div class="flex justify-between items-center pt-4">
           <button onclick="switchTaxTab('personal')" class="text-sm font-bold text-gray-500 hover:text-gray-700">← Personal Info</button>
-          <button onclick="switchTaxTab('deductions')" class="bg-gray-900 text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-gray-800">Next: Tax Saving →</button>
+          <div class="flex items-center gap-3">
+            <button onclick="startTaxTour('income')" class="w-8 h-8 flex items-center justify-center rounded-full border border-gray-200 text-gray-400 hover:text-emerald-600 hover:border-emerald-300 transition-colors" title="How this works" aria-label="Show guided tour">?</button>
+            <button onclick="switchTaxTab('deductions')" class="bg-gray-900 text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-gray-800">Next: Tax Saving →</button>
+          </div>
         </div>
       </div>
 
@@ -687,9 +702,12 @@
           <button type="button" onclick="confirmIncomeCard('tds')" id="confirm-income-tds" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
         </div>
 
-        <div class="flex justify-between pt-4">
+        <div class="flex justify-between items-center pt-4">
           <button onclick="switchTaxTab('income')" class="text-sm font-bold text-gray-500 hover:text-gray-700">← Income Sources</button>
-          <button onclick="computeAndShowSummary()" id="compute-btn" class="bg-emerald-600 text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-emerald-700">Calculate Tax & View Summary →</button>
+          <div class="flex items-center gap-3">
+            <button onclick="startTaxTour('deductions')" class="w-8 h-8 flex items-center justify-center rounded-full border border-gray-200 text-gray-400 hover:text-emerald-600 hover:border-emerald-300 transition-colors" title="How this works" aria-label="Show guided tour">?</button>
+            <button onclick="computeAndShowSummary()" id="compute-btn" class="bg-emerald-600 text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-emerald-700">Calculate Tax & View Summary →</button>
+          </div>
         </div>
       </div>
 
