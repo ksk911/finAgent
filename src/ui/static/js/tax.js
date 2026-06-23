@@ -32,14 +32,22 @@ function switchTaxTab(tab) {
   if (tab === 'income') prefillIncomeFields();
   if (tab === 'deductions') prefillDeductions();
   if (typeof trackEvent === 'function') trackEvent('tax_tab_switch', { tab });
+  // Persist current tab so returning users land where they left off
+  sessionStorage.setItem('arth_tax_tab', tab);
 }
 
 function _hasRequiredDocs() {
-  // Check if both Form 16 and AIS have been uploaded (badge shows "Uploaded")
+  // Check if both Form 16 and AIS have been uploaded
+  // First: check badge text (set after successful upload in current session)
   const f16Badge = $('badge-form16');
   const aisBadge = $('badge-ais');
-  return f16Badge && f16Badge.textContent.trim() === 'Uploaded'
-      && aisBadge && aisBadge.textContent.trim() === 'Uploaded';
+  if (f16Badge && f16Badge.textContent.trim() === 'Uploaded'
+      && aisBadge && aisBadge.textContent.trim() === 'Uploaded') {
+    return true;
+  }
+  // Fallback: check sessionStorage (persisted across page reloads within session)
+  const uploads = JSON.parse(sessionStorage.getItem('arth_tax_uploads') || '{}');
+  return uploads.form16 && uploads.ais;
 }
 
 function _showDocGateWarning() {
@@ -210,6 +218,10 @@ async function uploadTaxDoc(t) {
         badge.textContent = 'Uploaded';
         badge.className = 'px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-done';
       }
+      // Persist upload status for tab gate on page reload
+      const uploads = JSON.parse(sessionStorage.getItem('arth_tax_uploads') || '{}');
+      uploads[t] = true;
+      sessionStorage.setItem('arth_tax_uploads', JSON.stringify(uploads));
       // Show uploaded file in list, hide upload area, show "Add more"
       addUploadedFile(t, file.name);
       clearTaxFile(t);
@@ -2747,166 +2759,49 @@ window.renderActionComponent = renderActionComponent;
 
 
 // ---------------------------------------------------------------------------
-// Guided Tour (Driver.js) — shows first-time users how the tax flow works
+// Contextual help — adds helper text below "Verify with Arth" buttons
 // ---------------------------------------------------------------------------
 
-const _TAX_TOURS = {
-  income: {
-    storageKey: 'arth_tour_income_done',
-    steps: [
-      {
-        element: '#card-salary',
-        popover: {
-          title: 'Income Cards',
-          description: 'Each card shows one income type, pre-filled from your Form 16 and AIS. Expand any card to see details.',
-          side: 'bottom',
-          align: 'start',
-        },
-      },
-      {
-        element: '#salary-summary-amount',
-        popover: {
-          title: 'Quick Summary',
-          description: 'Key numbers at a glance — no need to expand unless something looks off.',
-          side: 'bottom',
-          align: 'center',
-        },
-      },
-      {
-        element: '#confirm-income-salary',
-        popover: {
-          title: 'Verify with Arth',
-          description: 'This is the key step. Arth will cross-check numbers against your documents, flag discrepancies, and sign off. All sections must be verified before you can download your ITR.',
-          side: 'top',
-          align: 'center',
-        },
-      },
-      {
-        element: '#badge-salary',
-        popover: {
-          title: 'Status Badge',
-          description: 'Pending → Verifying → Confirmed. Once all badges are green, you\'re ready to compute tax and download.',
-          side: 'left',
-          align: 'center',
-        },
-      },
-      {
-        element: '[data-tabtax="deductions"]',
-        popover: {
-          title: 'Next: Tax Saving',
-          description: 'After reviewing income, move to Tax Saving to check your deductions — then compute your tax!',
-          side: 'bottom',
-          align: 'center',
-        },
-      },
-    ],
-  },
-  documents: {
-    storageKey: 'arth_tour_documents_done',
-    steps: [
-      {
-        element: '#card-form16',
-        popover: {
-          title: 'Upload Form 16',
-          description: 'Start here — upload your Form 16 PDF from your employer. We\'ll extract salary, TDS, and deductions automatically.',
-          side: 'bottom',
-          align: 'start',
-        },
-      },
-      {
-        element: '#card-ais',
-        popover: {
-          title: 'Upload AIS',
-          description: 'Next, upload your AIS JSON from the income tax portal. This has interest, dividends, and capital gains the IT department knows about.',
-          side: 'bottom',
-          align: 'start',
-        },
-      },
-      {
-        element: '[data-tabtax="personal"]',
-        popover: {
-          title: 'Then: Personal Info',
-          description: 'After uploading both documents, move through the tabs — Personal Info, Income, Tax Saving, and finally download your ITR.',
-          side: 'bottom',
-          align: 'center',
-        },
-      },
-    ],
-  },
-  deductions: {
-    storageKey: 'arth_tour_deductions_done',
-    steps: [
-      {
-        element: '#card-deductions',
-        popover: {
-          title: 'Tax Saving Deductions',
-          description: 'Your 80C, NPS, health insurance, and other deductions. Pre-filled from Form 16 — add anything extra here.',
-          side: 'bottom',
-          align: 'start',
-        },
-      },
-      {
-        element: '#card-tds',
-        popover: {
-          title: 'Taxes Already Paid',
-          description: 'TDS deducted by employer + banks, advance tax, and self-assessment tax. All auto-filled from your documents.',
-          side: 'bottom',
-          align: 'start',
-        },
-      },
-      {
-        element: '#compute-btn',
-        popover: {
-          title: 'Calculate Tax',
-          description: 'Once everything looks good, hit this to compare Old vs New regime and see your final tax summary.',
-          side: 'top',
-          align: 'center',
-        },
-      },
-    ],
-  },
-};
-
-function startTaxTour(tabId) {
-  if (!window.driver) return;
-  const tourConfig = _TAX_TOURS[tabId];
-  if (!tourConfig) return;
-
-  const driverObj = window.driver.js.driver({
-    showProgress: true,
-    showButtons: ['next', 'previous', 'close'],
-    nextBtnText: 'Next →',
-    prevBtnText: '← Back',
-    doneBtnText: 'Got it!',
-    progressText: '{{current}} of {{total}}',
-    popoverClass: 'arth-tour-popover',
-    onDestroyed: () => {
-      localStorage.setItem(tourConfig.storageKey, '1');
-    },
-    steps: tourConfig.steps,
-  });
-
-  driverObj.drive();
-}
-
-// Auto-trigger tour on first visit to a tab
-function _maybeShowTour(tabId) {
-  if (!window.driver) return;
-  const tourConfig = _TAX_TOURS[tabId];
-  if (!tourConfig) return;
-  if (localStorage.getItem(tourConfig.storageKey)) return;
-  // Small delay to let the tab content render
-  setTimeout(() => startTaxTour(tabId), 600);
-}
-
-// Hook into tab switching — patch the existing switchTaxTab
 (function() {
-  const _original = window.switchTaxTab;
-  if (!_original) return;
-  window.switchTaxTab = function(tab) {
-    _original(tab);
-    _maybeShowTour(tab);
-  };
-  // Alias for onclick handlers
-  window.startTaxTour = startTaxTour;
+  const _VERIFY_HELP_TEXT = 'Arth will cross-check these numbers against your documents and confirm.';
+
+  function _addVerifyHelpers() {
+    document.querySelectorAll('.confirm-card-btn').forEach(btn => {
+      // Skip if helper already added
+      if (btn.nextElementSibling && btn.nextElementSibling.classList.contains('verify-helper')) return;
+      const helper = document.createElement('p');
+      helper.className = 'verify-helper text-[11px] text-gray-400 text-center mt-1.5';
+      helper.textContent = _VERIFY_HELP_TEXT;
+      btn.insertAdjacentElement('afterend', helper);
+    });
+  }
+
+  // Run after DOM is ready
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', _addVerifyHelpers);
+  } else {
+    _addVerifyHelpers();
+  }
+})();
+
+// ---------------------------------------------------------------------------
+// Tab state persistence — restore last visited tab on page load
+// ---------------------------------------------------------------------------
+
+(function() {
+  function _restoreTab() {
+    const saved = sessionStorage.getItem('arth_tax_tab');
+    if (saved && saved !== 'documents') {
+      // Only restore if docs are uploaded (gate would block otherwise)
+      if (_hasRequiredDocs()) {
+        switchTaxTab(saved);
+      }
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(_restoreTab, 200));
+  } else {
+    setTimeout(_restoreTab, 200);
+  }
 })();
