@@ -1505,9 +1505,10 @@ function confirmIncomeCard(cardId) {
   // Mark badge as in-progress
   _setBadge(cardId, 'Verifying', 'badge-autofilled');
 
-  // Open chat with verification prompt
+  // Open chat with verification prompt — always start a fresh conversation
+  // so it routes to the correct agent (Arth with tax tools), not a stale session.
   const prompt = _incomeVerifyPrompts[cardId] || `Please verify my ${cardId} income details for ITR filing.`;
-  openAndChat(prompt);
+  newConversationAndChat(prompt);
 
   if (typeof trackEvent === 'function') trackEvent('income_verify_requested', { card: cardId });
 }
@@ -1670,7 +1671,7 @@ function _renderReconciliationFlags(flags) {
     const iconMap = { warning: '⚠️', info: 'ℹ️', error: '🚨' };
 
     const askArthBtn = flag.severity === 'warning'
-      ? `<button onclick="openAndChat('${esc(flag.askArth || flag.message)}')" class="mt-2 text-xs font-bold text-amber-700 hover:text-amber-900 underline underline-offset-2">→ Ask Arth to reconcile</button>`
+      ? `<button onclick="newConversationAndChat('${esc(flag.askArth || flag.message)}')" class="mt-2 text-xs font-bold text-amber-700 hover:text-amber-900 underline underline-offset-2">→ Ask Arth to reconcile</button>`
       : '';
 
     div.innerHTML = `

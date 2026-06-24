@@ -184,6 +184,20 @@
   }
   window.newConversation = newConversation;
 
+  // --- New Conversation + Send ---
+  async function newConversationAndChat(q) {
+    try {
+      const res = await fetch('/conversations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+      if (!res.ok) { openAndChat(q); return; } // fallback to current conversation
+      const data = await res.json();
+      window._activeConversationId = data.id;
+      const box = $('chat-box');
+      if (box) box.innerHTML = '';
+    } catch (e) { /* fallback to existing conversation */ }
+    openAndChat(q);
+  }
+  window.newConversationAndChat = newConversationAndChat;
+
   // --- History Panel ---
   async function toggleHistoryPanel() {
     const panel = $('history-panel');
