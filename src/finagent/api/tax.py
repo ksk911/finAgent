@@ -368,6 +368,19 @@ async def tax_itr_json(ay: str, user_id: int = Depends(require_auth)):
     except service.ITRBuildError as exc:
         log.error("ITR builder failed: %s", exc.detail)
         raise HTTPException(status_code=500, detail=str(exc))
+    except service.SchemaInvalid as exc:
+        # Suraj's CBDT schema / business-rule layers (now run inside the service)
+        log.error("ITR_SCHEMA_FAILURE user=%s ay=%s form=%s count=%d first=%s",
+                  user_id, ay, exc.itr_form, len(exc.errors), (exc.errors[0][:150] if exc.errors else ""))
+        raise HTTPException(
+            status_code=500,
+            detail={
+                "message": f"Generated {exc.itr_form} JSON fails portal validation — cannot be uploaded",
+                "errors": exc.errors[:20],
+                "warnings": exc.warnings[:10],
+                "hint": "This is a system issue, not something you did wrong. Our team has been notified.",
+            },
+        )
 
     return JSONResponse(
         content=result.itr_json,

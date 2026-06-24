@@ -65,7 +65,11 @@ def _confirm_all(user_id):
         f.section_confirmations[sec] = SectionConfirmation(
             section=sec, confirmed_at="now", judgements=[], summary="ok"
         )
-    f.personal_info.confirmed_sections = ["identity", "address", "bank"]
+    pi = f.personal_info
+    pi.name, pi.pan, pi.aadhaar, pi.dob = "Asha Verma", "ABCDE1234F", "123456789012", "1990-01-01"
+    pi.address, pi.city, pi.state, pi.pin_code = "12 MG Road", "Bengaluru", "Karnataka", "560038"
+    pi.bank_name, pi.bank_account, pi.bank_ifsc = "HDFC Bank", "50100123456789", "HDFC0001234"
+    pi.confirmed_sections = ["identity", "address", "bank"]
     save_tax_filing(f)
 
 

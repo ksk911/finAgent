@@ -1,13 +1,13 @@
 """New regime tax computation — AY 2026-27.
 
 Limited deductions: only standard deduction (₹75K) and 80CCD(2) employer NPS.
-No HRA, LTA, 80C, 80D, 80E, home loan interest, etc.
-No 30% standard deduction on rental income.
+No HRA, LTA, 80C, 80D, 80E, home loan interest (self-occupied), etc.
+30% standard deduction on let-out rental income IS allowed (Sec 24(a)).
 Surcharge capped at 25%.
 
 Covers ALL income heads and special-rate incomes:
 - Salary (Sec 17) — only standard deduction
-- House Property (Sec 22-27, NO 30% std deduction, loss cap Sec 71(3A))
+- House Property (Sec 22-27, 30% std deduction on let-out, loss cap Sec 71(3A))
 - Capital Gains: Equity STCG (111A), Equity LTCG (112A), Property/Gold LTCG (112),
   Debt (slab rate), F&O (business income), RSU/ESOP
 - Other Sources: Interest, Dividends, Freelance (44ADA), Winnings (115BB), Crypto (115BBH)
@@ -306,11 +306,11 @@ def compute(filing: TaxFiling, slabs: dict) -> TaxComputation:
 
 
 def _compute_hp_income_new_regime(hp) -> float:
-    """Compute house property income under new regime (NO 30% std deduction).
+    """Compute house property income under new regime.
 
     Under new regime, let-out properties get:
     - NAV = Rent - Municipal Tax (same as old regime)
-    - NO 30% standard deduction (unlike old regime)
+    - 30% standard deduction on NAV (allowed under both regimes per Sec 24(a))
     - Loan interest deduction still allowed (no cap for let-out)
 
     Self-occupied: same as old regime (annual value = 0, interest capped at ₹2L)
@@ -324,10 +324,11 @@ def _compute_hp_income_new_regime(hp) -> float:
             # Annual value = 0, only loss from interest (capped at ₹2L)
             total += -min(p.loan_interest + (p.pre_construction_interest / 5), 200000)
         else:
-            # Let-out: NAV = Rent - Municipal Tax, NO 30% std deduction
+            # Let-out: NAV = Rent - Municipal Tax, then 30% std deduction
             nav = max(0, p.annual_rent - p.municipal_tax)
+            std_deduction = nav * 0.30
             total_interest = p.loan_interest + (p.pre_construction_interest / 5)
-            total += nav - total_interest  # No 30% deduction!
+            total += nav - std_deduction - total_interest
 
     return total
 

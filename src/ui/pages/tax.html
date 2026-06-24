@@ -75,6 +75,8 @@
             </div>
           </button>
           <div class="card-body mt-5 pt-5 border-t">
+            <!-- Help tip -->
+            <p class="mb-3 text-[11px] text-gray-400 leading-relaxed">Salary TDS certificate from your employer · <a href="/blogs/dlf16/how-to-get-form-16-for-itr-filing" target="_blank" class="text-blue-500 hover:text-blue-700">How to get it →</a></p>
             <!-- Uploaded files list -->
             <div id="tax-uploaded-form16" class="hidden space-y-2 mb-4"></div>
             <!-- Upload zone (hidden after upload, shown via Add More) -->
@@ -113,6 +115,8 @@
             </div>
           </button>
           <div class="card-body mt-5 pt-5 border-t">
+            <!-- Help tip -->
+            <p class="mb-3 text-[11px] text-gray-400 leading-relaxed">All your income reported to IT dept · <a href="/blogs/dlais/how-to-download-ais-annual-information-statement" target="_blank" class="text-blue-500 hover:text-blue-700">How to download →</a></p>
             <!-- Uploaded files list -->
             <div id="tax-uploaded-ais" class="hidden space-y-2 mb-4"></div>
             <!-- Upload zone -->
@@ -151,6 +155,8 @@
             </div>
           </button>
           <div class="card-body mt-5 pt-5 border-t">
+            <!-- Help tip -->
+            <p class="mb-3 text-[11px] text-gray-400 leading-relaxed">Bank interest certs, rental agreements, loan statements, donation receipts — anything not in Form 16 / AIS</p>
             <!-- Uploaded files list -->
             <div id="tax-uploaded-other_docs" class="hidden space-y-2 mb-4"></div>
             <!-- Upload zone -->
@@ -169,30 +175,13 @@
                 <input type="password" id="tax-pdf-password-other_docs" placeholder="🔒 PDF password (if any, applies to all PDFs)" class="tax-input pr-10" autocomplete="off">
                 <button type="button" onclick="togglePasswordVisibility('tax-pdf-password-other_docs', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm" aria-label="Show password">👁️</button>
               </div>
-              <p class="text-xs text-gray-400 mt-2">📄 PDFs: text + tables extracted. 📊 Excel/CSV: all sheets as data (no formulas). Results saved as JSON for Arth to read.</p>
+              <p class="text-xs text-gray-400 mt-2">Accepts PDF, Excel, and CSV files.</p>
               <button id="tax-upload-btn-other_docs" onclick="uploadTaxDoc('other_docs')" disabled class="mt-4 w-full bg-emerald-600 text-white py-3 rounded-xl text-sm font-bold disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed hover:bg-emerald-700 transition-colors">Upload & Parse</button>
               <p id="tax-upload-error-other_docs" class="hidden mt-2 text-sm text-red-600 font-medium bg-red-50 border border-red-200 rounded-lg px-3 py-2"></p>
               <div id="tax-upload-progress-other_docs" class="hidden mt-3"><div class="flex items-center gap-3"><div class="flex-1 bg-gray-100 rounded-full h-2"><div id="tax-upload-bar-other_docs" class="bg-emerald-500 h-2 rounded-full transition-all" style="width:0%"></div></div><span id="tax-upload-text-other_docs" class="text-sm text-gray-500 font-bold"></span></div></div>
             </div>
             <!-- Add More button -->
             <button id="tax-add-more-other_docs" onclick="showUploadArea('other_docs')" class="hidden mt-3 text-sm font-bold text-emerald-600 hover:text-emerald-800 flex items-center gap-1">+ Add more documents</button>
-          </div>
-        </div>
-
-        <div class="section-card p-6" id="card-broker">
-          <button onclick="toggleCard('broker')" class="w-full flex items-center justify-between">
-            <div class="flex items-center gap-4">
-              <div class="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center text-xl">📊</div>
-              <div class="text-left"><h3 class="card-title">Broker / Capital Gains Statement</h3><p class="card-desc">Transaction report from Zerodha, Groww, etc.</p></div>
-            </div>
-            <div class="flex items-center gap-3">
-              <span id="badge-broker" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Optional</span>
-              <svg class="chevron w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-            </div>
-          </button>
-          <div class="card-body mt-5 pt-5 border-t">
-            <p class="text-sm text-gray-500 mb-4">If your AIS shows capital gains, upload your broker's P&L or tax statement for accurate reporting.</p>
-            <div class="upload-zone opacity-50 cursor-not-allowed"><p class="text-sm text-gray-400">Coming soon — ask Arth to help with capital gains manually</p></div>
           </div>
         </div>
 

@@ -32,14 +32,22 @@ function switchTaxTab(tab) {
   if (tab === 'income') prefillIncomeFields();
   if (tab === 'deductions') prefillDeductions();
   if (typeof trackEvent === 'function') trackEvent('tax_tab_switch', { tab });
+  // Persist current tab so returning users land where they left off
+  sessionStorage.setItem('arth_tax_tab', tab);
 }
 
 function _hasRequiredDocs() {
-  // Check if both Form 16 and AIS have been uploaded (badge shows "Uploaded")
+  // Check if both Form 16 and AIS have been uploaded
+  // First: check badge text (set after successful upload in current session)
   const f16Badge = $('badge-form16');
   const aisBadge = $('badge-ais');
-  return f16Badge && f16Badge.textContent.trim() === 'Uploaded'
-      && aisBadge && aisBadge.textContent.trim() === 'Uploaded';
+  if (f16Badge && f16Badge.textContent.trim() === 'Uploaded'
+      && aisBadge && aisBadge.textContent.trim() === 'Uploaded') {
+    return true;
+  }
+  // Fallback: check sessionStorage (persisted across page reloads within session)
+  const uploads = JSON.parse(sessionStorage.getItem('arth_tax_uploads') || '{}');
+  return uploads.form16 && uploads.ais;
 }
 
 function _showDocGateWarning() {
@@ -210,6 +218,10 @@ async function uploadTaxDoc(t) {
         badge.textContent = 'Uploaded';
         badge.className = 'px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-done';
       }
+      // Persist upload status for tab gate on page reload
+      const uploads = JSON.parse(sessionStorage.getItem('arth_tax_uploads') || '{}');
+      uploads[t] = true;
+      sessionStorage.setItem('arth_tax_uploads', JSON.stringify(uploads));
       // Show uploaded file in list, hide upload area, show "Add more"
       addUploadedFile(t, file.name);
       clearTaxFile(t);
@@ -1493,9 +1505,10 @@ function confirmIncomeCard(cardId) {
   // Mark badge as in-progress
   _setBadge(cardId, 'Verifying', 'badge-autofilled');
 
-  // Open chat with verification prompt
+  // Open chat with verification prompt — always start a fresh conversation
+  // so it routes to the correct agent (Arth with tax tools), not a stale session.
   const prompt = _incomeVerifyPrompts[cardId] || `Please verify my ${cardId} income details for ITR filing.`;
-  openAndChat(prompt);
+  newConversationAndChat(prompt);
 
   if (typeof trackEvent === 'function') trackEvent('income_verify_requested', { card: cardId });
 }
@@ -1658,7 +1671,7 @@ function _renderReconciliationFlags(flags) {
     const iconMap = { warning: '⚠️', info: 'ℹ️', error: '🚨' };
 
     const askArthBtn = flag.severity === 'warning'
-      ? `<button onclick="openAndChat('${esc(flag.askArth || flag.message)}')" class="mt-2 text-xs font-bold text-amber-700 hover:text-amber-900 underline underline-offset-2">→ Ask Arth to reconcile</button>`
+      ? `<button onclick="newConversationAndChat('${esc(flag.askArth || flag.message)}')" class="mt-2 text-xs font-bold text-amber-700 hover:text-amber-900 underline underline-offset-2">→ Ask Arth to reconcile</button>`
       : '';
 
     div.innerHTML = `
@@ -2348,22 +2361,46 @@ async function downloadITR() {
       const detail = err && err.detail;
       let msg = '';
       let hint = '';
+      let isSchemaFailure = false;
+
       if (detail && detail.missing_sections) {
         msg = 'Personal info not confirmed';
         hint = `Please confirm your ${detail.missing_sections.join(', ')} details in the Personal Info tab before downloading.`;
       } else if (detail && detail.message) {
         msg = detail.message;
-        hint = (detail.errors || []).join('. ') || (detail.hint || '');
+        // Detect schema validation failure (our builder bug, not user's fault)
+        if (r.status === 500 && detail.errors && detail.message.includes('schema')) {
+          isSchemaFailure = true;
+          msg = 'Something went wrong on our side while generating your ITR file.';
+          hint = 'Arth is looking into it — hang tight.';
+        } else {
+          hint = (detail.errors || []).join('. ') || (detail.hint || '');
+        }
       } else if (typeof detail === 'string') {
         msg = detail;
       } else {
         msg = 'Failed to generate ITR JSON';
       }
-      // Show inline error below the download button instead of alert
+
+      // Show inline error below the download button
       const hintEl = $('tax-download-hint');
       if (hintEl) {
         hintEl.innerHTML = `<span class="text-red-600 font-bold">❌ ${msg}</span>${hint ? `<br><span class="text-red-500">${hint}</span>` : ''}`;
       }
+
+      // On schema failure: auto-feed errors to Arth so the agent can attempt a fix
+      if (isSchemaFailure && detail.errors) {
+        const schemaErrors = detail.errors.slice(0, 5).join('\n• ');
+        const arthPrompt = (
+          `The ITR JSON I generated failed schema validation against the official CBDT schema. ` +
+          `These are the errors:\n• ${schemaErrors}\n\n` +
+          `Please review my filing data, fix any missing or incorrect fields that caused these, ` +
+          `and let me know when I should try downloading again.`
+        );
+        // Small delay so user sees the message first, then Arth opens
+        setTimeout(() => openAndChat(arthPrompt), 1500);
+      }
+
       return;
     }
     const b = await r.blob();
@@ -2719,3 +2756,52 @@ function renderActionComponent(type, data, container) {
   // (handled: tax_section_confirmed above)
 }
 window.renderActionComponent = renderActionComponent;
+
+
+// ---------------------------------------------------------------------------
+// Contextual help — adds helper text below "Verify with Arth" buttons
+// ---------------------------------------------------------------------------
+
+(function() {
+  const _VERIFY_HELP_TEXT = 'Arth will cross-check these numbers against your documents and confirm.';
+
+  function _addVerifyHelpers() {
+    document.querySelectorAll('.confirm-card-btn').forEach(btn => {
+      // Skip if helper already added
+      if (btn.nextElementSibling && btn.nextElementSibling.classList.contains('verify-helper')) return;
+      const helper = document.createElement('p');
+      helper.className = 'verify-helper text-[11px] text-gray-400 text-center mt-1.5';
+      helper.textContent = _VERIFY_HELP_TEXT;
+      btn.insertAdjacentElement('afterend', helper);
+    });
+  }
+
+  // Run after DOM is ready
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', _addVerifyHelpers);
+  } else {
+    _addVerifyHelpers();
+  }
+})();
+
+// ---------------------------------------------------------------------------
+// Tab state persistence — restore last visited tab on page load
+// ---------------------------------------------------------------------------
+
+(function() {
+  function _restoreTab() {
+    const saved = sessionStorage.getItem('arth_tax_tab');
+    if (saved && saved !== 'documents') {
+      // Only restore if docs are uploaded (gate would block otherwise)
+      if (_hasRequiredDocs()) {
+        switchTaxTab(saved);
+      }
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(_restoreTab, 200));
+  } else {
+    setTimeout(_restoreTab, 200);
+  }
+})();

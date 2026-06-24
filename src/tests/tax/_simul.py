@@ -60,6 +60,24 @@ def confirm_personal(filing: TaxFiling) -> TaxFiling:
     return filing
 
 
+def complete_personal(filing: TaxFiling) -> TaxFiling:
+    """Populate valid personal-info VALUES so the CBDT validator (PAN/Aadhaar/
+    bank/address) passes — required for ITR generation."""
+    pi = filing.personal_info
+    pi.name = "Asha Verma"
+    pi.pan = "ABCDE1234F"
+    pi.aadhaar = "123456789012"
+    pi.dob = "1990-01-01"
+    pi.address = "12 MG Road, Indiranagar"
+    pi.city = "Bengaluru"
+    pi.state = "Karnataka"
+    pi.pin_code = "560038"
+    pi.bank_name = "HDFC Bank"
+    pi.bank_account = "50100123456789"
+    pi.bank_ifsc = "HDFC0001234"
+    return filing
+
+
 def fully_confirm(filing: TaxFiling) -> TaxFiling:
     """Confirm everything required to file: all non-zero income + personal info."""
     confirm(filing, *filing.get_non_zero_sections())

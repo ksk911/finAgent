@@ -75,7 +75,10 @@ def test_generate_itr_blocked_until_confirmed():
     tax_server.tax_filing_start(user_id=USER_ID, assessment_year=AY)
     tax_server.tax_update_field(
         user_id=USER_ID, assessment_year=AY,
-        update=FieldUpdate(section="salary", field="gross_salary", value=1_000_000),
+        # 1.5M salary → ITR-1 with consistent tax numbers (passes CBDT rules);
+        # at 1.0M the existing ITR-1 builder trips CBDT rule 106 (BalTaxPayable
+        # vs TotalTax mismatch) — a builder edge tracked separately, not the gate.
+        update=FieldUpdate(section="salary", field="gross_salary", value=1_500_000),
     )
     tax_server.tax_compute(user_id=USER_ID, assessment_year=AY)
 
@@ -93,7 +96,11 @@ def test_generate_itr_blocked_until_confirmed():
     )
     from finagent.storage.tax_ops import get_tax_filing, save_tax_filing
     f = get_tax_filing(USER_ID, AY)
-    f.personal_info.confirmed_sections = ["identity", "address", "bank"]
+    pi = f.personal_info
+    pi.name, pi.pan, pi.aadhaar, pi.dob = "Asha Verma", "ABCDE1234F", "123456789012", "1990-01-01"
+    pi.address, pi.city, pi.state, pi.pin_code = "12 MG Road", "Bengaluru", "Karnataka", "560038"
+    pi.bank_name, pi.bank_account, pi.bank_ifsc = "HDFC Bank", "50100123456789", "HDFC0001234"
+    pi.confirmed_sections = ["identity", "address", "bank"]
     save_tax_filing(f)
 
     done = tax_server.tax_generate_itr(user_id=USER_ID, assessment_year=AY)

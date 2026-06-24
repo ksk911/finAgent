@@ -27,3 +27,4 @@ finagent.db
 .playwright-mcp/
 blog-article-full.png
 src/tests/evals/results*.json
+.coverage

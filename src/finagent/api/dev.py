@@ -277,6 +277,94 @@ async def dev_tax_seed(request: Request):
     return JSONResponse(results)
 
 
+@router.get("/dev/impersonate/{user_id}")
+async def dev_impersonate(user_id: int, request: Request):
+    """Impersonate any user by their user_id. DEV_MODE only.
+
+    Sets a session cookie that authenticates as the given user.
+    Use this to see exactly what a user sees in the UI.
+
+    Usage:
+      - Browser: visit https://beta.askarth.com/dev/impersonate/4
+        → sets cookie, redirects to /app
+      - curl: curl -c cookies.txt https://beta.askarth.com/dev/impersonate/4
+        → stores session cookie for subsequent requests
+
+    To return to the dev user:
+      visit /dev/login (sets the arth-dev cookie back)
+    """
+    if not _DEV_MODE:
+        raise HTTPException(status_code=404)
+
+    from finagent.storage import get_user_name
+    from finagent.api.session import _SESSIONS, _SESSION_TTL
+    import secrets
+    import time
+
+    # Verify user exists
+    name = get_user_name(user_id)
+    if not name:
+        raise HTTPException(status_code=404, detail=f"User {user_id} not found")
+
+    # Create a session token that maps to this user's google_id
+    # We need to inject a session that get_session_user() will resolve
+    # and that get_user_id() will map to the correct user_id
+    from finagent.storage.database import get_session as get_db_session
+    from finagent.storage.models import User
+    with get_db_session() as db:
+        user = db.query(User).filter(User.id == user_id).first()
+        if not user:
+            raise HTTPException(status_code=404, detail=f"User {user_id} not found")
+        google_id = user.google_id
+        email = user.email
+        picture = getattr(user, "picture", "")
+
+    token = f"impersonate-{secrets.token_urlsafe(16)}"
+    _SESSIONS[token] = {
+        "google_id": google_id,
+        "email": email,
+        "name": name,
+        "picture": picture,
+        "expires": time.time() + _SESSION_TTL,
+    }
+
+    log.info(f"DEV_MODE: impersonating user_id={user_id} name={name} email={email}")
+
+    # Check if this is a browser request (Accept: text/html) or API request
+    accept = request.headers.get("accept", "")
+    if "text/html" in accept:
+        resp = RedirectResponse(url="/app")
+    else:
+        resp = JSONResponse({
+            "status": "ok",
+            "impersonating": {"user_id": user_id, "name": name, "email": email},
+            "token": token,
+        })
+
+    resp.set_cookie("session", token, max_age=7 * 86400, httponly=False, samesite="lax")
+    return resp
+
+
+@router.get("/dev/users")
+async def dev_list_users():
+    """List all users in the system. DEV_MODE only. Useful for finding user_ids to impersonate."""
+    if not _DEV_MODE:
+        raise HTTPException(status_code=404)
+
+    from finagent.storage.database import get_session as get_db_session
+    from finagent.storage.models import User
+
+    with get_db_session() as db:
+        users = db.query(User).order_by(User.id).all()
+        return JSONResponse({
+            "status": "ok",
+            "users": [
+                {"id": u.id, "name": u.name, "email": u.email, "created_at": str(u.created_at)}
+                for u in users
+            ],
+        })
+
+
 @router.post("/dev/tax-reset")
 async def dev_tax_reset(request: Request):
     """Clear all tax data for the current user. DEV_MODE only."""

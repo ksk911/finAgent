@@ -70,6 +70,16 @@ class ITRBuildError(Exception):
         super().__init__(f"Failed to generate {itr_form} JSON: {detail}")
 
 
+class SchemaInvalid(Exception):
+    """Raised when the built ITR JSON fails CBDT JSON-schema / business-rule checks."""
+
+    def __init__(self, itr_form: str, errors: list[str], warnings: list[str]):
+        self.itr_form = itr_form
+        self.errors = errors
+        self.warnings = warnings
+        super().__init__(f"{itr_form} JSON failed portal validation ({len(errors)} error(s))")
+
+
 @dataclass
 class ComputeResult:
     """Outcome of a compute run — the filing plus advisory issues and reason."""
@@ -181,7 +191,7 @@ def generate_itr(user_id: int, assessment_year: str) -> GenerateResult:
     - ``ValidationFailed`` — blocking validation errors
     - ``ITRBuildError`` — builder failed
     """
-    from finagent.tax.validate import validate_filing
+    from finagent.tax.validate import validate_filing, validate_itr_json, validate_cbdt_rules
     from finagent.tax.output import build_itr1_json, build_itr2_json
 
     filing = get_tax_filing(user_id, assessment_year)
@@ -198,6 +208,7 @@ def generate_itr(user_id: int, assessment_year: str) -> GenerateResult:
     # Filed numbers must derive from the confirmed working layer (final mode).
     filing = compare_regimes(filing, mode="final")
 
+    # Layer 1 — filing-level validation (personal info, income sanity, eligibility).
     errors, warnings = validate_filing(filing)
     if errors:
         raise ValidationFailed(errors)
@@ -219,8 +230,23 @@ def generate_itr(user_id: int, assessment_year: str) -> GenerateResult:
     except Exception as exc:  # pragma: no cover - defensive
         raise ITRBuildError(itr_form, str(exc))
 
+    # Layers 2 & 3 — CBDT JSON-schema + e-filing business rules on the built JSON
+    # (skipped for the not-implemented placeholder). The filed JSON must pass the
+    # same checks the portal applies.
+    if itr_json.get("status") != "builder_not_implemented":
+        schema_errors, schema_warnings = validate_itr_json(itr_json, itr_form)
+        cbdt_errors, cbdt_warnings = validate_cbdt_rules(itr_json, itr_form)
+        blocking = schema_errors + cbdt_errors
+        warnings = warnings + schema_warnings + cbdt_warnings
+        if blocking:
+            filing.validation_errors = blocking[:20]
+            filing.validation_warnings = warnings[:10]
+            save_tax_filing(filing)
+            raise SchemaInvalid(itr_form, blocking, warnings)
+
     filing.itr_json = itr_json
     filing.status = "exported"
+    filing.validation_warnings = warnings[:10]
     save_tax_filing(filing)
 
     return GenerateResult(
@@ -343,4 +369,5 @@ __all__ = [
     "UnconfirmedSections",
     "ValidationFailed",
     "ITRBuildError",
+    "SchemaInvalid",
 ]

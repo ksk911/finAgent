@@ -12,7 +12,7 @@ from finagent.tax import schema as tax_schema
 from finagent.tax.optimize import compare_regimes
 from finagent.tax.compute_engine import gate
 from finagent.tax.compute_engine.gate import UnconfirmedDataError
-from tests.tax._simul import doc, confirm, fully_confirm
+from tests.tax._simul import doc, confirm, fully_confirm, complete_personal
 
 import pytest
 
@@ -49,10 +49,11 @@ def test_full_tax_folder_pipeline():
     with pytest.raises(UnconfirmedDataError):
         gate.gated(filing, "final")
 
-    fully_confirm(filing)  # + personal info
+    fully_confirm(filing)  # + personal info confirmed
     assert gate.gated(filing, "final") is filing  # now allowed
 
-    # 6. validate — fileable, no errors
+    # 6. validate — fileable once personal-info values are present (CBDT validator)
+    complete_personal(filing)
     errors, _ = tax_validate.validate_filing(filing)
     assert errors == []
 
