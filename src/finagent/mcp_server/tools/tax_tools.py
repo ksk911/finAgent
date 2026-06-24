@@ -16,6 +16,7 @@ Validates: Requirements 1.1, 1.4, 5.1, 6.1, 8.1, 9.1
 """
 
 import logging
+from datetime import date
 from pathlib import Path
 
 from finagent.mcp_server.context import (
@@ -24,8 +25,28 @@ from finagent.mcp_server.context import (
     _make_error_response,
 )
 from finagent.mcp_server.server import mcp
+from finagent.tax.engine.calculator import load_slabs
 
 log = logging.getLogger("finagent.mcp_server.tools.tax_tools")
+
+
+def _load_tax_config():
+    """Load old regime tax config from JSON (single source of truth)."""
+    from finagent.models.tax import TaxRegime
+    return load_slabs(regime=TaxRegime.OLD)
+
+
+def _get_age_from_filing(filing) -> int:
+    """Get user's age from filing DOB. Returns 0 if unavailable."""
+    try:
+        dob = filing.personal_info.dob
+        if dob:
+            born = date.fromisoformat(dob)
+            today = date.today()
+            return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
+    except (AttributeError, ValueError):
+        pass
+    return 0
 
 
 # ---------------------------------------------------------------------------
@@ -64,21 +85,31 @@ REQUIRED_DOCUMENTS = [
      "description": "AIS JSON from incometax.gov.in — helps cross-verify all income"},
 ]
 
-# Deduction limits for optimization checks
-DEDUCTION_LIMITS = {
-    "80C": {"limit": 150000, "label": "Section 80C",
-            "options": "PPF, ELSS, life insurance, EPF, NSC, tuition fees"},
-    "80CCD_1B": {"limit": 50000, "label": "Section 80CCD(1B)",
-                 "options": "NPS additional contribution"},
-    "80D_self": {"limit": 25000, "label": "Section 80D (self/family)",
-                 "options": "Health insurance premium"},
-    "80D_parents": {"limit": 25000, "label": "Section 80D (parents)",
-                    "options": "Parents' health insurance"},
-    "80TTA": {"limit": 10000, "label": "Section 80TTA",
-              "options": "Savings account interest deduction"},
-    "24b": {"limit": 200000, "label": "Section 24(b)",
-            "options": "Home loan interest"},
-}
+# Deduction limits — loaded from JSON config, age-aware
+def _get_deduction_limits(filing=None):
+    """Build deduction limits from JSON config, respecting age for 80D/80TTA."""
+    config = _load_tax_config()
+    limits = config["deduction_limits"]
+    age = _get_age_from_filing(filing) if filing else 0
+    is_senior = age >= 60
+
+    return {
+        "80C": {"limit": limits["80C"]["max"], "label": "Section 80C",
+                "options": limits["80C"]["description"]},
+        "80CCD_1B": {"limit": limits["80CCD_1B"]["max"], "label": "Section 80CCD(1B)",
+                     "options": limits["80CCD_1B"]["description"]},
+        "80D_self": {"limit": limits["80D"]["self_60_or_above"] if is_senior else limits["80D"]["self_below_60"],
+                     "label": "Section 80D (self/family)",
+                     "options": "Health insurance premium"},
+        "80D_parents": {"limit": limits["80D"]["parents_60_or_above"] if is_senior else limits["80D"]["parents_below_60"],
+                        "label": "Section 80D (parents)",
+                        "options": "Parents' health insurance"},
+        "80TTA": {"limit": limits["80TTB"]["max"] if is_senior else limits["80TTA"]["max"],
+                  "label": "Section 80TTB" if is_senior else "Section 80TTA",
+                  "options": limits["80TTB"]["description"] if is_senior else limits["80TTA"]["description"]},
+        "24b": {"limit": limits["24b"]["max"], "label": "Section 24(b)",
+                "options": limits["24b"]["description"]},
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -654,6 +685,7 @@ def tax_check_deductions(
     )
 
     deductions = filing.deductions
+    DEDUCTION_LIMITS = _get_deduction_limits(filing)
     opportunities = []
 
     # Section 80C
@@ -1796,25 +1828,21 @@ def _format_issues(issues: list) -> list[dict]:
 def _estimate_marginal_rate(filing) -> float:
     """Estimate the marginal tax rate based on taxable income (old regime).
 
-    Uses old regime taxable income to determine the slab the user falls into.
+    Reads slab config from JSON — no hardcoded values.
+    Includes 4% cess in effective rate.
     """
+    config = _load_tax_config()
     taxable = 0.0
     if filing.old_regime:
         taxable = filing.old_regime.taxable_income
     elif filing.salary:
-        # Rough estimate if regime not yet computed
-        taxable = filing.salary.gross_salary - 75000
+        taxable = filing.salary.gross_salary - config["standard_deduction"]
 
-    # Old regime slabs FY 2025-26 (marginal rate lookup)
-    if taxable <= 250000:
-        return 0.0
-    elif taxable <= 500000:
-        return 0.05
-    elif taxable <= 1000000:
-        return 0.20
-    elif taxable <= 1250000:
-        return 0.25
-    elif taxable <= 1500000:
-        return 0.30
-    else:
-        return 0.30
+    # Walk slabs to find marginal rate
+    rate = 0.0
+    for slab in config["slabs"]:
+        if taxable >= slab["min"]:
+            rate = slab["rate"]
+
+    # Include cess for effective marginal rate
+    return rate * (1 + config["cess"]["rate"])
