@@ -60,6 +60,8 @@
       if (toggleWrapper) toggleWrapper.classList.add('opacity-0', 'pointer-events-none', 'scale-75');
       document.body.style.overflow = window.innerWidth < 640 ? 'hidden' : 'auto';
       setTimeout(() => { const inp = $('chat-input'); if (inp) inp.focus(); }, 300);
+      // Sync: load active conversation on first open so UI matches backend state
+      if (!window._activeConversationId) _loadActiveConversation();
     } else {
       widget.classList.add('chat-closed');
       if (window.innerWidth >= 768 && resizer) {
@@ -72,6 +74,29 @@
     }
   }
   window.toggleChat = toggleChat;
+
+  // --- Load active conversation (syncs UI with backend state) ---
+  async function _loadActiveConversation() {
+    try {
+      const res = await fetch('/chat/history');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.conversation_id) {
+        window._activeConversationId = data.conversation_id;
+      }
+      // If there are messages, render them so the user sees prior context
+      const box = $('chat-box');
+      if (data.messages && data.messages.length > 0 && box) {
+        box.innerHTML = '';
+        data.messages.filter(m => m.content !== '__init__').forEach(m => {
+          if (m.role === 'user') { addMsg(m.content, 'user'); return; }
+          if (m.role === 'tool') return;
+          addMsg(m.content, 'agent');
+        });
+        box.scrollTop = box.scrollHeight;
+      }
+    } catch (e) { /* non-critical */ }
+  }
 
   // --- Fullscreen ---
   let _chatFullscreen = false;
