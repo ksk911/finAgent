@@ -3,7 +3,9 @@ import pytest
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 
-from finagent.connectors.form16 import Form16Connector, Form16Result, _safe_float, _safe_get
+from finagent.connectors.form16 import (
+    Form16Connector, Form16Result, _safe_float, _safe_get, _has_form16_markers,
+)
 from finagent.models.tax import SalaryIncome, Deductions
 
 
@@ -137,33 +139,19 @@ class TestDetection:
         csv_file.write_text("col1,col2\n1,2")
         assert connector.detect(csv_file) is False
 
-    @patch("finagent.connectors.form16.pdfplumber", create=True)
-    def test_detects_form16_by_markers(self, mock_pdfplumber, connector, tmp_path):
-        """A PDF with Form 16 markers is detected."""
-        pdf_file = tmp_path / "form16.pdf"
-        pdf_file.write_bytes(b"%PDF-1.4 dummy")
-
-        # Mock pdfplumber to return text with Form 16 markers
-        mock_pdf = MagicMock()
-        mock_page = MagicMock()
-        mock_page.extract_text.return_value = (
-            "FORM NO. 16\nCertificate under section 203 of the Income Tax Act\n"
-            "Part A\nTax Deducted at Source"
+    def test_detects_form16_by_markers(self):
+        """Text with >=2 Form 16 markers is recognized (pure decision logic)."""
+        text = (
+            "form no. 16\ncertificate under section 203 of the income tax act\n"
+            "part a\ntax deducted at source"
         )
-        mock_pdf.pages = [mock_page]
-        mock_pdf.__enter__ = MagicMock(return_value=mock_pdf)
-        mock_pdf.__exit__ = MagicMock(return_value=False)
-        mock_pdfplumber.open.return_value = mock_pdf
+        assert _has_form16_markers(text, Form16Connector._FORM16_MARKERS) is True
 
-        with patch.dict("sys.modules", {"pdfplumber": mock_pdfplumber}):
-            with patch("builtins.__import__", side_effect=lambda name, *args: mock_pdfplumber if name == "pdfplumber" else __builtins__.__import__(name, *args)):
-                # Reimport to pick up mock — but our connector uses import inside detect
-                # Let's just directly test the logic
-                pass
-
-        # Since detect() imports pdfplumber at top, let's test via the fallback
-        # For an unreadable PDF, detect() still returns True (lets parse handle it)
-        assert connector.detect(pdf_file) is True
+    def test_text_without_markers_not_recognized(self):
+        """Text lacking Form 16 markers is not recognized."""
+        assert _has_form16_markers(
+            "a random invoice with no tax markers", Form16Connector._FORM16_MARKERS
+        ) is False
 
     def test_pdf_extension_fallback(self, connector, tmp_path):
         """A PDF that can't be opened (e.g. password-protected) still passes detect."""

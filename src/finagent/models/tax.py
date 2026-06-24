@@ -3,9 +3,14 @@
 Covers AY 2026-27 (FY 2025-26) filing under Income Tax Act, 1961.
 """
 
-from dataclasses import dataclass, field
 from enum import Enum
 from datetime import datetime
+
+# Domain models are Pydantic v2 BaseModels: validation on construction (type
+# coercion + rejection of bad values) and clean serialization via model_dump /
+# model_validate (the storage layer uses these instead of a hand-rolled walker).
+# Taxation is precise work — a wrong type must fail loudly, not silently persist.
+from pydantic import BaseModel, Field
 
 
 class TaxRegime(Enum):
@@ -49,8 +54,7 @@ CONFIRMABLE_SECTIONS = (
 )
 
 
-@dataclass
-class FieldJudgement:
+class FieldJudgement(BaseModel):
     """Arth's per-field verification verdict for a tax filing section.
 
     Every non-zero field in a confirmed section must have a judgement entry.
@@ -62,8 +66,7 @@ class FieldJudgement:
     note: str = ""  # Required when verdict is "flagged" or "calculated"
 
 
-@dataclass
-class SectionConfirmation:
+class SectionConfirmation(BaseModel):
     """Arth's sign-off on one income/deduction section.
 
     Created when Arth calls tax_confirm_section after verifying a section
@@ -72,12 +75,11 @@ class SectionConfirmation:
 
     section: str  # "salary", "interest", "capgains", etc.
     confirmed_at: str = ""  # ISO timestamp
-    judgements: list[FieldJudgement] = field(default_factory=list)
+    judgements: list[FieldJudgement] = Field(default_factory=list)
     summary: str = ""  # One-line summary of the verification outcome
 
 
-@dataclass
-class SalaryIncome:
+class SalaryIncome(BaseModel):
     """Extracted from Form 16 Part B."""
 
     employer_name: str = ""
@@ -103,11 +105,10 @@ class SalaryIncome:
 
     # Salary breakup from Form 16 Annexure / Form 12BA
     # List of {"component": "Basic Pay", "amount": 3579762} dicts
-    salary_breakup: list[dict] = field(default_factory=list)
+    salary_breakup: list[dict] = Field(default_factory=list)
 
 
-@dataclass
-class CapitalGains:
+class CapitalGains(BaseModel):
     """Computed from MF transactions + other asset sales."""
 
     # Equity (MF + Stocks) — LTCG above ₹1.25L taxed at 12.5%
@@ -149,11 +150,10 @@ class CapitalGains:
     grandfathered_amount: float = 0
 
     # Transaction details for Schedule 112A
-    equity_transactions: list[dict] = field(default_factory=list)
+    equity_transactions: list[dict] = Field(default_factory=list)
 
 
-@dataclass
-class InterestIncome:
+class InterestIncome(BaseModel):
     """Interest income — Schedule OS, eligible for 80TTA/80TTB."""
 
     # Savings (80TTA/80TTB eligible)
@@ -190,29 +190,25 @@ class InterestIncome:
         return self.savings_interest + self.po_savings_interest
 
 
-@dataclass
-class DividendIncome:
+class DividendIncome(BaseModel):
     """Dividend income — Schedule OS, taxable at slab rate."""
 
     total: float = 0  # From stocks, MFs, REITs
 
 
-@dataclass
-class WinningsIncome:
+class WinningsIncome(BaseModel):
     """Lottery, gaming, betting — Schedule OS, Sec 115BB, flat 30%."""
 
     total: float = 0
 
 
-@dataclass
-class OtherIncome:
+class OtherIncome(BaseModel):
     """Catch-all for any other income under Schedule OS."""
 
     other_sources: float = 0  # Gifts > ₹50K, family pension, etc.
 
 
-@dataclass
-class CryptoIncome:
+class CryptoIncome(BaseModel):
     """Virtual Digital Assets (VDA) — Schedule VDA in ITR.
 
     Flat 30% tax on gains. No deductions except cost of acquisition.
@@ -227,8 +223,7 @@ class CryptoIncome:
         return max(0, self.sale_value - self.cost_of_acquisition)
 
 
-@dataclass
-class FreelanceIncome:
+class FreelanceIncome(BaseModel):
     """Professional/Business income — Schedule BP (44ADA presumptive).
 
     For salaried users with side income from consulting, tutoring, content creation.
@@ -246,8 +241,7 @@ class FreelanceIncome:
         return max(0, self.gross_receipts - self.expenses)
 
 
-@dataclass
-class HousePropertyEntry:
+class HousePropertyEntry(BaseModel):
     """A single house property — self-occupied or let-out."""
 
     property_type: str = "self_occupied"  # "self_occupied" | "let_out"
@@ -283,11 +277,10 @@ class HousePropertyEntry:
             return nav - std_deduction - total_interest
 
 
-@dataclass
-class HouseProperty:
+class HouseProperty(BaseModel):
     """All house properties for a taxpayer — ITR Schedule HP."""
 
-    properties: list[HousePropertyEntry] = field(default_factory=list)
+    properties: list[HousePropertyEntry] = Field(default_factory=list)
 
     @property
     def net_income(self) -> float:
@@ -311,8 +304,7 @@ class HouseProperty:
         return 0
 
 
-@dataclass
-class Deductions:
+class Deductions(BaseModel):
     """Chapter VI-A deductions (applicable under old regime)."""
 
     # Section 80C (max ₹1.5L)
@@ -384,8 +376,7 @@ class Deductions:
     home_loan_interest: float = 0  # Max ₹2L for self-occupied
 
 
-@dataclass
-class TaxComputation:
+class TaxComputation(BaseModel):
     """Result of tax computation for one regime."""
 
     regime: TaxRegime = TaxRegime.NEW
@@ -402,11 +393,10 @@ class TaxComputation:
     tax_refund_or_payable: float = 0  # Negative = refund
     effective_tax_rate: float = 0
     rebate_87a: float = 0  # Up to ₹60K (new) / ₹12.5K (old)
-    deduction_breakdown: dict = field(default_factory=dict)  # e.g. {"80C": 150000, "80CCD(2)": 357978}
+    deduction_breakdown: dict = Field(default_factory=dict)  # e.g. {"80C": 150000, "80CCD(2)": 357978}
 
 
-@dataclass
-class PersonalInfo:
+class PersonalInfo(BaseModel):
     """Taxpayer personal details needed for ITR filing."""
 
     name: str = ""
@@ -427,12 +417,11 @@ class PersonalInfo:
     bank_type: str = "savings"  # savings | current
 
     # Section confirmation status (explicit user confirmation)
-    confirmed_sections: list[str] = field(default_factory=list)
+    confirmed_sections: list[str] = Field(default_factory=list)
     # Valid values: "identity", "address", "bank"
 
 
-@dataclass
-class TaxFiling:
+class TaxFiling(BaseModel):
     """Complete tax filing for a user for one assessment year."""
 
     user_id: int = 0
@@ -442,19 +431,19 @@ class TaxFiling:
     status: str = "draft"  # draft | documents_parsed | computed | validated | exported
 
     # Taxpayer identity
-    personal_info: PersonalInfo = field(default_factory=PersonalInfo)
+    personal_info: PersonalInfo = Field(default_factory=PersonalInfo)
 
     # Income sources
-    salary: SalaryIncome = field(default_factory=SalaryIncome)
-    capital_gains: CapitalGains = field(default_factory=CapitalGains)
-    interest_income: InterestIncome = field(default_factory=InterestIncome)
-    dividend_income: DividendIncome = field(default_factory=DividendIncome)
-    winnings_income: WinningsIncome = field(default_factory=WinningsIncome)
-    other_income: OtherIncome = field(default_factory=OtherIncome)
-    house_property: HouseProperty = field(default_factory=HouseProperty)
-    crypto_income: CryptoIncome = field(default_factory=CryptoIncome)
-    freelance_income: FreelanceIncome = field(default_factory=FreelanceIncome)
-    deductions: Deductions = field(default_factory=Deductions)
+    salary: SalaryIncome = Field(default_factory=SalaryIncome)
+    capital_gains: CapitalGains = Field(default_factory=CapitalGains)
+    interest_income: InterestIncome = Field(default_factory=InterestIncome)
+    dividend_income: DividendIncome = Field(default_factory=DividendIncome)
+    winnings_income: WinningsIncome = Field(default_factory=WinningsIncome)
+    other_income: OtherIncome = Field(default_factory=OtherIncome)
+    house_property: HouseProperty = Field(default_factory=HouseProperty)
+    crypto_income: CryptoIncome = Field(default_factory=CryptoIncome)
+    freelance_income: FreelanceIncome = Field(default_factory=FreelanceIncome)
+    deductions: Deductions = Field(default_factory=Deductions)
 
     # Taxes already paid (from AIS / Form 26AS)
     tds_salary: float = 0  # TDS on salary (Form 16)
@@ -471,12 +460,12 @@ class TaxFiling:
 
     # Section confirmations (Arth's verification sign-off)
     # Key = section ID (salary, interest, capgains, etc.), Value = SectionConfirmation
-    section_confirmations: dict[str, SectionConfirmation] = field(default_factory=dict)
+    section_confirmations: dict[str, SectionConfirmation] = Field(default_factory=dict)
 
     # Output
     itr_json: dict | None = None  # The JSON blob for portal upload
-    validation_errors: list[str] = field(default_factory=list)
-    validation_warnings: list[str] = field(default_factory=list)
+    validation_errors: list[str] = Field(default_factory=list)
+    validation_warnings: list[str] = Field(default_factory=list)
 
     def determine_itr_form(self) -> ITRForm:
         """Auto-detect which ITR form is needed.
@@ -595,10 +584,22 @@ class TaxFiling:
         return non_zero
 
     def get_unconfirmed_sections(self) -> list[str]:
-        """Return non-zero sections that have NOT been confirmed by Arth."""
+        """Return non-zero income/deduction sections NOT yet confirmed by Arth."""
         required = self.get_non_zero_sections()
         confirmed = set(self.section_confirmations.keys())
         return [s for s in required if s not in confirmed]
+
+    def get_unconfirmed_personal_sections(self) -> list[str]:
+        """Return required personal-info sections not yet confirmed.
+
+        PAN/identity, address, and bank details are mandatory to FILE, so they
+        join the same confirmed-data gate as income sections (enforced in
+        final-mode compute / at export). Tagged ``personal:*`` to distinguish
+        them from income sections in error messages.
+        """
+        required = ("identity", "address", "bank")
+        confirmed = set(self.personal_info.confirmed_sections)
+        return [f"personal:{s}" for s in required if s not in confirmed]
 
     def unconfirm_section(self, section: str) -> None:
         """Remove confirmation for a section (e.g., when data is edited)."""

@@ -43,6 +43,31 @@ class Form16Result:
     personal_info: Form16PersonalInfo = field(default_factory=Form16PersonalInfo)
 
 
+# --- Pure helpers (no I/O) — directly unit-testable with text strings --------
+
+
+def _extract_pdf_text(file_path: Path) -> str | None:
+    """First-3-pages text (lowercased), or None if the PDF can't be read.
+
+    The single function touching pdfplumber. ``None`` (unreadable) and ``""``
+    (readable but empty) both tell ``detect()`` to accept and let ``parse()``
+    handle the password/errors.
+    """
+    try:
+        import pdfplumber
+
+        with pdfplumber.open(file_path) as pdf:
+            return "".join((page.extract_text() or "") for page in pdf.pages[:3]).lower()
+    except Exception:
+        return None
+
+
+def _has_form16_markers(text: str, markers) -> bool:
+    """Pure: at least 2 Form 16 markers present in the text."""
+    t = text.lower()
+    return sum(1 for m in markers if m in t) >= 2
+
+
 class Form16Connector(Connector):
     """Parses Form 16 PDFs into SalaryIncome + Deductions using text-based extraction.
 
@@ -64,30 +89,12 @@ class Form16Connector(Connector):
         """Check if the file is a PDF containing Form 16 markers."""
         if file_path.suffix.lower() != ".pdf":
             return False
-
-        try:
-            import pdfplumber
-
-            with pdfplumber.open(file_path) as pdf:
-                # Check first 3 pages for Form 16 markers
-                text = ""
-                for page in pdf.pages[:3]:
-                    page_text = page.extract_text() or ""
-                    text += page_text.lower()
-
-                # If no text was extracted (encrypted/image PDF), accept it anyway
-                # and let parse() handle the password
-                if not text.strip():
-                    return True
-
-                marker_count = sum(
-                    1 for marker in self._FORM16_MARKERS if marker in text
-                )
-                return marker_count >= 2
-        except Exception:
-            # If we can't read the PDF (e.g. password-protected, corrupted),
-            # accept it as potentially valid and let parse() handle errors
+        text = _extract_pdf_text(file_path)
+        # Unreadable (None) or empty (image/encrypted) → accept; let parse()
+        # handle the password / errors. Otherwise decide by marker count.
+        if not text:
             return True
+        return _has_form16_markers(text, self._FORM16_MARKERS)
 
     def target_domain(self) -> str:
         return "tax"

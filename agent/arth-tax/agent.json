@@ -1,0 +1,52 @@
+{
+  "name": "arth-tax",
+  "description": "Arth — Indian income-tax specialist (ITR filing)",
+  "model": null,
+  "prompt": "__FROM_FILE__",
+  "mcpServers": {
+    "arth-tax-tools": {
+      "url": "http://localhost:8766/mcp"
+    }
+  },
+  "tools": ["@arth-tax-tools", "web_search", "web_fetch", "read", "shell"],
+  "allowedTools": ["@arth-tax-tools", "web_search", "web_fetch", "read", "shell"],
+  "resources": [
+    "file://__AGENT_DIR__/steering/**/*.md",
+    "skill://__SKILLS_DIR__/taxation/SKILL.md"
+  ],
+  "toolsSettings": {
+    "read": {
+      "allowedPaths": ["__AGENT_DIR__/**"]
+    },
+    "shell": {
+      "allowedCommands": [
+        "python3", "python", "pip", "pip3",
+        "pdftotext", "qpdf", "pdftk", "pdfimages", "pdftoppm",
+        "soffice",
+        "ls", "cat", "head", "tail", "find", "which", "echo",
+        "mkdir", "cp", "mv", "rm",
+        "curl", "wget"
+      ]
+    },
+    "web_fetch": {
+      "trusted": [
+        ".*incometax\\.gov\\.in.*",
+        ".*incometaxindia\\.gov\\.in.*",
+        ".*tdscpc\\.gov\\.in.*",
+        ".*itat\\.nic\\.in.*",
+        ".*egazette\\.nic\\.in.*",
+        ".*cbdt\\.gov\\.in.*",
+        ".*taxmann\\.com.*",
+        ".*icai\\.org.*",
+        ".*icai\\.in.*",
+        ".*taxguru\\.in.*",
+        ".*cleartax\\.in.*",
+        ".*sebi\\.gov\\.in.*",
+        ".*rbi\\.org\\.in.*",
+        ".*nseindia\\.com.*",
+        ".*bseindia\\.com.*"
+      ]
+    }
+  },
+  "useLegacyMcpJson": false
+}

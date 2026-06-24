@@ -60,12 +60,22 @@ async def chat(request: Request, query: str = Form(...)):
 
 
 @router.post("/chat/stream")
-async def chat_stream(request: Request, user_id: int = Depends(require_auth), query: str = Form(...), conversation_id: int | None = Form(None)):
-    """Streaming chat endpoint — returns SSE events as LLM generates tokens."""
-    log.info(f"💬 [stream] User query: {query}, conversation_id={conversation_id}")
+async def chat_stream(
+    request: Request,
+    user_id: int = Depends(require_auth),
+    query: str = Form(...),
+    conversation_id: int | None = Form(None),
+    agent: str | None = Form(None),
+):
+    """Streaming chat endpoint — returns SSE events as LLM generates tokens.
+
+    `agent` selects which agent answers (e.g. the Tax tab passes "arth-tax");
+    defaults to the dashboard agent. Validated against the allowlist.
+    """
+    log.info(f"💬 [stream] query={query!r}, conversation_id={conversation_id}, agent={agent!r}")
 
     return StreamingResponse(
-        _acp_stream_generator(user_id, query, conversation_id=conversation_id),
+        _acp_stream_generator(user_id, query, conversation_id=conversation_id, agent=agent),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
@@ -75,27 +85,43 @@ async def chat_stream(request: Request, user_id: int = Depends(require_auth), qu
 # ACP-driven chat flow
 # ---------------------------------------------------------------------------
 
-# Singleton ACPManager and ConversationRouter — lazily initialized
-_acp_manager = None
-_conversation_router = None
+import os
+
+# Per-agent ACPManager + ConversationRouter registries (one kiro subprocess per
+# agent). Dashboard chat uses the default agent; the Tax tab passes
+# agent="arth-tax" so it routes to the tax specialist. agent ⊆ allowlist.
+_VALID_AGENTS = ("arth", "arth-test", "arth-tax")
+_DEFAULT_AGENT = os.environ.get("ARTH_AGENT_NAME", "arth")
+
+_acp_managers: dict = {}
+_conversation_routers: dict = {}
 
 
-def _get_acp_manager():
-    """Lazily create the singleton ACPManager."""
-    global _acp_manager
-    if _acp_manager is None:
+def _resolve_agent(agent: str | None) -> str:
+    """Validate the requested agent against the allowlist; fall back to default."""
+    name = (agent or _DEFAULT_AGENT).strip()
+    if name not in _VALID_AGENTS:
+        log.warning("Unknown agent %r requested; using default %r", name, _DEFAULT_AGENT)
+        return _DEFAULT_AGENT
+    return name
+
+
+def _get_acp_manager(agent: str | None = None):
+    """Lazily create (and cache) the ACPManager for the resolved agent."""
+    name = _resolve_agent(agent)
+    if name not in _acp_managers:
         from finagent.kiro.acp_manager import ACPManager
-        _acp_manager = ACPManager()
-    return _acp_manager
+        _acp_managers[name] = ACPManager(agent_name=name)
+    return _acp_managers[name]
 
 
-def _get_conversation_router():
-    """Lazily create the singleton ConversationRouter."""
-    global _conversation_router
-    if _conversation_router is None:
+def _get_conversation_router(agent: str | None = None):
+    """Lazily create (and cache) the ConversationRouter for the resolved agent."""
+    name = _resolve_agent(agent)
+    if name not in _conversation_routers:
         from finagent.kiro.conversation import ConversationRouter
-        _conversation_router = ConversationRouter(_get_acp_manager())
-    return _conversation_router
+        _conversation_routers[name] = ConversationRouter(_get_acp_manager(name))
+    return _conversation_routers[name]
 
 
 async def _acp_chat(user_id: int, query: str) -> str:
@@ -108,10 +134,10 @@ async def _acp_chat(user_id: int, query: str) -> str:
     return "".join(chunks)
 
 
-async def _acp_stream_generator(user_id: int, query: str, conversation_id: int | None = None):
+async def _acp_stream_generator(user_id: int, query: str, conversation_id: int | None = None, agent: str | None = None):
     """SSE generator for the ACP path — yields data: lines."""
     try:
-        async for sse_event in _acp_turn(user_id, query, conversation_id=conversation_id):
+        async for sse_event in _acp_turn(user_id, query, conversation_id=conversation_id, agent=agent):
             # SSE spec: newlines inside data break the event boundary.
             # Use multi-line data format: each line gets its own "data:" prefix.
             for line in sse_event.split('\n'):
@@ -122,7 +148,7 @@ async def _acp_stream_generator(user_id: int, query: str, conversation_id: int |
         yield f"data: [ERROR] {e}\n\n"
 
 
-async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None):
+async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None, agent: str | None = None):
     """Execute a full ACP turn: persist → prompt → translate → persist.
 
     Yields SSE event strings (text chunks, [ACTION_STATUS], [ACTION:...], [DONE]).
@@ -142,8 +168,8 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
     from finagent.storage.message_ops import save_message, get_active_conversation
     from finagent.tracing import get_tracer
 
-    mgr = _get_acp_manager()
-    router = _get_conversation_router()
+    mgr = _get_acp_manager(agent)
+    router = _get_conversation_router(agent)
 
     # Step 1: Resolve the user's active conversation
     if conversation_id is None:

@@ -162,6 +162,44 @@ class TestGetTaxFiling:
         assert len(loaded.capital_gains.equity_transactions) == 1
         assert loaded.capital_gains.equity_transactions[0]["isin"] == "INF209K01YN8"
 
+    def test_deep_round_trip_nested_models(self, user_id):
+        """Deep round-trip of the trickiest nested models — the migration safety net.
+
+        Covers section_confirmations (dict[str, SectionConfirmation] with
+        FieldJudgement list), personal_info.confirmed_sections, and house
+        property entries. Characterizes current behavior; must stay identical
+        after the dataclass→Pydantic migration.
+        """
+        from finagent.models.tax import (
+            SectionConfirmation, FieldJudgement, HousePropertyEntry,
+        )
+        filing = _sample_filing(user_id)
+        filing.personal_info.name = "Asha"
+        filing.personal_info.pan = "ABCDE1234F"
+        filing.personal_info.confirmed_sections = ["identity", "bank"]
+        filing.section_confirmations["salary"] = SectionConfirmation(
+            section="salary",
+            confirmed_at="2026-06-24T00:00:00Z",
+            judgements=[FieldJudgement(
+                field="gross_salary", verdict="matches_source", source="form_16",
+            )],
+            summary="verified vs Form 16",
+        )
+        filing.house_property.properties = [
+            HousePropertyEntry(property_type="let_out", annual_rent=300000, loan_interest=150000),
+        ]
+        save_tax_filing(filing)
+
+        loaded = get_tax_filing(user_id, "2026-27")
+        assert loaded.personal_info.pan == "ABCDE1234F"
+        assert loaded.personal_info.confirmed_sections == ["identity", "bank"]
+        sc = loaded.section_confirmations["salary"]
+        assert sc.summary == "verified vs Form 16"
+        assert sc.judgements[0].field == "gross_salary"
+        assert sc.judgements[0].verdict == "matches_source"
+        assert loaded.house_property.properties[0].annual_rent == 300000
+        assert loaded.house_property.properties[0].property_type == "let_out"
+
     def test_deductions_preserved(self, user_id):
         filing = _sample_filing(user_id)
         save_tax_filing(filing)

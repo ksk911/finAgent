@@ -109,46 +109,28 @@ def tax_filing_start(
 
     ctx.log.info("tax_filing_start: ay=%s", assessment_year)
 
-    # Check for existing filing via storage layer
-    try:
-        from finagent.storage.tax_ops import get_tax_filing, save_tax_filing
+    # Resume an in-progress filing, or start a fresh draft — via the shared service.
+    from finagent.tax import service
+    from finagent.storage.tax_ops import get_tax_filing
 
-        existing = get_tax_filing(ctx.user_id, assessment_year)
-        if existing and existing.status != "draft":
-            return {
-                "agent_summary": (
-                    f"You already have a filing in progress for AY {assessment_year} "
-                    f"(status: {existing.status}). Continue uploading documents or "
-                    f"run tax_compute when ready."
-                ),
-                "ui_data": {
-                    "assessment_year": assessment_year,
-                    "status": existing.status,
-                    "documents_needed": REQUIRED_DOCUMENTS,
-                },
-                "ui_component": "tax_filing_status",
-            }
-    except (ImportError, NotImplementedError):
-        # Storage layer not yet built — proceed with in-memory logic
-        pass
+    existing = get_tax_filing(ctx.user_id, assessment_year)
+    if existing and existing.status != "draft":
+        return {
+            "agent_summary": (
+                f"You already have a filing in progress for AY {assessment_year} "
+                f"(status: {existing.status}). Continue uploading documents or "
+                f"run tax_compute when ready."
+            ),
+            "ui_data": {
+                "assessment_year": assessment_year,
+                "status": existing.status,
+                "documents_needed": REQUIRED_DOCUMENTS,
+            },
+            "ui_component": "tax_filing_status",
+        }
 
-    # Create a new filing
-    from finagent.models.tax import TaxFiling
-
-    filing = TaxFiling(
-        user_id=ctx.user_id,
-        assessment_year=assessment_year,
-        status="draft",
-    )
-
-    # Persist if storage is available
-    try:
-        from finagent.storage.tax_ops import save_tax_filing
-        save_tax_filing(filing)
-    except (ImportError, NotImplementedError):
-        pass
-
-    ctx.log.info("tax_filing_start: created new filing for ay=%s", assessment_year)
+    service.start_filing(ctx.user_id, assessment_year)
+    ctx.log.info("tax_filing_start: filing ready for ay=%s", assessment_year)
 
     return {
         "agent_summary": (
@@ -426,84 +408,22 @@ def tax_compute(
 
     ctx.log.info("tax_compute: ay=%s", assessment_year)
 
-    # Load existing filing
-    filing = None
+    # Compute via the shared service — the SAME core the REST /tax/compute uses
+    # (P5b: agent ⊆ backend, one service, no drift). Preview mode = live
+    # comparison; the filed number is computed in "final" mode at ITR generation.
+    from finagent.tax import service
     try:
-        from finagent.storage.tax_ops import get_tax_filing
-        filing = get_tax_filing(ctx.user_id, assessment_year)
-    except (ImportError, NotImplementedError):
-        pass
-
-    if filing is None:
+        result = service.compute_filing(ctx.user_id, assessment_year, mode="preview")
+    except service.FilingNotFound:
         return _make_error_response(
             "validation_error",
             f"No tax filing found for AY {assessment_year}. "
             f"Please start a filing first with tax_filing_start.",
         )
 
-    # Step 1: Run assembler (merges parsed docs + manual inputs)
-    try:
-        from finagent.tax.assembler import assemble
-        from finagent.storage.tax_ops import list_tax_documents
-        documents = list_tax_documents(ctx.user_id, assessment_year)
-        filing = assemble(user_id=ctx.user_id, parsed_documents=documents)
-    except (ImportError, NotImplementedError):
-        ctx.log.info("tax_compute: assembler not available, using existing filing")
-
-    # Step 1b: Populate advance tax / self-assessment tax from AIS (if available)
-    try:
-        from finagent.storage.tax_ops import list_tax_documents
-        documents = list_tax_documents(ctx.user_id, assessment_year)
-        for doc in documents:
-            if doc.get("doc_type") == "ais":
-                ais_json = doc.get("extraction_json", {})
-                # AIS extraction can be: a dict with "ais_data" key,
-                # a list containing such a dict, or a flat dict
-                ais_data = None
-                if isinstance(ais_json, list) and len(ais_json) > 0:
-                    ais_data = ais_json[0].get("ais_data", ais_json[0])
-                elif isinstance(ais_json, dict):
-                    ais_data = ais_json.get("ais_data", ais_json)
-                if ais_data:
-                    if ais_data.get("advance_tax_paid", 0) > 0:
-                        filing.advance_tax_paid = float(ais_data["advance_tax_paid"])
-                    if ais_data.get("self_assessment_tax_paid", 0) > 0:
-                        filing.self_assessment_tax_paid = float(ais_data["self_assessment_tax_paid"])
-                break
-    except (ImportError, Exception) as exc:
-        ctx.log.info("tax_compute: AIS advance tax lookup skipped: %s", exc)
-
-    # Step 2: Run reconciler
-    issues = []
-    try:
-        from finagent.tax.reconciler import reconcile
-        issues = reconcile(filing)
-    except (ImportError, NotImplementedError):
-        ctx.log.info("tax_compute: reconciler not available, skipping")
-
-    # Step 3: Run regime optimizer
-    reason = "Regime comparison not available yet."
-    try:
-        from finagent.tax.regime_optimizer import compare_regimes
-        from finagent.tax.regime_optimizer import get_recommendation_reason
-        filing = compare_regimes(filing)
-        reason = get_recommendation_reason(filing)
-    except (ImportError, NotImplementedError):
-        ctx.log.info("tax_compute: regime_optimizer not available")
-    except Exception as exc:
-        ctx.log.error("tax_compute: regime_optimizer failed: %s", exc)
-        reason = "Could not compute regime comparison."
-
-    # Step 4: Determine ITR form
-    filing.determine_itr_form()
-
-    # Step 5: Persist updated filing
-    try:
-        from finagent.storage.tax_ops import save_tax_filing
-        filing.status = "computed"
-        save_tax_filing(filing)
-    except (ImportError, NotImplementedError):
-        pass
+    filing = result.filing
+    issues = result.issues
+    reason = result.reason or "Could not compute regime comparison."
 
     # Build response
     regime_comparison = _build_regime_comparison(filing)
@@ -804,109 +724,48 @@ def tax_generate_itr(
 
     ctx.log.info("tax_generate_itr: ay=%s", assessment_year)
 
-    # Load filing
-    filing = None
+    # Generate via the shared service — the SAME gate→recompute→validate→build
+    # core the REST /tax/itr-json uses (P5b). Domain exceptions → tool responses.
+    from finagent.tax import service
     try:
-        from finagent.storage.tax_ops import get_tax_filing
-        filing = get_tax_filing(ctx.user_id, assessment_year)
-    except (ImportError, NotImplementedError):
-        pass
-
-    if filing is None:
+        result = service.generate_itr(ctx.user_id, assessment_year)
+    except service.FilingNotFound:
         return _make_error_response(
             "validation_error",
-            f"No tax filing found for AY {assessment_year}. "
-            f"Please complete tax_compute first.",
+            f"No tax filing found for AY {assessment_year}. Please complete tax_compute first.",
         )
-
-    if filing.status not in ("computed", "validated", "exported"):
+    except service.NotComputed as exc:
         return _make_error_response(
             "validation_error",
-            f"Filing status is '{filing.status}'. "
-            f"Please run tax_compute first.",
+            f"Filing status is '{exc.status}'. Please run tax_compute first.",
         )
-
-    # Gate: all non-zero income/deduction sections must be verified
-    unconfirmed = filing.get_unconfirmed_sections()
-    if unconfirmed:
+    except service.UnconfirmedSections as exc:
         return _make_error_response(
             "validation_error",
-            f"Cannot generate ITR — {len(unconfirmed)} section(s) not yet verified: "
-            f"{', '.join(unconfirmed)}. "
-            f"Use tax_confirm_section to verify each section with the user first.",
+            f"Cannot generate ITR — {len(exc.sections)} section(s) not yet verified: "
+            f"{', '.join(exc.sections)}. Use tax_confirm_section to verify each first.",
         )
-
-    # Step 1: Run validation
-    validation_errors: list[str] = []
-    validation_warnings: list[str] = []
-    try:
-        from finagent.tax.engine.validator import validate_filing
-        validation_errors, validation_warnings = validate_filing(filing)
-    except (ImportError, NotImplementedError):
-        # Validator not built — basic checks only
-        if filing.salary.gross_salary <= 0:
-            validation_errors.append(
-                "Gross salary is zero — Form 16 may not be parsed."
-            )
-        ctx.log.info("tax_generate_itr: validator not available")
-
-    # Block if errors exist
-    if validation_errors:
-        ctx.log.info("tax_generate_itr: blocked — %d errors", len(validation_errors))
+    except service.ValidationFailed as exc:
+        ctx.log.info("tax_generate_itr: blocked — %d errors", len(exc.errors))
         return {
             "agent_summary": (
-                f"Cannot generate ITR — {len(validation_errors)} validation "
-                f"error(s) must be resolved:\n"
-                + "\n".join(f"• {e}" for e in validation_errors)
+                f"Cannot generate ITR — {len(exc.errors)} validation error(s) must be resolved:\n"
+                + "\n".join(f"• {e}" for e in exc.errors)
             ),
             "ui_data": {
                 "assessment_year": assessment_year,
                 "status": "validation_failed",
-                "errors": validation_errors,
-                "warnings": validation_warnings,
+                "errors": exc.errors,
             },
             "ui_component": "tax_validation_errors",
         }
+    except service.ITRBuildError as exc:
+        ctx.log.error("tax_generate_itr: builder failed: %s", exc.detail)
+        return _make_error_response("tool_error", str(exc))
 
-    # Step 2: Generate ITR JSON
-    itr_json = None
-    if filing.itr_form is None:
-        # Auto-determine if not yet set
-        filing.determine_itr_form()
-    itr_form = filing.itr_form.value
-
-    try:
-        if filing.itr_form.value == "ITR-1":
-            from finagent.tax.engine.itr1_builder import build_itr1_json
-            itr_json = build_itr1_json(filing)
-        else:
-            from finagent.tax.engine.itr2_builder import build_itr2_json
-            itr_json = build_itr2_json(filing)
-    except (ImportError, NotImplementedError):
-        ctx.log.info("tax_generate_itr: ITR builder not available yet")
-        itr_json = {
-            "status": "builder_not_implemented",
-            "message": f"{itr_form} builder available in Phase 3b.",
-            "assessment_year": assessment_year,
-            "itr_form": itr_form,
-        }
-    except Exception as exc:
-        ctx.log.error("tax_generate_itr: builder failed: %s", exc)
-        return _make_error_response(
-            "tool_error",
-            f"Failed to generate {itr_form} JSON: {str(exc)}",
-        )
-
-    # Step 3: Persist and update status
-    try:
-        from finagent.storage.tax_ops import save_tax_filing
-        filing.itr_json = itr_json
-        filing.status = "exported"
-        save_tax_filing(filing)
-    except (ImportError, NotImplementedError):
-        pass
-
-    download_path = f"/tax/itr-json/{assessment_year}"
+    itr_form = result.itr_form
+    validation_warnings = result.warnings
+    download_path = result.download_path
     ctx.log.info("tax_generate_itr: success — form=%s", itr_form)
 
     return {
@@ -985,35 +844,11 @@ def tax_get_source_data(
 
     ctx.log.info("tax_get_source_data: ay=%s", assessment_year)
 
-    try:
-        from finagent.storage.tax_ops import list_tax_documents
-        documents = list_tax_documents(ctx.user_id, assessment_year)
-    except (ImportError, NotImplementedError):
-        return _make_error_response(
-            "tool_error", "Storage layer not available."
-        )
-
-    form16_data = None
-    ais_data = None
-    form16_filename = None
-    ais_filename = None
-    other_docs = []
-
-    # Get most recent of each type
-    for doc in sorted(documents, key=lambda d: d.get("uploaded_at", ""), reverse=True):
-        if doc["doc_type"] == "form16" and form16_data is None:
-            form16_data = doc.get("extraction_json")
-            form16_filename = doc.get("filename")
-        elif doc["doc_type"] == "ais" and ais_data is None:
-            ais_data = doc.get("extraction_json")
-            ais_filename = doc.get("filename")
-        elif doc["doc_type"] == "other":
-            other_docs.append({
-                "id": doc["id"],
-                "filename": doc["filename"],
-                "uploaded_at": doc.get("uploaded_at"),
-                "parsed": doc.get("extraction_json"),
-            })
+    # Read raw SOURCE via the shared service (same as REST /tax/source-data).
+    from finagent.tax import service
+    sd = service.get_source_data(ctx.user_id, assessment_year)
+    form16_data, ais_data, other_docs = sd.form16, sd.ais, sd.other
+    form16_filename, ais_filename = sd.form16_filename, sd.ais_filename
 
     if not form16_data and not ais_data and not other_docs:
         return _make_error_response(
@@ -1053,6 +888,40 @@ def tax_get_source_data(
             "ais": ais_data is not None,
             "other_count": len(other_docs),
         },
+    }
+
+
+# ---------------------------------------------------------------------------
+# Tool: tax_get_schema  (full data schema + how-to-edit; P6)
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool(
+    description=(
+        "Read the full tax data schema: every section, its fields with current "
+        "values, editable vs read-only, confirmed status, and HOW to edit each "
+        "(which tool). USE THIS to learn what you can read/write before reconciling. "
+        "Pass `section` to scope to one section (salary, interest, capgains, "
+        "deductions, tds, house, dividends, crypto, freelance, winnings)."
+    )
+)
+def tax_get_schema(user_id: int, assessment_year: str = "2026-27", section: str | None = None) -> dict:
+    """Expose the tax filing schema + current values + how-to-edit map."""
+    try:
+        ctx = resolve_context_from_env(user_id=user_id)
+    except RuntimeError as exc:
+        log.warning("tax_get_schema auth FAILED: %s", str(exc))
+        return _make_error_response("auth_error", str(exc))
+
+    from finagent.tax import schema as tax_schema
+    from finagent.storage.tax_ops import get_tax_filing
+
+    filing = get_tax_filing(ctx.user_id, assessment_year)
+    data = tax_schema.describe_section(filing, section) if section else tax_schema.describe_schema(filing)
+    return {
+        "agent_summary": f"Tax schema ({section or 'all sections'}) for AY {assessment_year}.",
+        "ui_data": data,
+        "ui_component": "tax_schema",
     }
 
 
@@ -1110,15 +979,8 @@ def tax_confirm_section(
     - summary: One-line summary of the verification outcome.
     - assessment_year: The assessment year (default "2026-27").
     """
-    from datetime import datetime, timezone
-    from finagent.models.tax import (
-        CONFIRMABLE_SECTIONS,
-        VALID_VERDICTS,
-        VALID_SOURCES,
-        FieldJudgement,
-        SectionConfirmation,
-        get_non_zero_fields_for_section,
-    )
+    from pydantic import ValidationError
+    from finagent.tax.contracts import SectionConfirmInput
 
     # Authenticate
     try:
@@ -1129,107 +991,36 @@ def tax_confirm_section(
 
     ctx.log.info("tax_confirm_section: section=%s, ay=%s", section, assessment_year)
 
-    # Validate section ID
-    if section not in CONFIRMABLE_SECTIONS:
-        return _make_error_response(
-            "validation_error",
-            f"Invalid section '{section}'. "
-            f"Must be one of: {', '.join(CONFIRMABLE_SECTIONS)}",
-        )
-
-    # Validate summary
-    if not summary or not summary.strip():
-        return _make_error_response(
-            "validation_error",
-            "summary is required — provide a one-line description of the verification outcome.",
-        )
-
-    # Validate judgements format
-    if not judgements or not isinstance(judgements, list):
-        return _make_error_response(
-            "validation_error",
-            "judgements must be a non-empty list of field judgement dicts.",
-        )
-
-    parsed_judgements: list[FieldJudgement] = []
-    for i, j in enumerate(judgements):
-        if not isinstance(j, dict):
-            return _make_error_response(
-                "validation_error",
-                f"judgements[{i}] must be a dict with keys: field, verdict, source, note.",
-            )
-        if "field" not in j or "verdict" not in j:
-            return _make_error_response(
-                "validation_error",
-                f"judgements[{i}] missing required key 'field' or 'verdict'.",
-            )
-        verdict = j["verdict"]
-        if verdict not in VALID_VERDICTS:
-            return _make_error_response(
-                "validation_error",
-                f"judgements[{i}].verdict '{verdict}' invalid. "
-                f"Must be one of: {', '.join(VALID_VERDICTS)}",
-            )
-        source = j.get("source", "")
-        if source and source not in VALID_SOURCES:
-            return _make_error_response(
-                "validation_error",
-                f"judgements[{i}].source '{source}' invalid. "
-                f"Must be one of: {', '.join(VALID_SOURCES)}",
-            )
-        note = j.get("note", "")
-        if verdict in ("flagged", "calculated") and not note.strip():
-            return _make_error_response(
-                "validation_error",
-                f"judgements[{i}]: verdict '{verdict}' requires a non-empty note "
-                f"explaining the reasoning.",
-            )
-        parsed_judgements.append(FieldJudgement(
-            field=j["field"],
-            verdict=verdict,
-            source=source,
-            note=note,
-        ))
-
-    # Load filing
+    # Validate the input shape at the boundary via the Pydantic contract —
+    # replaces the hand-rolled section/summary/judgement checks (single source
+    # of truth: SECTION/VERDICT/SOURCE rules live in tax/contracts.py).
     try:
-        from finagent.storage.tax_ops import get_tax_filing, save_tax_filing
-        filing = get_tax_filing(ctx.user_id, assessment_year)
-    except (ImportError, NotImplementedError):
-        return _make_error_response(
-            "tool_error",
-            "Storage module not available.",
+        confirmed_input = SectionConfirmInput(
+            section=section, judgements=judgements, summary=summary
         )
+    except ValidationError as exc:
+        return _make_error_response("validation_error", _format_validation_error(exc))
 
-    if filing is None:
+    section = confirmed_input.section
+    summary = confirmed_input.summary
+
+    # Coverage check (every non-zero field judged) + persist via the shared
+    # service — the SAME path the tax server's tax_confirm_section uses.
+    from finagent.tax import service
+    try:
+        filing = service.confirm_section(ctx.user_id, assessment_year, confirmed_input)
+    except service.FilingNotFound:
         return _make_error_response(
             "validation_error",
             f"No tax filing found for AY {assessment_year}. "
             f"Start a filing with tax_filing_start first.",
         )
-
-    # Validate coverage: every non-zero field must have a judgement
-    required_fields = get_non_zero_fields_for_section(filing, section)
-    judged_fields = {j.field for j in parsed_judgements}
-    missing_fields = [f for f in required_fields if f not in judged_fields]
-
-    if missing_fields:
+    except service.ValidationFailed as exc:
         return _make_error_response(
             "validation_error",
-            f"Missing judgements for non-zero fields: {', '.join(missing_fields)}. "
-            f"Every non-zero field in the '{section}' section must have a judgement entry.",
+            "; ".join(exc.errors)
+            + f" Every non-zero field in the '{section}' section must have a judgement entry.",
         )
-
-    # Create confirmation and save
-    confirmation = SectionConfirmation(
-        section=section,
-        confirmed_at=datetime.now(timezone.utc).isoformat(),
-        judgements=parsed_judgements,
-        summary=summary.strip(),
-    )
-
-    filing.section_confirmations[section] = confirmation
-    save_tax_filing(filing)
 
     # Report status
     total_sections = len(filing.get_non_zero_sections())
@@ -1253,8 +1044,8 @@ def tax_confirm_section(
             "assessment_year": assessment_year,
             "section": section,
             "status": "confirmed",
-            "confirmed_at": confirmation.confirmed_at,
-            "judgement_count": len(parsed_judgements),
+            "confirmed_at": filing.section_confirmations[section].confirmed_at,
+            "judgement_count": len(confirmed_input.judgements),
             "summary": summary.strip(),
             "progress": {
                 "confirmed": confirmed_count,
@@ -1273,6 +1064,16 @@ def tax_confirm_section(
 # ---------------------------------------------------------------------------
 # Private helpers
 # ---------------------------------------------------------------------------
+
+
+def _format_validation_error(exc) -> str:
+    """Render a Pydantic ValidationError into one concise, agent-facing line."""
+    parts = []
+    for e in exc.errors():
+        loc = ".".join(str(x) for x in e.get("loc", ()))
+        msg = e.get("msg", "invalid")
+        parts.append(f"{loc}: {msg}" if loc else msg)
+    return "; ".join(parts) or "invalid input"
 
 
 def _unconfirm_for_input_type(filing, input_type: str) -> None:

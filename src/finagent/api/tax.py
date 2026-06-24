@@ -37,9 +37,12 @@ _tax_registry.register(AISConnector())
 
 
 def _serialize(obj: Any) -> Any:
-    """Recursively serialize dataclasses/enums to JSON-safe dicts."""
+    """Recursively serialize Pydantic models / dataclasses / enums to JSON-safe dicts."""
+    from pydantic import BaseModel
     if obj is None:
         return None
+    if isinstance(obj, BaseModel):
+        return obj.model_dump(mode="json")
     if isinstance(obj, Enum):
         return obj.value
     if dataclasses.is_dataclass(obj):
@@ -243,30 +246,13 @@ async def tax_source_data(ay: str, user_id: int = Depends(require_auth)):
     documents — not the reconciled final data. The agent reads these to
     extract income, deductions, and capital gains for tax computation.
     """
-    documents = list_tax_documents(user_id, ay)
-
-    form16_data = None
-    ais_data = None
-    other_docs = []
-
-    for doc in sorted(documents, key=lambda d: d.get("uploaded_at", ""), reverse=True):
-        if doc["doc_type"] == "form16" and form16_data is None:
-            form16_data = doc.get("extraction_json")
-        elif doc["doc_type"] == "ais" and ais_data is None:
-            ais_data = doc.get("extraction_json")
-        elif doc["doc_type"] == "other":
-            other_docs.append({
-                "id": doc["id"],
-                "filename": doc["filename"],
-                "uploaded_at": doc.get("uploaded_at"),
-                "parsed": doc.get("extraction_json"),
-            })
-
+    from finagent.tax import service
+    sd = service.get_source_data(user_id, ay)
     return JSONResponse({
         "status": "ok",
-        "form16": form16_data,
-        "ais": ais_data,
-        "other": other_docs,
+        "form16": sd.form16,
+        "ais": sd.ais,
+        "other": sd.other,
     })
 
 
@@ -318,77 +304,22 @@ async def tax_documents(ay: str, user_id: int = Depends(require_auth)):
 
 @router.post("/tax/compute/{ay}")
 async def tax_compute(ay: str, user_id: int = Depends(require_auth)):
-    """Run assembler + reconciler + regime optimizer. Return comparison."""
-    filing = get_tax_filing(user_id, ay)
-    if filing is None:
+    """Run assembler + reconciler + regime optimizer. Return comparison.
+
+    Thin adapter over the shared service (the SAME core the MCP tax_compute tool
+    uses) — preview mode for the live comparison.
+    """
+    from finagent.tax import service
+    try:
+        result = service.compute_filing(user_id, ay, mode="preview")
+    except service.FilingNotFound:
         raise HTTPException(status_code=404, detail=f"No tax filing found for AY {ay}")
-
-    # Try assembler (may not be implemented yet)
-    try:
-        from finagent.tax.assembler import assemble
-
-        documents = list_tax_documents(user_id, ay)
-        parsed_docs = [doc.get("extraction_json", {}) for doc in documents]
-        filing = assemble(user_id, parsed_docs)
-    except NotImplementedError:
-        log.info("Assembler not yet implemented — proceeding with existing filing data")
     except Exception as e:
-        log.warning(f"Assembler failed: {e}")
-
-    # Populate advance tax / self-assessment tax from AIS
-    try:
-        documents = list_tax_documents(user_id, ay)
-        for doc in documents:
-            if doc.get("doc_type") == "ais":
-                ais_json = doc.get("extraction_json", {})
-                # AIS extraction can be: a dict with "ais_data" key,
-                # a list containing such a dict, or a flat dict
-                ais_data = None
-                if isinstance(ais_json, list) and len(ais_json) > 0:
-                    ais_data = ais_json[0].get("ais_data", ais_json[0])
-                elif isinstance(ais_json, dict):
-                    ais_data = ais_json.get("ais_data", ais_json)
-                if ais_data:
-                    if ais_data.get("advance_tax_paid", 0) > 0:
-                        filing.advance_tax_paid = float(ais_data["advance_tax_paid"])
-                    if ais_data.get("self_assessment_tax_paid", 0) > 0:
-                        filing.self_assessment_tax_paid = float(ais_data["self_assessment_tax_paid"])
-                break
-    except Exception as e:
-        log.info(f"AIS advance tax lookup skipped: {e}")
-
-    # Try reconciler (may not be implemented yet)
-    issues = []
-    try:
-        from finagent.tax.reconciler import reconcile
-
-        issues = reconcile(filing)
-        filing.validation_warnings = [
-            issue.message for issue in issues if issue.severity.value == "warning"
-        ]
-        filing.validation_errors = [
-            issue.message for issue in issues if issue.severity.value == "error"
-        ]
-    except NotImplementedError:
-        log.info("Reconciler not yet implemented — skipping reconciliation")
-    except Exception as e:
-        log.warning(f"Reconciler failed: {e}")
-
-    # Regime optimizer (implemented)
-    try:
-        filing = compare_regimes(filing)
-        filing.determine_itr_form()
-        filing.status = "computed"
-        save_tax_filing(filing)
-    except Exception as e:
-        log.error(f"Regime optimizer failed: {e}\n{traceback.format_exc()}")
+        log.error(f"Tax computation failed: {e}\n{traceback.format_exc()}")
         raise HTTPException(status_code=500, detail=f"Tax computation failed: {str(e)}")
 
-    reason = ""
-    try:
-        reason = get_recommendation_reason(filing)
-    except Exception:
-        pass
+    filing = result.filing
+    reason = result.reason
 
     comparison = {
         "old_regime": _serialize(filing.old_regime),
@@ -407,111 +338,39 @@ async def tax_compute(ay: str, user_id: int = Depends(require_auth)):
 @router.get("/tax/itr-json/{ay}")
 async def tax_itr_json(ay: str, user_id: int = Depends(require_auth)):
     """Download ITR JSON. Generates on-demand if filing is computed but JSON not yet built."""
-    filing = get_tax_filing(user_id, ay)
-    if filing is None:
+    # Generate via the shared service — the SAME gate→recompute→validate→build
+    # core the MCP tax_generate_itr tool uses (P5b). Domain exceptions → HTTP.
+    from finagent.tax import service
+    try:
+        result = service.generate_itr(user_id, ay)
+    except service.FilingNotFound:
         raise HTTPException(status_code=404, detail=f"No tax filing found for AY {ay}")
-
-    # Gate: personal info sections must be confirmed before export
-    required_sections = {"identity", "address", "bank"}
-    confirmed = set(filing.personal_info.confirmed_sections)
-    missing = required_sections - confirmed
-    if missing:
+    except service.NotComputed as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Filing status is '{exc.status}'. Run /tax/compute first before exporting.",
+        )
+    except service.UnconfirmedSections as exc:
         raise HTTPException(
             status_code=400,
             detail={
-                "message": "Cannot export ITR JSON — personal info sections not confirmed",
-                "missing_sections": sorted(missing),
-                "hint": "Please confirm your identity, address, and bank details in the Personal Info tab before downloading.",
+                "message": "Cannot export ITR JSON — sections not yet verified",
+                "unconfirmed_sections": exc.sections,
+                "hint": "Verify income/deduction sections (Verify with Arth) and personal "
+                        "info (identity, address, bank) before downloading.",
             },
         )
-
-    # Gate: all non-zero income/deduction sections must be verified by Arth
-    unconfirmed_income = filing.get_unconfirmed_sections()
-    if unconfirmed_income:
+    except service.ValidationFailed as exc:
         raise HTTPException(
             status_code=400,
-            detail={
-                "message": "Cannot export ITR JSON — income/deduction sections not verified by Arth",
-                "unconfirmed_sections": unconfirmed_income,
-                "hint": "Click 'Verify with Arth' on each section or ask Arth to verify your income and deductions before downloading.",
-            },
+            detail={"message": "Cannot export ITR JSON — validation errors exist", "errors": exc.errors},
         )
-
-    if filing.validation_errors:
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "message": "Cannot export ITR JSON — validation errors exist",
-                "errors": filing.validation_errors,
-            },
-        )
-
-    # If filing is computed but ITR JSON hasn't been generated yet, build it now
-    if filing.itr_json is None:
-        if filing.status not in ("computed", "validated", "exported"):
-            raise HTTPException(
-                status_code=400,
-                detail=f"Filing status is '{filing.status}'. Run /tax/compute first to compute taxes before exporting.",
-            )
-
-        # Run validation
-        validation_errors: list[str] = []
-        try:
-            from finagent.tax.engine.validator import validate_filing
-            validation_errors, _ = validate_filing(filing)
-        except (ImportError, NotImplementedError):
-            # Validator not built — basic checks only
-            if filing.salary.gross_salary <= 0:
-                validation_errors.append(
-                    "Gross salary is zero — Form 16 may not be parsed."
-                )
-
-        if validation_errors:
-            raise HTTPException(
-                status_code=400,
-                detail={
-                    "message": "Cannot export ITR JSON — validation errors exist",
-                    "errors": validation_errors,
-                },
-            )
-
-        # Generate ITR JSON
-        itr_json = None
-        if filing.itr_form is None:
-            raise HTTPException(
-                status_code=400,
-                detail="ITR form type has not been determined yet. The agent must confirm whether ITR-1 or ITR-2 applies before export.",
-            )
-        itr_form = filing.itr_form.value
-        try:
-            if filing.itr_form.value == "ITR-1":
-                from finagent.tax.engine.itr1_builder import build_itr1_json
-                itr_json = build_itr1_json(filing)
-            else:
-                from finagent.tax.engine.itr2_builder import build_itr2_json
-                itr_json = build_itr2_json(filing)
-        except (ImportError, NotImplementedError):
-            # Builder not available yet — generate a placeholder
-            itr_json = {
-                "status": "builder_not_implemented",
-                "message": f"{itr_form} builder available in Phase 3b.",
-                "assessment_year": ay,
-                "itr_form": itr_form,
-            }
-        except Exception as e:
-            log.error(f"ITR builder failed: {e}\n{traceback.format_exc()}")
-            raise HTTPException(
-                status_code=500,
-                detail=f"Failed to generate {itr_form} JSON: {str(e)}",
-            )
-
-        # Persist
-        filing.itr_json = itr_json
-        filing.status = "exported"
-        save_tax_filing(filing)
+    except service.ITRBuildError as exc:
+        log.error("ITR builder failed: %s", exc.detail)
+        raise HTTPException(status_code=500, detail=str(exc))
 
     return JSONResponse(
-        content=filing.itr_json,
+        content=result.itr_json,
         media_type="application/json",
         headers={"Content-Disposition": f'attachment; filename="ITR_{ay}.json"'},
     )
@@ -1042,12 +901,13 @@ def _extract_confidence(parsed_objects: list) -> float:
 
 
 def _apply_form16_to_filing(user_id: int, assessment_year: str, parsed_objects: list) -> None:
-    """Update the TaxFiling with salary and deductions from parsed Form 16 data.
+    """Apply parsed Form 16 data to the TaxFiling at upload time.
 
-    Acts as a lightweight assembler — directly applies Form16Result data to the filing.
-    This bridges the gap until the full assembler (task 5.2) is implemented.
+    Thin adapter: filter connector results, load the filing, delegate the merge
+    to the canonical assembler (``finagent.tax.io.apply_form16``), and persist.
     """
     from finagent.connectors.form16 import Form16Result
+    from finagent.tax.io import apply_form16
 
     form16_results = [obj for obj in parsed_objects if isinstance(obj, Form16Result)]
     if not form16_results:
@@ -1057,12 +917,9 @@ def _apply_form16_to_filing(user_id: int, assessment_year: str, parsed_objects: 
     if filing is None:
         return
 
-    # Use the best extraction (highest confidence)
-    best = max(form16_results, key=lambda r: r.confidence)
-
-    filing.salary = best.salary
-    filing.deductions = best.deductions
+    apply_form16(filing, form16_results)
     save_tax_filing(filing)
+    best = max(form16_results, key=lambda r: r.confidence)
     log.info(
         f"Applied Form 16 data to filing: employer={best.salary.employer_name}, "
         f"gross_salary=₹{best.salary.gross_salary:,.0f}"

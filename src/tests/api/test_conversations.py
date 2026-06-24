@@ -215,7 +215,7 @@ class TestACPChatStream:
 
     def test_acp_path_is_only_path(self, client, dev_cookies, seed_user):
         """After Milestone D cutover, ACP is the only chat path (no legacy fallback)."""
-        async def mock_acp_turn(user_id, query, conversation_id=None):
+        async def mock_acp_turn(user_id, query, conversation_id=None, agent=None):
             yield "ACP response"
             yield "[DONE]"
 
@@ -230,7 +230,7 @@ class TestACPChatStream:
 
     def test_acp_path_streams_events(self, client, dev_cookies, seed_user):
         """The ACP path runs and streams SSE events."""
-        async def mock_acp_turn(user_id, query, conversation_id=None):
+        async def mock_acp_turn(user_id, query, conversation_id=None, agent=None):
             yield "[ACTION_STATUS] Analyzing..."
             yield "Here is my response about your query."
             yield "[DONE]"
@@ -249,7 +249,7 @@ class TestACPChatStream:
 
     def test_acp_chat_non_stream(self, client, dev_cookies, seed_user, monkeypatch):
         """POST /chat collects text and returns JSON via ACP path."""
-        async def mock_acp_turn(user_id, query, conversation_id=None):
+        async def mock_acp_turn(user_id, query, conversation_id=None, agent=None):
             yield "Hello "
             yield "world!"
             yield "[DONE]"
@@ -307,8 +307,9 @@ class TestACPMessagePersistence:
         )
 
         # Patch the getter functions so _acp_turn uses our mocks
-        monkeypatch.setattr(chat_mod, "_get_acp_manager", lambda: mock_mgr)
-        monkeypatch.setattr(chat_mod, "_get_conversation_router", lambda: mock_router)
+        # (signatures accept the per-request `agent` arg the getters now take)
+        monkeypatch.setattr(chat_mod, "_get_acp_manager", lambda agent=None: mock_mgr)
+        monkeypatch.setattr(chat_mod, "_get_conversation_router", lambda agent=None: mock_router)
 
         resp = client.post(
             "/chat/stream",

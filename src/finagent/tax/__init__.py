@@ -1,14 +1,15 @@
-"""Tax computation and filing package for Arth's digital CA.
+"""Tax package for Arth's digital CA — layered by concern.
 
-Modules:
-    assembler — Merges all data sources into a TaxFiling.
-    regime_optimizer — Compares old vs new regime, recommends optimal.
-    reconciler — Cross-references documents, flags discrepancies.
-    engine.calculator — Slab-based tax computation logic.
+Layers (see ARCHITECTURE.md):
+    io/             SOURCE → working filing (assembler)
+    reconcile/      discrepancy detection (advisory)
+    compute_engine/ deterministic, confirmed-input-only tax engine + gate
+    optimize/       regime selection
+    output/         ITR JSON serialization
+    validate/       pre-export checks
+    schema.py       full data schema + how-to-edit (one source of truth)
+
+Importers reference the specific submodule they need (e.g.
+``finagent.tax.compute_engine``); the package root intentionally re-exports
+nothing, so layer subpackages never collide with top-level names.
 """
-
-from finagent.tax.assembler import assemble
-from finagent.tax.regime_optimizer import compare_regimes
-from finagent.tax.reconciler import reconcile
-
-__all__ = ["assemble", "compare_regimes", "reconcile"]

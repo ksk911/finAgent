@@ -7,10 +7,11 @@ results in lower total tax liability for the user.
 from __future__ import annotations
 
 from finagent.models.tax import TaxFiling, TaxRegime
+from finagent.tax.compute_engine.gate import Mode, gated
 from finagent.tax.engine.calculator import compute_tax, load_slabs
 
 
-def compare_regimes(filing: TaxFiling) -> TaxFiling:
+def compare_regimes(filing: TaxFiling, mode: Mode = "preview") -> TaxFiling:
     """Compute tax under both regimes and set recommendation.
 
     Runs the tax engine for old regime (with Chapter VI-A deductions) and
@@ -19,11 +20,19 @@ def compare_regimes(filing: TaxFiling) -> TaxFiling:
 
     Args:
         filing: A TaxFiling with income and deduction data populated.
+        mode: ``"preview"`` (default) computes on the working layer as-is —
+            for the live regime comparison during reconciliation. ``"final"``
+            requires every non-zero section to be confirmed and raises
+            ``UnconfirmedDataError`` otherwise — use when producing the filed
+            return. The filed tax number must only come from confirmed data.
 
     Returns:
         The same TaxFiling with old_regime, new_regime, recommended_regime,
         and savings_from_recommendation fields populated.
     """
+    # Confirmed-data gate: no-op in preview, raises in final if unconfirmed.
+    gated(filing, mode)
+
     slabs = load_slabs(filing.assessment_year)
 
     old_computation = compute_tax(filing, TaxRegime.OLD, slabs)

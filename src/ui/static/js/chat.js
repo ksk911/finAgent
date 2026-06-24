@@ -296,6 +296,8 @@
         const fd = new FormData();
         fd.append('query', q);
         if (window._activeConversationId) fd.append('conversation_id', window._activeConversationId);
+        // Per-surface agent: the Tax tab sets window._chatAgent = 'arth-tax'.
+        if (window._chatAgent) fd.append('agent', window._chatAgent);
         const res = await fetch('/chat/stream', { method: 'POST', body: fd });
         const reader = res.body.getReader();
         const decoder = new TextDecoder();

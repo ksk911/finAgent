@@ -29,6 +29,7 @@ from finagent.mcp_server.tools.tax_tools import (
     tax_check_deductions,
     tax_generate_itr,
     tax_confirm_section,
+    tax_get_schema,
 )
 
 
@@ -63,6 +64,13 @@ def _confirm_all_sections(user_id: int = USER_ID, ay: str = AY):
             summary=f"Test confirmation for {section}.",
             assessment_year=ay,
         )
+
+    # Personal info (PAN/address/bank) now joins the same confirmed-data gate.
+    from finagent.storage.tax_ops import get_tax_filing as _get, save_tax_filing as _save
+    filing = _get(user_id, ay)
+    if filing:
+        filing.personal_info.confirmed_sections = ["identity", "address", "bank"]
+        _save(filing)
 
 
 @pytest.fixture(autouse=True)
@@ -368,6 +376,61 @@ class TestTaxParseDocument:
         result = tax_parse_document(user_id=-1, file_path="/tmp/x.pdf")
         assert result["error"] is True
         assert result["error_type"] == "auth_error"
+
+
+# ---------------------------------------------------------------------------
+# Tool 8: tax_confirm_section — Pydantic-validated inputs (Stage 2)
+# ---------------------------------------------------------------------------
+
+
+class TestTaxConfirmSectionValidation:
+    """Boundary validation now runs through SectionConfirmInput (tax/contracts.py)."""
+
+    def _j(self):
+        return [{"field": "gross_salary", "verdict": "matches_source", "source": "form_16"}]
+
+    def test_rejects_unknown_section(self):
+        r = tax_confirm_section(user_id=USER_ID, section="bogus", judgements=self._j(), summary="x")
+        assert r["error"] is True and r["error_type"] == "validation_error"
+
+    def test_rejects_bad_verdict(self):
+        r = tax_confirm_section(
+            user_id=USER_ID, section="salary",
+            judgements=[{"field": "gross_salary", "verdict": "nope"}], summary="x",
+        )
+        assert r["error"] is True and r["error_type"] == "validation_error"
+
+    def test_rejects_flagged_without_note(self):
+        r = tax_confirm_section(
+            user_id=USER_ID, section="salary",
+            judgements=[{"field": "gross_salary", "verdict": "flagged"}], summary="x",
+        )
+        assert r["error"] is True and r["error_type"] == "validation_error"
+
+    def test_rejects_empty_summary(self):
+        r = tax_confirm_section(user_id=USER_ID, section="salary", judgements=self._j(), summary="   ")
+        assert r["error"] is True and r["error_type"] == "validation_error"
+
+
+# ---------------------------------------------------------------------------
+# Tool: tax_get_schema (P6 — schema awareness on the main server)
+# ---------------------------------------------------------------------------
+
+
+class TestTaxGetSchema:
+    def test_returns_full_schema(self):
+        r = tax_get_schema(user_id=USER_ID, assessment_year=AY)
+        assert r["ui_component"] == "tax_schema"
+        ids = {s["section"] for s in r["ui_data"]["sections"]}
+        assert {"salary", "interest", "capgains", "deductions", "tds"} <= ids
+
+    def test_scoped_to_one_section(self):
+        r = tax_get_schema(user_id=USER_ID, assessment_year=AY, section="salary")
+        assert r["ui_data"]["section"] == "salary"
+
+    def test_auth_rejected(self):
+        r = tax_get_schema(user_id=-1)
+        assert r["error"] is True and r["error_type"] == "auth_error"
 
 
 # ---------------------------------------------------------------------------

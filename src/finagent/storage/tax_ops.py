@@ -2,31 +2,11 @@
 
 Persists TaxFiling and uploaded document metadata per user per assessment year.
 """
-import dataclasses
 import logging
-from enum import Enum
 
 from sqlalchemy import select, update
 
-from finagent.models.tax import (
-    TaxFiling,
-    TaxRegime,
-    ITRForm,
-    SalaryIncome,
-    CapitalGains,
-    OtherIncome,
-    InterestIncome,
-    DividendIncome,
-    WinningsIncome,
-    CryptoIncome,
-    FreelanceIncome,
-    HouseProperty,
-    Deductions,
-    TaxComputation,
-    PersonalInfo,
-    SectionConfirmation,
-    FieldJudgement,
-)
+from finagent.models.tax import TaxFiling
 from finagent.storage.database import get_session
 from finagent.storage.models import TaxFilingRecord, TaxDocumentRecord
 
@@ -39,133 +19,21 @@ log = logging.getLogger("finagent.storage")
 
 
 def _serialize_filing(filing: TaxFiling) -> dict:
-    """Convert a TaxFiling dataclass to a JSON-serializable dict."""
+    """Serialize a TaxFiling to a JSON-safe dict.
 
-    def _to_dict(obj):
-        if obj is None:
-            return None
-        if isinstance(obj, Enum):
-            return obj.value
-        if dataclasses.is_dataclass(obj):
-            result = {}
-            for f in dataclasses.fields(obj):
-                val = getattr(obj, f.name)
-                result[f.name] = _to_dict(val)
-            return result
-        if isinstance(obj, list):
-            return [_to_dict(item) for item in obj]
-        if isinstance(obj, dict):
-            return {k: _to_dict(v) for k, v in obj.items()}
-        return obj
-
-    return _to_dict(filing)
+    Pydantic handles nesting, enums (→ their value), and lists/dicts. Replaces
+    the former hand-rolled recursive walker.
+    """
+    return filing.model_dump(mode="json")
 
 
 def _deserialize_filing(data: dict) -> TaxFiling:
-    """Reconstruct a TaxFiling dataclass from a persisted dict."""
+    """Reconstruct a TaxFiling from a persisted dict.
 
-    def _build_dataclass(cls, d):
-        if d is None:
-            return None
-        kwargs = {}
-        for f in dataclasses.fields(cls):
-            val = d.get(f.name)
-            if val is None:
-                # Use default from the dataclass
-                continue
-            # Handle nested dataclasses
-            if f.type in (SalaryIncome, CapitalGains, OtherIncome, Deductions, PersonalInfo,
-                          InterestIncome, DividendIncome, WinningsIncome, CryptoIncome,
-                          FreelanceIncome, HouseProperty):
-                kwargs[f.name] = _build_dataclass(f.type, val)
-            elif f.type == TaxComputation:
-                kwargs[f.name] = _build_tax_computation(val)
-            elif f.type == "TaxComputation | None":
-                kwargs[f.name] = _build_tax_computation(val) if val else None
-            else:
-                kwargs[f.name] = val
-        return cls(**kwargs)
-
-    def _build_tax_computation(d: dict | None) -> TaxComputation | None:
-        if d is None:
-            return None
-        kwargs = {}
-        for f in dataclasses.fields(TaxComputation):
-            val = d.get(f.name)
-            if val is None:
-                continue
-            if f.name == "regime":
-                kwargs[f.name] = TaxRegime(val)
-            else:
-                kwargs[f.name] = val
-        return TaxComputation(**kwargs)
-
-    # Top-level fields
-    kwargs = {}
-    for f in dataclasses.fields(TaxFiling):
-        val = data.get(f.name)
-        if val is None:
-            continue
-        if f.name == "personal_info":
-            kwargs[f.name] = _build_dataclass(PersonalInfo, val)
-        elif f.name == "salary":
-            kwargs[f.name] = _build_dataclass(SalaryIncome, val)
-        elif f.name == "capital_gains":
-            kwargs[f.name] = _build_dataclass(CapitalGains, val)
-        elif f.name == "other_income":
-            kwargs[f.name] = _build_dataclass(OtherIncome, val)
-        elif f.name == "interest_income":
-            kwargs[f.name] = _build_dataclass(InterestIncome, val)
-        elif f.name == "dividend_income":
-            kwargs[f.name] = _build_dataclass(DividendIncome, val)
-        elif f.name == "winnings_income":
-            kwargs[f.name] = _build_dataclass(WinningsIncome, val)
-        elif f.name == "crypto_income":
-            kwargs[f.name] = _build_dataclass(CryptoIncome, val)
-        elif f.name == "freelance_income":
-            kwargs[f.name] = _build_dataclass(FreelanceIncome, val)
-        elif f.name == "house_property":
-            # Special handling: HouseProperty contains list of HousePropertyEntry
-            if val and isinstance(val, dict):
-                hp = HouseProperty()
-                props = val.get("properties", [])
-                if props:
-                    from finagent.models.tax import HousePropertyEntry
-                    hp.properties = [HousePropertyEntry(**p) if isinstance(p, dict) else p for p in props]
-                kwargs[f.name] = hp
-            else:
-                kwargs[f.name] = HouseProperty()
-        elif f.name == "deductions":
-            kwargs[f.name] = _build_dataclass(Deductions, val)
-        elif f.name == "old_regime":
-            kwargs[f.name] = _build_tax_computation(val)
-        elif f.name == "new_regime":
-            kwargs[f.name] = _build_tax_computation(val)
-        elif f.name == "recommended_regime":
-            kwargs[f.name] = TaxRegime(val) if val else None
-        elif f.name == "itr_form":
-            kwargs[f.name] = ITRForm(val) if val else None
-        elif f.name == "section_confirmations":
-            # Reconstruct dict[str, SectionConfirmation] from serialized data
-            if isinstance(val, dict):
-                confirmations = {}
-                for sec_id, sec_data in val.items():
-                    if isinstance(sec_data, dict):
-                        judgements = [
-                            FieldJudgement(**j) if isinstance(j, dict) else j
-                            for j in sec_data.get("judgements", [])
-                        ]
-                        confirmations[sec_id] = SectionConfirmation(
-                            section=sec_data.get("section", sec_id),
-                            confirmed_at=sec_data.get("confirmed_at", ""),
-                            judgements=judgements,
-                            summary=sec_data.get("summary", ""),
-                        )
-                kwargs[f.name] = confirmations
-        else:
-            kwargs[f.name] = val
-
-    return TaxFiling(**kwargs)
+    Pydantic validates + coerces (incl. nested models, enum-by-value, and the
+    section_confirmations dict). Replaces the former hand-rolled builder.
+    """
+    return TaxFiling.model_validate(data)
 
 
 # ---------------------------------------------------------------------------

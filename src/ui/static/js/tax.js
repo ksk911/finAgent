@@ -2713,10 +2713,9 @@ function renderActionComponent(type, data, container) {
     container.appendChild(el);
     return;
   }
-  // Fallback: render raw JSON for unrecognized types
-  const el = document.createElement('div');
-  el.className = 'bg-gray-50 border rounded-2xl p-4 text-xs';
-  el.innerHTML = `<pre class="whitespace-pre-wrap">${esc(JSON.stringify(data, null, 2))}</pre>`;
-  container.appendChild(el);
+  // Unrecognized component: render nothing. The agent already narrates the
+  // result via its text message (agent_summary); dumping raw ui_data JSON into
+  // the chat is noise. Real cards for these components land in P8.
+  // (handled: tax_section_confirmed above)
 }
 window.renderActionComponent = renderActionComponent;

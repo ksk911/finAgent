@@ -96,6 +96,45 @@ _CERT_KEYWORDS = [
 ]
 
 
+# --- Pure helpers (no I/O) — directly unit-testable with text strings --------
+
+
+def _extract_pdf_text(file_path: Path, password: str = "") -> str:
+    """Return the first-3-pages text (lowercased), or '' if the PDF can't be read.
+
+    The single function that touches pdfplumber, so the decision logic below
+    stays pure and testable without mocking the PDF library.
+    """
+    try:
+        import pdfplumber
+
+        open_kwargs = {"password": password} if password else {}
+        with pdfplumber.open(file_path, **open_kwargs) as pdf:
+            return "".join((page.extract_text() or "") for page in pdf.pages[:3]).lower()
+    except Exception as e:
+        log.debug(f"Could not read PDF: {e}")
+        return ""
+
+
+def _is_bank_cert(text: str) -> bool:
+    """Pure: the text names a known bank AND has an interest/TDS certificate keyword."""
+    t = text.lower()
+    if not t.strip():
+        return False
+    has_bank = any(bank in t for bank in _BANK_NAMES)
+    has_cert = any(kw in t for kw in _CERT_KEYWORDS)
+    return has_bank and has_cert
+
+
+def _bank_name_from_text(text: str) -> str:
+    """Pure: display name of the first matching bank in the text, else ''."""
+    t = text.lower()
+    for bank_key in _BANK_NAMES:
+        if bank_key in t:
+            return _BANK_DISPLAY_NAMES.get(bank_key, bank_key.title())
+    return ""
+
+
 class BankInterestConnector(Connector):
     """Detects bank interest certificates and signals manual input needed.
 
@@ -113,30 +152,9 @@ class BankInterestConnector(Connector):
         """
         if file_path.suffix.lower() != ".pdf":
             return False
-
-        try:
-            import pdfplumber
-
-            with pdfplumber.open(file_path) as pdf:
-                text = ""
-                for page in pdf.pages[:3]:
-                    page_text = page.extract_text() or ""
-                    text += page_text.lower()
-
-                if not text.strip():
-                    return False
-
-                has_bank = any(bank in text for bank in _BANK_NAMES)
-                has_cert_keyword = any(kw in text for kw in _CERT_KEYWORDS)
-
-                return has_bank and has_cert_keyword
-
-        except Exception as e:
-            log.debug(f"Could not read PDF for detection: {e}")
-            # Unlike Form 16, we can't assume an unreadable PDF is a bank cert.
-            # Return False — if the user knows it's a bank cert, they can provide
-            # values manually via the tax_update_filing tool.
-            return False
+        # Unlike Form 16, an unreadable PDF is NOT assumed to be a bank cert —
+        # _extract_pdf_text returns '' on failure and _is_bank_cert → False.
+        return _is_bank_cert(_extract_pdf_text(file_path))
 
     def target_domain(self) -> str:
         return "tax"
@@ -165,26 +183,7 @@ class BankInterestConnector(Connector):
         ]
 
     def _detect_bank_name(self, file_path: Path, password: str = "") -> str:
-        """Try to identify the bank name from the PDF text."""
-        try:
-            import pdfplumber
-
-            open_kwargs = {}
-            if password:
-                open_kwargs["password"] = password
-
-            with pdfplumber.open(file_path, **open_kwargs) as pdf:
-                text = ""
-                for page in pdf.pages[:3]:
-                    page_text = page.extract_text() or ""
-                    text += page_text.lower()
-
-                # Check each bank name, return the first match
-                for bank_key in _BANK_NAMES:
-                    if bank_key in text:
-                        return _BANK_DISPLAY_NAMES.get(bank_key, bank_key.title())
-
-        except Exception as e:
-            log.debug(f"Could not extract bank name: {e}")
+        """Identify the bank name from the PDF text ('' if unreadable/unknown)."""
+        return _bank_name_from_text(_extract_pdf_text(file_path, password))
 
         return ""

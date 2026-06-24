@@ -9,7 +9,7 @@ exits zero without writing.
 Usage:
     python scripts/install_arth_agent.py <agent-name>
 
-Where ``<agent-name>`` is one of: ``arth``, ``arth-test``.
+Where ``<agent-name>`` is one of: ``arth``, ``arth-test``, ``arth-tax``.
 
 Source layout::
 
@@ -42,7 +42,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-VALID_AGENT_NAMES = ("arth", "arth-test")
+VALID_AGENT_NAMES = ("arth", "arth-test", "arth-tax")
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _AGENT_SRC_ROOT = _REPO_ROOT / "agent"
@@ -351,13 +351,16 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(f"  {out_path} — already up to date")
 
-    ms = config["mcpServers"]["arth-tools"]
-    if "command" in ms:
-        print(f"  Python: {ms['command']}")
-    if "url" in ms:
-        print(f"  MCP URL: {ms['url']}")
-    if "env" in ms and "ARTH_DB_PATH" in ms["env"]:
-        print(f"  DB: {ms['env']['ARTH_DB_PATH']}")
+    # Print each configured MCP server (name-agnostic — arth uses "arth-tools",
+    # arth-tax uses "arth-tax-tools", etc.).
+    for server_name, ms in config.get("mcpServers", {}).items():
+        print(f"  MCP server '{server_name}':")
+        if "command" in ms:
+            print(f"    Python: {ms['command']}")
+        if "url" in ms:
+            print(f"    MCP URL: {ms['url']}")
+        if "env" in ms and "ARTH_DB_PATH" in ms["env"]:
+            print(f"    DB: {ms['env']['ARTH_DB_PATH']}")
 
     return 0
 
