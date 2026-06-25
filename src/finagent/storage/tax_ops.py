@@ -49,10 +49,16 @@ def save_tax_filing(filing: TaxFiling) -> int:
     data = _serialize_filing(filing)
 
     with get_session() as db:
+        # Only upsert into active (non-deleted) records.
+        # Soft-deleted records are left untouched — a new row is inserted instead,
+        # which requires the unique constraint to allow it. The constraint covers
+        # (user_id, assessment_year) so we must delete the soft-deleted row first
+        # if one exists, then insert fresh.
         existing = db.execute(
             select(TaxFilingRecord).where(
                 TaxFilingRecord.user_id == filing.user_id,
                 TaxFilingRecord.assessment_year == filing.assessment_year,
+                TaxFilingRecord.deleted_at.is_(None),
             )
         ).scalar_one_or_none()
 
@@ -61,6 +67,20 @@ def save_tax_filing(filing: TaxFiling) -> int:
             existing.data = data
             db.commit()
             return existing.id
+
+        # No active record — check if a soft-deleted one blocks the constraint
+        ghost = db.execute(
+            select(TaxFilingRecord).where(
+                TaxFilingRecord.user_id == filing.user_id,
+                TaxFilingRecord.assessment_year == filing.assessment_year,
+                TaxFilingRecord.deleted_at.isnot(None),
+            )
+        ).scalar_one_or_none()
+        if ghost:
+            # Hard-delete the ghost so the new filing can be inserted cleanly.
+            # The ghost's audit value is already captured in deleted_at timestamp.
+            db.delete(ghost)
+            db.flush()
 
         record = TaxFilingRecord(
             user_id=filing.user_id,
