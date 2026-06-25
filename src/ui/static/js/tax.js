@@ -1511,6 +1511,13 @@ function confirmIncomeCard(cardId) {
   newConversationAndChat(prompt);
 
   if (typeof trackEvent === 'function') trackEvent('income_verify_requested', { card: cardId });
+
+  // Start 30s fallback timer — if agent hasn't confirmed, reveal the manual confirm button
+  if (_verifyTimers[cardId]) clearTimeout(_verifyTimers[cardId]);
+  _verifyTimers[cardId] = setTimeout(() => {
+    const manualBtn = $(`manual-confirm-${cardId}`);
+    if (manualBtn && btn && btn.disabled) manualBtn.classList.remove('hidden');
+  }, 30000);
 }
 
 function _syncSalarySummaryFromDetail() {
@@ -2753,6 +2760,11 @@ function renderActionComponent(type, data, container) {
       btn.classList.add('border-emerald-500', 'text-emerald-600', 'bg-emerald-50');
       setTimeout(() => btn.classList.add('hidden'), 2000);
     }
+    // Clear fallback timer and hide manual confirm button
+    if (_verifyTimers[section]) { clearTimeout(_verifyTimers[section]); delete _verifyTimers[section]; }
+    const manualBtn = $(`manual-confirm-${section}`);
+    if (manualBtn) manualBtn.classList.add('hidden');
+
     // Render a compact confirmation card in chat
     const el = document.createElement('div');
     el.className = 'bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-sm';
@@ -2761,10 +2773,7 @@ function renderActionComponent(type, data, container) {
     container.appendChild(el);
     return;
   }
-  // Unrecognized component: render nothing. The agent already narrates the
-  // result via its text message (agent_summary); dumping raw ui_data JSON into
-  // the chat is noise. Real cards for these components land in P8.
-  // (handled: tax_section_confirmed above)
+  // Unrecognized component: render nothing.
 }
 window.renderActionComponent = renderActionComponent;
 
@@ -2876,23 +2885,6 @@ async function clearFiling() {
 // Track pending verify timers: { section -> timeoutId }
 const _verifyTimers = {};
 
-// Called when "Verify with Arth" is clicked — start a 30s timer to reveal
-// the manual confirm fallback if agent hasn't confirmed yet.
-const _origConfirmIncomeCard = confirmIncomeCard;
-function confirmIncomeCard(cardId) {
-  _origConfirmIncomeCard(cardId);
-  // Clear any existing timer for this section
-  if (_verifyTimers[cardId]) clearTimeout(_verifyTimers[cardId]);
-  _verifyTimers[cardId] = setTimeout(() => {
-    const manualBtn = $(`manual-confirm-${cardId}`);
-    const verifyBtn = $(`confirm-income-${cardId}`);
-    // Only show if section is not already confirmed (verify btn still disabled/verifying)
-    if (manualBtn && verifyBtn && verifyBtn.disabled) {
-      manualBtn.classList.remove('hidden');
-    }
-  }, 30000);
-}
-
 async function manualConfirmSection(section) {
   const btn = $(`manual-confirm-${section}`);
   if (btn) { btn.disabled = true; btn.textContent = 'Confirming...'; }
@@ -2926,18 +2918,6 @@ async function manualConfirmSection(section) {
   }
 }
 
-// When agent successfully confirms, cancel the fallback timer and hide the manual btn
-const _origRenderActionComponent = renderActionComponent;
-function renderActionComponent(type, data, container) {
-  _origRenderActionComponent(type, data, container);
-  if (type === 'tax_section_confirmed' && data && data.section) {
-    const s = data.section;
-    if (_verifyTimers[s]) { clearTimeout(_verifyTimers[s]); delete _verifyTimers[s]; }
-    const manualBtn = $(`manual-confirm-${s}`);
-    if (manualBtn) manualBtn.classList.add('hidden');
-  }
-}
-window.renderActionComponent = renderActionComponent;
 
 // ---------------------------------------------------------------------------
 // ITR Final Preview Modal (#12)
