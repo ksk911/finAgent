@@ -14,7 +14,8 @@ for its own transport (HTTP JSON vs MCP envelope).
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from finagent.models.tax import SECTION_FIELD_MAP, TaxFiling
 from finagent.tax.compute_engine.gate import Mode
@@ -98,32 +99,35 @@ class SchemaInvalid(Exception):
         return self.result.warning_messages()
 
 
-@dataclass
-class ComputeResult:
+class ComputeResult(BaseModel):
     """Outcome of a compute run — the filing plus advisory issues and reason."""
 
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
     filing: TaxFiling
-    issues: list[Issue] = field(default_factory=list)
+    issues: list[Issue] = Field(default_factory=list)
     reason: str = ""
 
 
-@dataclass
-class GenerateResult:
+class GenerateResult(BaseModel):
     """Outcome of ITR generation — the built JSON plus form, warnings, link."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
 
     itr_form: str
     itr_json: dict
-    warnings: list[str] = field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
     download_path: str = ""
 
 
-@dataclass
-class SourceData:
+class SourceData(BaseModel):
     """Raw read-only SOURCE extractions for a filing (most-recent per type)."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
 
     form16: dict | None = None
     ais: dict | None = None
-    other: list[dict] = field(default_factory=list)
+    other: list[dict] = Field(default_factory=list)
     form16_filename: str | None = None
     ais_filename: str | None = None
 
@@ -170,11 +174,11 @@ def compute_filing(
 
     documents = list_tax_documents(user_id, assessment_year)
 
-    # Assemble from parsed documents (best-effort; the docs-dict assembler is
-    # dormant and raises NotImplementedError — tolerated, keeps existing filing).
+    # Assemble from parsed documents (best-effort; existing filing is passed as
+    # `base` so manual edits are preserved when no docs override a field).
     try:
-        from finagent.tax.assembler import assemble
-        filing = assemble(user_id, parsed_documents=documents)
+        from finagent.tax.io import assemble
+        filing = assemble(user_id, parsed_documents=documents, base=filing)
     except (ImportError, NotImplementedError):
         pass
     except Exception as exc:  # pragma: no cover - defensive
