@@ -434,6 +434,11 @@ class TaxFiling(BaseModel):
     personal_info: PersonalInfo = Field(default_factory=PersonalInfo)
 
     # Income sources
+    # employer_salaries: raw per-employer Form 16 data (one entry per Form 16 uploaded).
+    # salary: aggregate computed by summing across employer_salaries. This is what
+    # the tax engine and ITR builder use. Never edit salary directly — edit
+    # employer_salaries and call _aggregate_salary().
+    employer_salaries: list[SalaryIncome] = Field(default_factory=list)
     salary: SalaryIncome = Field(default_factory=SalaryIncome)
     capital_gains: CapitalGains = Field(default_factory=CapitalGains)
     interest_income: InterestIncome = Field(default_factory=InterestIncome)
@@ -464,6 +469,11 @@ class TaxFiling(BaseModel):
     # Section confirmations (Arth's verification sign-off)
     # Key = section ID (salary, interest, capgains, etc.), Value = SectionConfirmation
     section_confirmations: dict[str, SectionConfirmation] = Field(default_factory=dict)
+
+    # Sections explicitly edited by user/agent via tax_update_filing.
+    # assemble() skips these so doc re-uploads don't overwrite intentional edits.
+    # Cleared per-section when a new document covering that section is uploaded.
+    user_overridden_sections: list[str] = Field(default_factory=list)
 
     # Output
     itr_json: dict | None = None  # The JSON blob for portal upload
@@ -860,6 +870,8 @@ SECTION_FIELD_MAP: dict[str, dict] = {
             "standard_deduction", "professional_tax",
             "tds_deducted",
         ],
+        # employer_count surfaces to agent so it knows multiple Form 16s were uploaded
+        "meta_fields": ["employer_salaries"],
     },
     "interest": {
         "model_path": "interest_income",

@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from finagent.models.tax import (
     CONFIRMABLE_SECTIONS,
@@ -152,6 +152,7 @@ class SectionSchema(BaseModel):
     non_zero_fields: list[str] = []
     fields: list[FieldSchema]
     how_to_edit: HowToEdit = HowToEdit()
+    extra: dict = Field(default_factory=dict)
 
 
 class LayerInfo(BaseModel):

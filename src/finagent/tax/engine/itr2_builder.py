@@ -830,15 +830,17 @@ def _build_schedule_tds(filing: TaxFiling) -> dict:
     """ScheduleTDS — TDS deducted on salary and other income."""
     salary = filing.salary
 
-    tds1 = []  # TDS on salary
-    if salary.tds_deducted > 0:
-        tds1.append({
-            "EmployerOrDeductorOrCollector": salary.employer_name or "Employer",
-            "TANOfDeductor": salary.employer_tan or "AAAA00000A",
-            "IncomeUnderHeadSalary": int(salary.gross_salary),
-            "TaxDeducted": int(salary.tds_deducted),
-            "TaxClaimedThisYear": int(salary.tds_deducted),
-        })
+    tds1 = []  # TDS on salary — one row per employer (Schedule TDS1)
+    employers = filing.employer_salaries if filing.employer_salaries else ([salary] if salary.tds_deducted > 0 else [])
+    for emp in employers:
+        if emp.tds_deducted > 0 or emp.gross_salary > 0:
+            tds1.append({
+                "EmployerOrDeductorOrCollector": emp.employer_name or "Employer",
+                "TANOfDeductor": emp.employer_tan or "AAAA00000A",
+                "IncomeUnderHeadSalary": int(emp.gross_salary),
+                "TaxDeducted": int(emp.tds_deducted),
+                "TaxClaimedThisYear": int(emp.tds_deducted),
+            })
 
     tds2 = []  # TDS on other income
     if filing.tds_non_salary > 0:

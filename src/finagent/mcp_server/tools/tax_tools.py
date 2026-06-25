@@ -297,17 +297,31 @@ def tax_parse_document(
             extraction_result=extraction,
             confidence=extraction.get("confidence", 0.8),
         )
-        # Apply parsed data to the filing immediately so the agent sees real values.
-        if domain == "form16":
-            from finagent.connectors.form16 import Form16Result
-            from finagent.tax.io import apply_form16
-            from finagent.storage.tax_ops import get_tax_filing, save_tax_filing
-            form16_results = [o for o in parsed_objects if isinstance(o, Form16Result)]
-            if form16_results:
-                filing = get_tax_filing(ctx.user_id, assessment_year)
-                if filing is not None:
-                    apply_form16(filing, form16_results)
-                    save_tax_filing(filing)
+        # Run full assemble() + save so DB stays authoritative after every upload.
+        # Clear user_overridden_sections for this doc's domain first — fresh upload
+        # should win over stale manual edits for the same sections.
+        from finagent.tax.io import assemble, DOC_TYPE_TO_SECTIONS
+        from finagent.storage.tax_ops import get_tax_filing, list_tax_documents, save_tax_filing
+        filing = get_tax_filing(ctx.user_id, assessment_year)
+        if filing is not None:
+            # Clear overrides for sections this doc covers
+            for section in DOC_TYPE_TO_SECTIONS.get(domain, []):
+                if section in filing.user_overridden_sections:
+                    filing.user_overridden_sections.remove(section)
+            # For form16, apply the parsed objects directly first (richer than extraction_json)
+            if domain == "form16":
+                try:
+                    from finagent.connectors.form16 import Form16Result
+                    from finagent.tax.io import apply_form16
+                    form16_results = [o for o in parsed_objects if isinstance(o, Form16Result)]
+                    if form16_results:
+                        apply_form16(filing, form16_results)
+                except (ImportError, AttributeError):
+                    pass
+            # Full assemble over all docs (picks up extraction_json for non-form16 types)
+            documents = list_tax_documents(ctx.user_id, assessment_year)
+            filing = assemble(ctx.user_id, parsed_documents=documents, base=filing)
+            save_tax_filing(filing)
     except (ImportError, NotImplementedError):
         pass
 
@@ -424,6 +438,8 @@ def tax_update_filing(
             _apply_manual_input(filing, input_type, values)
             # Unconfirm affected section(s) since data changed
             _unconfirm_for_input_type(filing, input_type)
+            # Mark sections as user-overridden so assemble() won't overwrite on re-upload
+            _mark_overridden_sections(filing, input_type)
             save_tax_filing(filing)
     except (ImportError, NotImplementedError):
         pass
@@ -1030,17 +1046,11 @@ def tax_get_schema(user_id: int, assessment_year: str = "2026-27", section: str 
         return _make_error_response("auth_error", str(exc))
 
     from finagent.tax import schema as tax_schema
-    from finagent.storage.tax_ops import get_tax_filing, list_tax_documents
-    from finagent.tax.io import assemble
+    from finagent.storage.tax_ops import get_tax_filing
 
+    # DB is authoritative — assemble() runs at upload time and saves.
+    # No read-time assembly needed.
     filing = get_tax_filing(ctx.user_id, assessment_year)
-    # Assemble from parsed documents so agent sees real values, not DB zeros.
-    # Read-only pass — we do NOT save, so no side-effects on the filing.
-    try:
-        documents = list_tax_documents(ctx.user_id, assessment_year)
-        filing = assemble(ctx.user_id, parsed_documents=documents, base=filing)
-    except Exception as exc:
-        log.warning("tax_get_schema: assemble skipped: %s", exc)
 
     data = tax_schema.describe_section(filing, section) if section else tax_schema.describe_schema(filing)
     return {
@@ -1225,6 +1235,19 @@ def _unconfirm_for_input_type(filing, input_type: str) -> None:
     affected_sections = INPUT_TYPE_TO_SECTION.get(input_type, [])
     for section in affected_sections:
         filing.unconfirm_section(section)
+
+
+def _mark_overridden_sections(filing, input_type: str) -> None:
+    """Add sections to user_overridden_sections so assemble() won't overwrite them."""
+    INPUT_TYPE_TO_SECTION = {
+        "salary": ["salary"], "interest": ["interest"], "dividend": ["dividends"],
+        "rent": ["house"], "capital_gains": ["capgains"], "deductions": ["deductions"],
+        "other_income": ["other"], "crypto": ["crypto"], "freelance": ["freelance"],
+        "winnings": ["winnings"], "house_property": ["house"], "tds": ["taxes_paid"],
+    }
+    for section in INPUT_TYPE_TO_SECTION.get(input_type, []):
+        if section not in filing.user_overridden_sections:
+            filing.user_overridden_sections.append(section)
 
 
 def _register_connectors(registry) -> None:

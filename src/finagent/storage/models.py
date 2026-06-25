@@ -252,9 +252,11 @@ class TaxDocumentRecord(Base):
     extraction_json = Column(JSON, default=dict)
     confidence = Column(Float, default=0.0)
     uploaded_at = Column(DateTime, default=func.now())
+    shelved_at = Column(DateTime, nullable=True, default=None)  # set on clear-filing
 
     __table_args__ = (
         Index("idx_tax_doc_user_ay", "user_id", "assessment_year"),
+        Index("idx_tax_doc_active", "user_id", "assessment_year", "shelved_at"),
     )
 
 

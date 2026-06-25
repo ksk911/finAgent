@@ -122,15 +122,13 @@ def save_tax_document(
 
 
 def list_tax_documents(user_id: int, ay: str) -> list[dict]:
-    """List all uploaded tax documents for a user and assessment year.
-
-    Returns a list of dicts with: id, filename, doc_type, confidence, extraction_json, uploaded_at.
-    """
+    """List active (non-shelved) uploaded documents for a user and assessment year."""
     with get_session() as db:
         rows = db.execute(
             select(TaxDocumentRecord).where(
                 TaxDocumentRecord.user_id == user_id,
                 TaxDocumentRecord.assessment_year == ay,
+                TaxDocumentRecord.shelved_at.is_(None),
             )
         ).scalars().all()
 
@@ -171,24 +169,35 @@ def soft_delete_tax_filing(user_id: int, assessment_year: str) -> bool:
         return deleted
 
 
-def delete_tax_documents(user_id: int, ay: str) -> int:
-    """Hard-delete all parsed document records for a user/AY. Returns count deleted.
+def shelve_tax_documents(user_id: int, ay: str) -> list[dict]:
+    """Soft-archive all active document records for a user/AY.
 
-    Documents are re-uploadable source data, not audit-critical state — hard
-    delete is appropriate here so a fresh start is truly clean.
+    Sets shelved_at timestamp; records are excluded from list_tax_documents
+    but retained for audit. Returns list of shelved records (id, filename,
+    extraction_json) so the caller can move physical files to an archive.
     """
-    from sqlalchemy import delete as sql_delete
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc)
     with get_session() as db:
-        result = db.execute(
-            sql_delete(TaxDocumentRecord).where(
+        rows = db.execute(
+            select(TaxDocumentRecord).where(
                 TaxDocumentRecord.user_id == user_id,
                 TaxDocumentRecord.assessment_year == ay,
+                TaxDocumentRecord.shelved_at.is_(None),
             )
-        )
+        ).scalars().all()
+
+        shelved = []
+        for r in rows:
+            r.shelved_at = now
+            shelved.append({
+                "id": r.id,
+                "filename": r.filename,
+                "extraction_json": r.extraction_json,
+            })
         db.commit()
-        count = result.rowcount
-        log.info(f"[tax_ops] Deleted {count} document record(s) for user={user_id} AY={ay}")
-        return count
+        log.info(f"[tax_ops] Shelved {len(shelved)} document(s) for user={user_id} AY={ay}")
+        return shelved
 
 
 def update_filing_status(user_id: int, ay: str, status: str) -> None:

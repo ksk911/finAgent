@@ -79,6 +79,13 @@ def _section_model(filing: TaxFiling | None, section: str) -> SectionSchema:
     guide = _EDIT_GUIDE.get(section, {})
     editable = guide.get("tool") is not None
     values = _read_values(filing, spec) if filing else {}
+    extra: dict = {}
+    # Surface employer count for salary section so agent knows multiple Form 16s are present
+    if section == "salary" and filing and filing.employer_salaries:
+        extra["employers"] = [
+            {"name": s.employer_name, "tan": s.employer_tan, "gross_salary": s.gross_salary}
+            for s in filing.employer_salaries
+        ]
     return SectionSchema(
         section=section,
         model_path=spec.get("model_path"),
@@ -91,6 +98,7 @@ def _section_model(filing: TaxFiling | None, section: str) -> SectionSchema:
             for f in spec["fields"]
         ],
         how_to_edit=HowToEdit(**guide),
+        extra=extra,
     )
 
 

@@ -374,34 +374,49 @@ def set_preferred_regime(user_id: int, assessment_year: str, regime: "TaxRegime 
 
 
 def clear_filing(user_id: int, assessment_year: str) -> None:
-    """Soft-delete the filing and hard-delete all uploaded document records.
+    """Soft-delete the filing and shelve all uploaded documents.
 
-    Filing record is soft-deleted (preserved for audit). Document records are
-    hard-deleted — they are re-uploadable source data, not audit state.
-    Any saved raw files under agent/arth/uploads are also removed.
+    Filing record: soft-deleted (deleted_at set) — preserved for audit.
+    Document records: shelved (shelved_at set) — excluded from active queries
+    but retained in DB for audit/recovery.
+    Physical files: moved from uploads/ to uploads/_archive/{user_id}/{ay}/
+    so they can be recovered if needed.
 
     Raises ``FilingNotFound`` if no active filing exists.
     """
     import shutil
+    from datetime import datetime, timezone
     from pathlib import Path
-    from finagent.storage.tax_ops import soft_delete_tax_filing, delete_tax_documents
+    from finagent.storage.tax_ops import soft_delete_tax_filing, shelve_tax_documents
 
     deleted = soft_delete_tax_filing(user_id, assessment_year)
     if not deleted:
         raise FilingNotFound(assessment_year)
 
-    # Delete parsed document records
-    delete_tax_documents(user_id, assessment_year)
+    # Shelve document records — get back list of shelved docs for file move
+    shelved_docs = shelve_tax_documents(user_id, assessment_year)
 
-    # Delete any raw files saved on disk (from /tax/upload-other path)
+    # Move physical files to archive
     try:
-        repo_root = Path(__file__).resolve().parents[3]  # src/finagent/tax/service.py → repo root
-        user_dir = repo_root / "agent" / "arth" / "uploads" / str(user_id)
-        if user_dir.exists():
-            shutil.rmtree(user_dir, ignore_errors=True)
-            log.info("clear_filing: removed upload dir %s", user_dir)
+        repo_root = Path(__file__).resolve().parents[3]
+        uploads_root = repo_root / "agent" / "arth" / "uploads"
+        user_upload_dir = uploads_root / str(user_id)
+
+        if user_upload_dir.exists():
+            ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+            archive_dir = uploads_root / "_archive" / str(user_id) / f"{assessment_year}_{ts}"
+            archive_dir.mkdir(parents=True, exist_ok=True)
+            # Move contents (not the dir itself, preserving structure)
+            for item in user_upload_dir.iterdir():
+                shutil.move(str(item), str(archive_dir / item.name))
+            log.info("clear_filing: archived %d file(s) to %s", len(list(archive_dir.iterdir())), archive_dir)
     except Exception as exc:
-        log.debug("clear_filing: upload dir cleanup skipped: %s", exc)
+        log.warning("clear_filing: file archive failed (non-fatal): %s", exc)
+
+    log.info(
+        "clear_filing: user=%d AY=%s — filing soft-deleted, %d doc(s) shelved",
+        user_id, assessment_year, len(shelved_docs),
+    )
 
 
 def quick_confirm_section(user_id: int, assessment_year: str, section: str) -> TaxFiling:

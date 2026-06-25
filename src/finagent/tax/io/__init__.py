@@ -1,14 +1,8 @@
 """IO layer — data movement only, ZERO tax logic.
 
-Future home of the assembler: raw document extraction (SOURCE, read-only)
--> working ``TaxFiling``. Today the raw->working merge leaks into
-``api/tax.py``; the canonical assembler lives here so Phase P2 makes the API
-delegate to it (removing the leak) behind tests.
-
-WORKING: ``assemble`` is callable and merges parsed-document dicts + manual
-inputs into a ``TaxFiling``. v0 covers the common Form 16 / interest / capital
-gains fields defensively; richer connectors land in P2. Self-contained — no
-import of ``api`` (the dependency only ever points api -> tax, never back).
+Assembler: merges raw parsed-document dicts + manual inputs into a TaxFiling.
+Assembly always happens at write time (upload). DB is the authoritative assembled
+view — tax_get_schema reads directly from DB without re-assembling.
 """
 
 from __future__ import annotations
@@ -16,16 +10,108 @@ from __future__ import annotations
 from finagent.models.tax import TaxFiling
 
 
+# Maps doc_type → sections it populates. Used to:
+# (a) determine which sections to snapshot for auto-unconfirm comparison
+# (b) determine which user_overridden_sections to skip
+DOC_TYPE_TO_SECTIONS: dict[str, list[str]] = {
+    "form16":       ["salary", "deductions"],
+    "bank_interest": ["interest"],
+    "mf_capital_gains": ["capgains"],
+    "stock_pnl":    ["capgains"],
+    "capital_gains": ["capgains"],
+    "ais":          ["interest", "capgains", "tds"],
+}
+
+
+def _snapshot_sections(filing: TaxFiling, sections: list[str]) -> dict:
+    """Capture field values for listed sections before assembly."""
+    snap = {}
+    for s in sections:
+        if s == "salary":
+            sal = filing.salary
+            snap["salary"] = {
+                "gross_salary": sal.gross_salary, "perquisites": sal.perquisites,
+                "profits_in_lieu": sal.profits_in_lieu, "hra_exemption": sal.hra_exemption,
+                "lta_exemption": sal.lta_exemption, "other_exemptions": sal.other_exemptions,
+                "standard_deduction": sal.standard_deduction, "professional_tax": sal.professional_tax,
+                "tds_deducted": sal.tds_deducted,
+            }
+        elif s == "deductions":
+            d = filing.deductions
+            snap["deductions"] = {
+                "section_80c": d.section_80c, "health_insurance": d.health_insurance,
+            }
+        elif s == "interest":
+            i = filing.interest_income
+            snap["interest"] = {"savings_interest": i.savings_interest, "fd_interest": i.fd_interest}
+        elif s == "capgains":
+            cg = filing.capital_gains
+            snap["capgains"] = {"equity_stcg": cg.equity_stcg, "equity_ltcg": cg.equity_ltcg,
+                                "mf_stcg": cg.mf_stcg, "mf_ltcg": cg.mf_ltcg}
+    return snap
+
+
+def _unconfirm_changed_sections(filing: TaxFiling, before: dict, sections: list[str]) -> None:
+    """Unconfirm any section whose field values changed during assembly."""
+    after = _snapshot_sections(filing, sections)
+    for s in sections:
+        if before.get(s) != after.get(s):
+            filing.unconfirm_section(s)
+
+
+_STANDARD_DEDUCTION_AY2026 = 75000.0
+_PROFESSIONAL_TAX_CAP = 2500.0
+
+
+def _aggregate_salary(employer_salaries: list) -> "SalaryIncome":
+    """Sum across multiple Form 16s (multi-employer / mid-year job switch).
+
+    Rules:
+    - gross_salary, perquisites, profits_in_lieu, hra_exemption,
+      lta_exemption, other_exemptions, tds_deducted — SUM
+    - standard_deduction — fixed ₹75,000 (AY 2026-27), not multiplied per employer
+    - professional_tax — SUM but cap at ₹2,500/year
+    - employer_name — primary (first) employer; full list in salary_breakup
+    - salary_breakup — concatenate all employer breakups
+    """
+    from finagent.models.tax import SalaryIncome
+
+    if not employer_salaries:
+        return SalaryIncome()
+
+    agg = SalaryIncome()
+    breakups = []
+    for s in employer_salaries:
+        agg.gross_salary       += s.gross_salary
+        agg.perquisites        += s.perquisites
+        agg.profits_in_lieu    += s.profits_in_lieu
+        agg.hra_exemption      += s.hra_exemption
+        agg.lta_exemption      += s.lta_exemption
+        agg.other_exemptions   += s.other_exemptions
+        agg.tds_deducted       += s.tds_deducted
+        agg.professional_tax   += s.professional_tax
+        if s.salary_breakup:
+            breakups.extend(s.salary_breakup)
+
+    # Statutory caps
+    agg.standard_deduction = _STANDARD_DEDUCTION_AY2026
+    agg.professional_tax   = min(agg.professional_tax, _PROFESSIONAL_TAX_CAP)
+
+    # Primary employer name + full list embedded in breakup
+    agg.employer_name   = employer_salaries[0].employer_name
+    agg.salary_breakup  = breakups
+    return agg
+
+
 def apply_form16(filing: TaxFiling, form16_results) -> TaxFiling:
-    """Apply parsed Form 16 result(s) to the filing's salary + deductions.
+    """Apply parsed Form 16 result(s) to filing.
 
-    Picks the highest-confidence extraction and overwrites ``salary`` and
-    ``deductions``. Duck-typed: each result only needs ``.salary``,
-    ``.deductions`` and optionally ``.confidence`` (matching
-    ``connectors.form16.Form16Result``) — so ``io`` stays decoupled from the
-    connectors package. Returns the same filing for chaining.
-
-    This is the canonical Form 16 merge; ``api/tax.py`` delegates to it.
+    Supports multiple Form 16s (multi-employer / mid-year job switch):
+    - Merges incoming results into filing.employer_salaries, deduped by employer_tan
+      (falls back to employer_name if TAN absent).
+    - Recomputes filing.salary as the sum across all employer_salaries.
+    - Respects user_overridden_sections for 'salary' and 'deductions'.
+    - Auto-unconfirms sections where values change.
     """
     results = [
         r for r in (form16_results or [])
@@ -33,9 +119,28 @@ def apply_form16(filing: TaxFiling, form16_results) -> TaxFiling:
     ]
     if not results:
         return filing
-    best = max(results, key=lambda r: getattr(r, "confidence", 0.0))
-    filing.salary = best.salary
-    filing.deductions = best.deductions
+
+    before = _snapshot_sections(filing, ["salary", "deductions"])
+
+    if "salary" not in filing.user_overridden_sections:
+        # Merge incoming employer records — dedup by TAN or employer_name
+        existing = {
+            (s.employer_tan or s.employer_name): s
+            for s in filing.employer_salaries
+        }
+        for r in results:
+            key = r.salary.employer_tan or r.salary.employer_name or str(len(existing))
+            existing[key] = r.salary  # new upload overwrites same employer
+        filing.employer_salaries = list(existing.values())
+        filing.salary = _aggregate_salary(filing.employer_salaries)
+
+    if "deductions" not in filing.user_overridden_sections:
+        # Deductions: take highest-confidence Form 16 (usually only one has full deduction data)
+        # TODO: multi-employer deduction aggregation if needed
+        best = max(results, key=lambda r: getattr(r, "confidence", 0.0))
+        filing.deductions = best.deductions
+
+    _unconfirm_changed_sections(filing, before, ["salary", "deductions"])
     return filing
 
 
@@ -45,16 +150,14 @@ def assemble(
     manual_inputs: dict | None = None,
     base: TaxFiling | None = None,
 ) -> TaxFiling:
-    """Merge parsed documents + manual inputs into a ``TaxFiling`` (v0).
+    """Merge parsed documents + manual inputs into a TaxFiling.
 
-    Args:
-        user_id: authenticated user id.
-        parsed_documents: list of ``{doc_type, extraction_json}`` dicts
-            (as returned by ``list_tax_documents``).
-        manual_inputs: optional ``{section: {field: value}}`` overrides.
-        base: optional existing filing to merge onto (preserves prior edits).
+    - Skips sections in filing.user_overridden_sections (user/agent edits protected).
+    - Auto-unconfirms sections where assembled values differ from prior values.
+    - Should be called at document upload time; result saved to DB.
     """
     filing = base or TaxFiling(user_id=user_id)
+    overridden = set(filing.user_overridden_sections)
 
     for doc in parsed_documents or []:
         dtype = doc.get("doc_type")
@@ -64,12 +167,14 @@ def assemble(
         if not isinstance(data, dict):
             continue
 
+        sections_for_doc = DOC_TYPE_TO_SECTIONS.get(dtype, [])
+        before = _snapshot_sections(filing, sections_for_doc)
+
         if dtype == "form16":
-            s = filing.salary
-            # extraction_json has two shapes depending on upload path:
-            # UI  → _serialize(Form16Result) → [{salary: {gross_salary: ...}, deductions: {...}}]
-            # MCP → _build_extraction_summary → {data: {gross_salary: ...}, domain: "tax"}
-            # Normalise: try nested "salary" dict first, then flat, then "data" sub-dict.
+            # Normalise extraction shape:
+            # UI  → [{salary: {gross_salary: ...}, deductions: {...}}]
+            # MCP → {data: {gross_salary: ...}}
+            # flat → {gross_salary: ...}
             salary_dict = data.get("salary")
             if isinstance(salary_dict, dict):
                 src = salary_dict
@@ -78,40 +183,56 @@ def assemble(
             else:
                 src = data.get("data") or {}
 
-            _float = lambda k, default: float(src.get(k) or default)
-            if src.get("gross_salary"):
-                s.gross_salary    = _float("gross_salary",    s.gross_salary)
-                s.perquisites     = _float("perquisites",     s.perquisites)
-                s.profits_in_lieu = _float("profits_in_lieu", s.profits_in_lieu)
-                s.hra_exemption   = _float("hra_exemption",   s.hra_exemption)
-                s.lta_exemption   = _float("lta_exemption",   s.lta_exemption)
-                s.other_exemptions= _float("other_exemptions",s.other_exemptions)
-                s.standard_deduction = _float("standard_deduction", s.standard_deduction)
-                s.professional_tax   = _float("professional_tax",   s.professional_tax)
-                s.tds_deducted       = _float("tds_deducted",       s.tds_deducted)
-            if src.get("employer_name"):
-                s.employer_name = src["employer_name"]
-            # salary_breakup list
-            if src.get("salary_breakup"):
-                s.salary_breakup = src["salary_breakup"]
+            if "salary" not in overridden and src.get("gross_salary"):
+                from finagent.models.tax import SalaryIncome as _SI
+                _float = lambda k: float(src.get(k) or 0)
+                emp = _SI(
+                    employer_name   = src.get("employer_name", ""),
+                    employer_tan    = src.get("employer_tan", ""),
+                    gross_salary    = _float("gross_salary"),
+                    perquisites     = _float("perquisites"),
+                    profits_in_lieu = _float("profits_in_lieu"),
+                    hra_exemption   = _float("hra_exemption"),
+                    lta_exemption   = _float("lta_exemption"),
+                    other_exemptions= _float("other_exemptions"),
+                    standard_deduction = _float("standard_deduction"),
+                    professional_tax   = _float("professional_tax"),
+                    tds_deducted       = _float("tds_deducted"),
+                    salary_breakup     = src.get("salary_breakup") or [],
+                )
+                # Dedup by TAN or employer_name; last upload wins per employer
+                key = emp.employer_tan or emp.employer_name or doc.get("filename", "")
+                existing_map = {
+                    (s.employer_tan or s.employer_name): s
+                    for s in filing.employer_salaries
+                }
+                existing_map[key] = emp
+                filing.employer_salaries = list(existing_map.values())
+                filing.salary = _aggregate_salary(filing.employer_salaries)
 
-            # Also pull deductions if present in the same record
-            ded_dict = data.get("deductions")
-            if isinstance(ded_dict, dict):
-                d = filing.deductions
-                _fd = lambda k, default: float(ded_dict.get(k) or default)
-                if ded_dict.get("section_80c"):
-                    d.section_80c = _fd("section_80c", d.section_80c)
-                if ded_dict.get("health_insurance"):
-                    d.health_insurance = _fd("health_insurance", d.health_insurance)
-        elif dtype == "bank_interest":
+            if "deductions" not in overridden:
+                ded_dict = data.get("deductions")
+                if isinstance(ded_dict, dict):
+                    d = filing.deductions
+                    _fd = lambda k, default: float(ded_dict.get(k) or default)
+                    if ded_dict.get("section_80c"):
+                        d.section_80c = _fd("section_80c", d.section_80c)
+                    if ded_dict.get("health_insurance"):
+                        d.health_insurance = _fd("health_insurance", d.health_insurance)
+
+        elif dtype == "bank_interest" and "interest" not in overridden:
             i = filing.interest_income
             i.savings_interest = float(data.get("savings_interest", i.savings_interest) or 0)
-            i.fd_interest = float(data.get("fd_interest", i.fd_interest) or 0)
-        elif dtype in ("mf_capital_gains", "stock_pnl", "capital_gains"):
+            i.fd_interest      = float(data.get("fd_interest",      i.fd_interest)      or 0)
+
+        elif dtype in ("mf_capital_gains", "stock_pnl", "capital_gains") and "capgains" not in overridden:
             cg = filing.capital_gains
             cg.equity_stcg = float(data.get("equity_stcg", cg.equity_stcg) or 0)
             cg.equity_ltcg = float(data.get("equity_ltcg", cg.equity_ltcg) or 0)
+            cg.mf_stcg     = float(data.get("mf_stcg",     cg.mf_stcg)     or 0)
+            cg.mf_ltcg     = float(data.get("mf_ltcg",     cg.mf_ltcg)     or 0)
+
+        _unconfirm_changed_sections(filing, before, sections_for_doc)
 
     for section, values in (manual_inputs or {}).items():
         obj = getattr(filing, section, None)
@@ -125,4 +246,4 @@ def assemble(
     return filing
 
 
-__all__ = ["apply_form16", "assemble"]
+__all__ = ["apply_form16", "assemble", "DOC_TYPE_TO_SECTIONS"]

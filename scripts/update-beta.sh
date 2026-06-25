@@ -21,8 +21,11 @@ fi
 source .venv/bin/activate
 pip install -e . --quiet
 
-# Load .env so DATABASE_URL is available to the agent installer
+# Load .env so DATABASE_URL is available to alembic and agent installer
 [ -f .env ] && export $(grep -v '^#' .env | xargs)
+
+# Run any pending DB migrations
+alembic upgrade head || echo "⚠️  alembic upgrade failed — check migration logs"
 
 # Install/update agent configs
 python ../scripts/install_arth_agent.py arth-test || echo "⚠️  arth-test agent config install failed (non-fatal)"

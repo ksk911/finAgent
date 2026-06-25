@@ -1016,11 +1016,13 @@ def _extract_confidence(parsed_objects: list) -> float:
 def _apply_form16_to_filing(user_id: int, assessment_year: str, parsed_objects: list) -> None:
     """Apply parsed Form 16 data to the TaxFiling at upload time.
 
-    Thin adapter: filter connector results, load the filing, delegate the merge
-    to the canonical assembler (``finagent.tax.io.apply_form16``), and persist.
+    Clears user overrides for form16 sections (fresh upload wins), applies the
+    parsed objects via apply_form16, then runs full assemble() over all docs so
+    DB stays authoritative.
     """
     from finagent.connectors.form16 import Form16Result
-    from finagent.tax.io import apply_form16
+    from finagent.tax.io import apply_form16, assemble, DOC_TYPE_TO_SECTIONS
+    from finagent.storage.tax_ops import list_tax_documents
 
     form16_results = [obj for obj in parsed_objects if isinstance(obj, Form16Result)]
     if not form16_results:
@@ -1030,8 +1032,18 @@ def _apply_form16_to_filing(user_id: int, assessment_year: str, parsed_objects: 
     if filing is None:
         return
 
+    # Fresh form16 upload clears manual overrides for salary + deductions
+    for section in DOC_TYPE_TO_SECTIONS.get("form16", []):
+        if section in filing.user_overridden_sections:
+            filing.user_overridden_sections.remove(section)
+
     apply_form16(filing, form16_results)
+
+    # Full assemble to merge any other doc types already uploaded
+    documents = list_tax_documents(user_id, assessment_year)
+    filing = assemble(user_id, parsed_documents=documents, base=filing)
     save_tax_filing(filing)
+
     best = max(form16_results, key=lambda r: r.confidence)
     log.info(
         f"Applied Form 16 data to filing: employer={best.salary.employer_name}, "
