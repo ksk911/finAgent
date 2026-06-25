@@ -66,10 +66,44 @@ def assemble(
 
         if dtype == "form16":
             s = filing.salary
-            s.gross_salary = float(data.get("gross_salary", s.gross_salary) or 0)
-            s.tds_deducted = float(data.get("tds_deducted", s.tds_deducted) or 0)
-            if data.get("employer_name"):
-                s.employer_name = data["employer_name"]
+            # extraction_json has two shapes depending on upload path:
+            # UI  → _serialize(Form16Result) → [{salary: {gross_salary: ...}, deductions: {...}}]
+            # MCP → _build_extraction_summary → {data: {gross_salary: ...}, domain: "tax"}
+            # Normalise: try nested "salary" dict first, then flat, then "data" sub-dict.
+            salary_dict = data.get("salary")
+            if isinstance(salary_dict, dict):
+                src = salary_dict
+            elif "gross_salary" in data:
+                src = data
+            else:
+                src = data.get("data") or {}
+
+            _float = lambda k, default: float(src.get(k) or default)
+            if src.get("gross_salary"):
+                s.gross_salary    = _float("gross_salary",    s.gross_salary)
+                s.perquisites     = _float("perquisites",     s.perquisites)
+                s.profits_in_lieu = _float("profits_in_lieu", s.profits_in_lieu)
+                s.hra_exemption   = _float("hra_exemption",   s.hra_exemption)
+                s.lta_exemption   = _float("lta_exemption",   s.lta_exemption)
+                s.other_exemptions= _float("other_exemptions",s.other_exemptions)
+                s.standard_deduction = _float("standard_deduction", s.standard_deduction)
+                s.professional_tax   = _float("professional_tax",   s.professional_tax)
+                s.tds_deducted       = _float("tds_deducted",       s.tds_deducted)
+            if src.get("employer_name"):
+                s.employer_name = src["employer_name"]
+            # salary_breakup list
+            if src.get("salary_breakup"):
+                s.salary_breakup = src["salary_breakup"]
+
+            # Also pull deductions if present in the same record
+            ded_dict = data.get("deductions")
+            if isinstance(ded_dict, dict):
+                d = filing.deductions
+                _fd = lambda k, default: float(ded_dict.get(k) or default)
+                if ded_dict.get("section_80c"):
+                    d.section_80c = _fd("section_80c", d.section_80c)
+                if ded_dict.get("health_insurance"):
+                    d.health_insurance = _fd("health_insurance", d.health_insurance)
         elif dtype == "bank_interest":
             i = filing.interest_income
             i.savings_interest = float(data.get("savings_interest", i.savings_interest) or 0)

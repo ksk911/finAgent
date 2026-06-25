@@ -297,6 +297,17 @@ def tax_parse_document(
             extraction_result=extraction,
             confidence=extraction.get("confidence", 0.8),
         )
+        # Apply parsed data to the filing immediately so the agent sees real values.
+        if domain == "form16":
+            from finagent.connectors.form16 import Form16Result
+            from finagent.tax.io import apply_form16
+            from finagent.storage.tax_ops import get_tax_filing, save_tax_filing
+            form16_results = [o for o in parsed_objects if isinstance(o, Form16Result)]
+            if form16_results:
+                filing = get_tax_filing(ctx.user_id, assessment_year)
+                if filing is not None:
+                    apply_form16(filing, form16_results)
+                    save_tax_filing(filing)
     except (ImportError, NotImplementedError):
         pass
 

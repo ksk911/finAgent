@@ -330,14 +330,6 @@ def confirm_section(user_id: int, assessment_year: str, confirm_input) -> TaxFil
     if filing is None:
         raise FilingNotFound(assessment_year)
 
-    # Assemble from parsed documents so the coverage check sees real values.
-    try:
-        from finagent.tax.io import assemble
-        documents = list_tax_documents(user_id, assessment_year)
-        filing = assemble(user_id, parsed_documents=documents, base=filing)
-    except Exception as exc:
-        log.warning("confirm_section: assemble skipped: %s", exc)
-
     required = get_non_zero_fields_for_section(filing, confirm_input.section)
     judged = {j.field for j in confirm_input.judgements}
     missing = [f for f in required if f not in judged]
@@ -411,14 +403,6 @@ def quick_confirm_section(user_id: int, assessment_year: str, section: str) -> T
     filing = get_tax_filing(user_id, assessment_year)
     if filing is None:
         raise FilingNotFound(assessment_year)
-
-    # Assemble from parsed documents so we judge real values, not DB zeros.
-    try:
-        from finagent.tax.io import assemble
-        documents = list_tax_documents(user_id, assessment_year)
-        filing = assemble(user_id, parsed_documents=documents, base=filing)
-    except Exception as exc:
-        log.warning("quick_confirm_section: assemble skipped: %s", exc)
 
     required_fields = get_non_zero_fields_for_section(filing, section)
     auto_judgements = [
