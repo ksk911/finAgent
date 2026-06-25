@@ -248,16 +248,20 @@ def _build_income_deductions(filing: TaxFiling, regime: TaxRegime) -> dict:
 def _build_tax_computation(computation) -> dict:
     """ITR1_TaxComputation — tax payable, rebate, cess, interest."""
     tax_on_income = int(computation.tax_on_income)
-    rebate = int(computation.rebate_87a)
-    tax_after_rebate = max(0, tax_on_income - rebate)
     surcharge = int(computation.surcharge)
-    cess = int(computation.cess)
+    # Engine rebate_87a is applied to (tax+cess) internally; ITR Rebate87A field
+    # must be capped at income-tax only (Rule 25 arithmetic).
+    rebate = min(tax_on_income, int(computation.rebate_87a))
+    tax_after_rebate = max(0, tax_on_income - rebate)
+    # Recompute cess on post-rebate tax so CBDT Rule 26 holds.
+    # engine.cess is pre-rebate; using it would violate Rule 26 when rebate > 0.
+    cess = int(round((tax_after_rebate + surcharge) * 0.04))
     gross_tax_liability = tax_after_rebate + surcharge + cess
     section_89 = 0
     net_tax_liability = max(0, gross_tax_liability - section_89)
 
     return {
-        "TotalTaxPayable": tax_on_income,
+        "TotalTaxPayable": tax_on_income,  # pre-rebate slab tax; Rule 25: TaxPayableOnRebate = TotalTaxPayable - Rebate87A
         "Rebate87A": rebate,
         "TaxPayableOnRebate": tax_after_rebate,
         "EducationCess": cess,

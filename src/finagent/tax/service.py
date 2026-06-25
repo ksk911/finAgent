@@ -334,7 +334,12 @@ def confirm_section(user_id: int, assessment_year: str, confirm_input) -> TaxFil
     judged = {j.field for j in confirm_input.judgements}
     missing = [f for f in required if f not in judged]
     if missing:
-        raise ValidationFailed([f"Missing judgements for non-zero field(s): {', '.join(missing)}"])
+        result = ValidationResult.from_strings(
+            [f"Missing judgements for non-zero field(s): {', '.join(missing)}"],
+            [],
+            source="filing",
+        )
+        raise ValidationFailed(result)
 
     filing.section_confirmations[confirm_input.section] = SectionConfirmation(
         section=confirm_input.section,

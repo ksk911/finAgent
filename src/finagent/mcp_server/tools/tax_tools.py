@@ -1109,7 +1109,8 @@ def tax_confirm_section(
         return _make_error_response(
             "validation_error",
             "; ".join(exc.errors)
-            + f" Every non-zero field in the '{section}' section must have a judgement entry.",
+            + f" Call tax_get_schema(section='{section}') to see all non-zero fields,"
+            " then retry with a judgement for each.",
         )
 
     # Report status
