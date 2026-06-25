@@ -1886,6 +1886,7 @@ async function saveAllInputs() {
     professional_tax: 'tax-f-professional-tax', entertainment_allowance: 'tax-f-entertainment',
     tds_deposited: 'tax-f-tds-deposited', tds_non_salary: 'tax-f-tds-non-salary',
     tcs: 'tax-f-tcs',
+    advance_tax_paid: 'tax-f-advance-tax', self_assessment_tax_paid: 'tax-f-self-assessment-tax',
     // Interest Income
     savings_interest: 'tax-m-savings-interest', po_savings_interest: 'tax-m-po-savings-interest',
     fd_interest: 'tax-m-fd-interest', rd_interest: 'tax-m-rd-interest',
@@ -2410,9 +2411,9 @@ async function downloadITR() {
       let hint = '';
       let isSchemaFailure = false;
 
-      if (detail && detail.missing_sections) {
-        msg = 'Personal info not confirmed';
-        hint = `Please confirm your ${detail.missing_sections.join(', ')} details in the Personal Info tab before downloading.`;
+      if (detail && detail.unconfirmed_sections) {
+        msg = 'Some sections are not yet verified';
+        hint = `Please verify the following sections before downloading: ${detail.unconfirmed_sections.join(', ')}.`;
       } else if (detail && detail.message) {
         msg = detail.message;
         // Detect schema validation failure (our builder bug, not user's fault)

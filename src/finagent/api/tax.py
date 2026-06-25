@@ -292,6 +292,8 @@ async def tax_summary(ay: str, user_id: int = Depends(require_auth)):
         },
         "validation_errors": filing.validation_errors,
         "validation_warnings": filing.validation_warnings,
+        "advance_tax_paid": filing.advance_tax_paid,
+        "self_assessment_tax_paid": filing.self_assessment_tax_paid,
     }
 
     return JSONResponse({"status": "ok", "summary": summary})
@@ -737,6 +739,10 @@ async def tax_manual_input(ay: str, request_body: dict, user_id: int = Depends(r
         filing.deductions.specified_disease = float(request_body["specified_disease"])
     if "home_loan_interest" in request_body:
         filing.deductions.home_loan_interest = float(request_body["home_loan_interest"])
+    if "advance_tax_paid" in request_body:
+        filing.advance_tax_paid = float(request_body["advance_tax_paid"])
+    if "self_assessment_tax_paid" in request_body:
+        filing.self_assessment_tax_paid = float(request_body["self_assessment_tax_paid"])
 
     save_tax_filing(filing)
 
