@@ -171,6 +171,26 @@ def soft_delete_tax_filing(user_id: int, assessment_year: str) -> bool:
         return deleted
 
 
+def delete_tax_documents(user_id: int, ay: str) -> int:
+    """Hard-delete all parsed document records for a user/AY. Returns count deleted.
+
+    Documents are re-uploadable source data, not audit-critical state — hard
+    delete is appropriate here so a fresh start is truly clean.
+    """
+    from sqlalchemy import delete as sql_delete
+    with get_session() as db:
+        result = db.execute(
+            sql_delete(TaxDocumentRecord).where(
+                TaxDocumentRecord.user_id == user_id,
+                TaxDocumentRecord.assessment_year == ay,
+            )
+        )
+        db.commit()
+        count = result.rowcount
+        log.info(f"[tax_ops] Deleted {count} document record(s) for user={user_id} AY={ay}")
+        return count
+
+
 def update_filing_status(user_id: int, ay: str, status: str) -> None:
     """Update the status of an existing tax filing.
 

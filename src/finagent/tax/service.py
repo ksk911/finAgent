@@ -374,14 +374,34 @@ def set_preferred_regime(user_id: int, assessment_year: str, regime: "TaxRegime 
 
 
 def clear_filing(user_id: int, assessment_year: str) -> None:
-    """Soft-delete the current filing. A fresh draft can be created via start_filing.
+    """Soft-delete the filing and hard-delete all uploaded document records.
+
+    Filing record is soft-deleted (preserved for audit). Document records are
+    hard-deleted — they are re-uploadable source data, not audit state.
+    Any saved raw files under agent/arth/uploads are also removed.
 
     Raises ``FilingNotFound`` if no active filing exists.
     """
-    from finagent.storage.tax_ops import soft_delete_tax_filing
+    import shutil
+    from pathlib import Path
+    from finagent.storage.tax_ops import soft_delete_tax_filing, delete_tax_documents
+
     deleted = soft_delete_tax_filing(user_id, assessment_year)
     if not deleted:
         raise FilingNotFound(assessment_year)
+
+    # Delete parsed document records
+    delete_tax_documents(user_id, assessment_year)
+
+    # Delete any raw files saved on disk (from /tax/upload-other path)
+    try:
+        repo_root = Path(__file__).resolve().parents[3]  # src/finagent/tax/service.py → repo root
+        user_dir = repo_root / "agent" / "arth" / "uploads" / str(user_id)
+        if user_dir.exists():
+            shutil.rmtree(user_dir, ignore_errors=True)
+            log.info("clear_filing: removed upload dir %s", user_dir)
+    except Exception as exc:
+        log.debug("clear_filing: upload dir cleanup skipped: %s", exc)
 
 
 def quick_confirm_section(user_id: int, assessment_year: str, section: str) -> TaxFiling:
