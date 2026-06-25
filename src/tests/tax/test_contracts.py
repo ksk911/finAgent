@@ -90,9 +90,10 @@ def test_section_confirm_rejects_empty_summary():
         SectionConfirmInput(section="salary", summary="   ", judgements=[_ok_judgement()])
 
 
-def test_section_confirm_rejects_empty_judgements():
-    with pytest.raises(ValidationError):
-        SectionConfirmInput(section="salary", summary="x", judgements=[])
+def test_section_confirm_allows_empty_judgements_for_zero_sections():
+    # Empty judgements are valid — confirm_section enforces coverage, not this model
+    c = SectionConfirmInput(section="salary", summary="section has no reportable data", judgements=[])
+    assert c.judgements == []
 
 
 # --- Schema output is contract-backed --------------------------------------

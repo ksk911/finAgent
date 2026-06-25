@@ -116,12 +116,6 @@ class SectionConfirmInput(BaseModel):
             raise ValueError("summary is required (one-line verification outcome)")
         return v
 
-    @field_validator("judgements")
-    @classmethod
-    def _judgements_non_empty(cls, v: list) -> list:
-        if not v:
-            raise ValueError("judgements must be a non-empty list")
-        return v
 
 
 # ---------------------------------------------------------------------------
