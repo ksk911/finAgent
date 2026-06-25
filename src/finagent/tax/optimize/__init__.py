@@ -30,7 +30,14 @@ def compare_regimes(filing: TaxFiling, mode: Mode = "preview") -> TaxFiling:
     old_tax = old_computation.total_tax_liability
     new_tax = new_computation.total_tax_liability
 
-    if old_tax <= new_tax:
+    if filing.preferred_regime is not None:
+        # User has explicitly chosen a regime — honor it.
+        # Still compute savings vs the alternative so the UI can show the cost/benefit.
+        filing.recommended_regime = filing.preferred_regime
+        alt_tax = new_tax if filing.preferred_regime == TaxRegime.OLD else old_tax
+        chosen_tax = old_tax if filing.preferred_regime == TaxRegime.OLD else new_tax
+        filing.savings_from_recommendation = chosen_tax - alt_tax  # negative = costs more than auto
+    elif old_tax <= new_tax:
         filing.recommended_regime = TaxRegime.OLD
         filing.savings_from_recommendation = new_tax - old_tax
     else:

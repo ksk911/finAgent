@@ -76,12 +76,13 @@ def save_tax_filing(filing: TaxFiling) -> int:
 
 
 def get_tax_filing(user_id: int, assessment_year: str) -> TaxFiling | None:
-    """Load a TaxFiling for a user and assessment year. Returns None if not found."""
+    """Load a TaxFiling for a user and assessment year. Returns None if not found or soft-deleted."""
     with get_session() as db:
         record = db.execute(
             select(TaxFilingRecord).where(
                 TaxFilingRecord.user_id == user_id,
                 TaxFilingRecord.assessment_year == assessment_year,
+                TaxFilingRecord.deleted_at.is_(None),
             )
         ).scalar_one_or_none()
 
@@ -144,6 +145,30 @@ def list_tax_documents(user_id: int, ay: str) -> list[dict]:
             }
             for r in rows
         ]
+
+
+def soft_delete_tax_filing(user_id: int, assessment_year: str) -> bool:
+    """Soft-delete a tax filing. Returns True if a record was deleted, False if not found.
+
+    The record is preserved for audit but excluded from all reads via get_tax_filing.
+    A new filing can be started fresh with save_tax_filing after deletion.
+    """
+    from datetime import datetime, timezone
+    with get_session() as db:
+        result = db.execute(
+            update(TaxFilingRecord)
+            .where(
+                TaxFilingRecord.user_id == user_id,
+                TaxFilingRecord.assessment_year == assessment_year,
+                TaxFilingRecord.deleted_at.is_(None),
+            )
+            .values(deleted_at=datetime.now(timezone.utc))
+        )
+        db.commit()
+        deleted = result.rowcount > 0
+        if deleted:
+            log.info(f"[tax_ops] Soft-deleted filing for user={user_id} AY={assessment_year}")
+        return deleted
 
 
 def update_filing_status(user_id: int, ay: str, status: str) -> None:

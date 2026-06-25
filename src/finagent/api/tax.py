@@ -10,6 +10,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from finagent.api.deps import require_auth
 from finagent.connectors.base import ConnectorRegistry
@@ -284,6 +285,7 @@ async def tax_summary(ay: str, user_id: int = Depends(require_auth)):
         "computation": {
             "old_regime": _serialize(filing.old_regime),
             "new_regime": _serialize(filing.new_regime),
+            "preferred_regime": filing.preferred_regime.value if filing.preferred_regime else None,
             "recommended_regime": filing.recommended_regime.value if filing.recommended_regime else None,
             "savings_from_recommendation": filing.savings_from_recommendation,
             "recommendation_reason": _get_recommendation_reason_safe(filing),
@@ -852,6 +854,99 @@ async def tax_personal_info_save(ay: str, request_body: dict, user_id: int = Dep
         "status": "ok",
         "message": "Personal info saved",
         "assessment_year": ay,
+    })
+
+
+# ---------------------------------------------------------------------------
+# Regime choice, soft-delete (clear), manual section confirm
+# ---------------------------------------------------------------------------
+
+
+class RegimeChoiceRequest(BaseModel):
+    regime: str | None  # "old" | "new" | null (auto)
+
+
+class ManualConfirmRequest(BaseModel):
+    section: str
+
+
+@router.post("/tax/regime/{ay}")
+async def set_preferred_regime(
+    ay: str,
+    body: RegimeChoiceRequest,
+    user_id: int = Depends(require_auth),
+):
+    """Set or clear the user's explicit regime preference.
+
+    Pass regime="old"|"new" to lock in a choice, or regime=null to revert to
+    auto-recommendation (lower-tax regime wins on next compute).
+    """
+    from finagent.models.tax import TaxRegime
+    from finagent.tax import service
+
+    regime = None
+    if body.regime is not None:
+        try:
+            regime = TaxRegime(body.regime)
+        except ValueError:
+            raise HTTPException(status_code=422, detail=f"Invalid regime '{body.regime}'. Use 'old' or 'new'.")
+
+    try:
+        filing = service.set_preferred_regime(user_id, ay, regime)
+    except service.FilingNotFound:
+        raise HTTPException(status_code=404, detail=f"No filing for AY {ay}")
+
+    return JSONResponse({
+        "status": "ok",
+        "preferred_regime": filing.preferred_regime.value if filing.preferred_regime else None,
+        "recommended_regime": filing.recommended_regime.value if filing.recommended_regime else None,
+    })
+
+
+@router.delete("/tax/filing/{ay}")
+async def clear_filing(ay: str, user_id: int = Depends(require_auth)):
+    """Soft-delete the filing for this assessment year.
+
+    The data is preserved in the DB for audit but excluded from all reads.
+    The user can start a fresh filing via the normal flow.
+    """
+    from finagent.tax import service
+
+    try:
+        service.clear_filing(user_id, ay)
+    except service.FilingNotFound:
+        raise HTTPException(status_code=404, detail=f"No active filing for AY {ay}")
+
+    return JSONResponse({"status": "ok", "message": f"Filing for AY {ay} cleared."})
+
+
+@router.post("/tax/confirm-section/{ay}")
+async def manual_confirm_section(
+    ay: str,
+    body: ManualConfirmRequest,
+    user_id: int = Depends(require_auth),
+):
+    """Manually confirm a section without agent verification (UI fallback).
+
+    Auto-generates 'user_confirmed' judgements for every non-zero field.
+    Use when the agent times out or fails to complete tax_confirm_section.
+    """
+    from finagent.tax import service
+
+    try:
+        filing = service.quick_confirm_section(user_id, ay, body.section)
+    except service.FilingNotFound:
+        raise HTTPException(status_code=404, detail=f"No filing for AY {ay}")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    remaining = filing.get_unconfirmed_sections()
+    return JSONResponse({
+        "status": "ok",
+        "section": body.section,
+        "confirmed_at": filing.section_confirmations[body.section].confirmed_at,
+        "remaining_sections": remaining,
+        "all_confirmed": len(remaining) == 0,
     })
 
 

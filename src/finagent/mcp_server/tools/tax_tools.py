@@ -341,8 +341,12 @@ def tax_parse_document(
         '"fno_profit": -50000, "fno_turnover": 1000000}\n'
         '- deductions: {"ppf": 50000, "elss": 100000, "nps": 50000, "employer_nps": 200000, '
         '"epf": 121200, "life_insurance": 25000, "tuition_fees": 50000, "home_loan_principal": 100000, '
-        '"education_loan_interest": 80000, "donations_100_pct": 10000, "health_insurance_self": 25000, '
-        '"health_insurance_parents": 30000}\n'
+        '"education_loan_interest": 80000, "health_insurance_self": 25000, '
+        '"health_insurance_parents": 30000, '
+        '"donations_100_pct": 10000, "donations_50_pct": 5000}\n'
+        "  80G aliases — use these if you don't know the exact bucket:\n"
+        '  "pm_relief"/"pm_cares"/"80g_100" → 100% deductible (PM/National funds)\n'
+        '  "80g"/"donations"/"80g_50" → 50% deductible (other NGOs/trusts)\n'
         '- other_income: {"other": 50000}\n'
         '- crypto: {"sale_value": 500000, "cost": 300000}\n'
         '- freelance: {"gross_receipts": 600000, "expenses": 100000}\n'
@@ -450,12 +454,16 @@ def tax_update_filing(
         "Returns: regime comparison (old vs new), recommendation with savings, "
         "reconciliation issues, and ITR form selection.\n\n"
         "DO NOT call this until at least Form 16 has been parsed or salary data "
-        "entered manually."
+        "entered manually.\n\n"
+        "preferred_regime: optional override — 'old' or 'new'. When the user says "
+        "'I want to file under old regime' or 'switch me to new regime', pass this "
+        "to lock their choice. Omit (or pass null) for auto-recommendation."
     )
 )
 def tax_compute(
     user_id: int,
     assessment_year: str = "2026-27",
+    preferred_regime: str | None = None,
 ) -> dict:
     """Run assembler + reconciler + optimizer, return regime comparison.
 
@@ -472,10 +480,17 @@ def tax_compute(
 
     ctx.log.info("tax_compute: ay=%s", assessment_year)
 
-    # Compute via the shared service — the SAME core the REST /tax/compute uses
-    # (P5b: agent ⊆ backend, one service, no drift). Preview mode = live
-    # comparison; the filed number is computed in "final" mode at ITR generation.
     from finagent.tax import service
+    from finagent.models.tax import TaxRegime
+
+    # If the user expressed a regime preference, persist it before computing.
+    if preferred_regime is not None:
+        try:
+            regime_enum = TaxRegime(preferred_regime)
+            service.set_preferred_regime(ctx.user_id, assessment_year, regime_enum)
+        except (ValueError, service.FilingNotFound):
+            pass  # invalid string or no filing yet — compute will surface the error
+
     try:
         result = service.compute_filing(ctx.user_id, assessment_year, mode="preview")
     except service.FilingNotFound:
@@ -1411,10 +1426,26 @@ def _apply_manual_input(filing, input_type: str, values: dict) -> None:
         if "ev_loan_interest" in values:
             filing.deductions.ev_loan_interest = float(values["ev_loan_interest"])
         # Section 80G — Donations
-        if "donations_100_pct" in values:
-            filing.deductions.donations_100_pct = float(values["donations_100_pct"])
-        if "donations_50_pct" in values:
-            filing.deductions.donations_50_pct = float(values["donations_50_pct"])
+        # donations_100_pct: PM Relief Fund, PM CARES, National Defence Fund (100% deductible)
+        # donations_50_pct: other 80G-registered NGOs/trusts (50% deductible after 10% GTI limit)
+        # Aliases: "80g_100"/"pm_relief"/"pm_cares" → 100%; "80g"/"donations"/"80g_50" → 50%
+        donations_100 = (
+            values.get("donations_100_pct")
+            or values.get("80g_100")
+            or values.get("pm_relief")
+            or values.get("pm_cares")
+            or values.get("national_defence_fund")
+        )
+        donations_50 = (
+            values.get("donations_50_pct")
+            or values.get("80g_50")
+            or values.get("80g")
+            or values.get("donations")
+        )
+        if donations_100 is not None:
+            filing.deductions.donations_100_pct = float(donations_100)
+        if donations_50 is not None:
+            filing.deductions.donations_50_pct = float(donations_50)
         # Section 80GG — Rent without HRA
         if "rent_80gg_monthly" in values:
             filing.deductions.rent_80gg_monthly = float(values["rent_80gg_monthly"])

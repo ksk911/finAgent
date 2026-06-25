@@ -29,6 +29,7 @@
   </div>
   <div class="flex items-center gap-4">
     <span class="px-3 py-1 bg-gray-100 text-gray-600 text-xs font-bold rounded-full hidden sm:block">AY 2026-27</span>
+    <button onclick="clearFiling()" class="hidden sm:block text-xs font-bold text-red-400 hover:text-red-600 border border-red-200 rounded-lg px-3 py-1.5 hover:bg-red-50 transition-colors">Clear filing</button>
     <a href="/app" class="text-sm font-bold text-gray-400 hover:text-gray-700 hidden sm:block">← Dashboard</a>
     <div id="user-menu" class="flex items-center gap-2 border-l pl-4">
       <div id="signin-btn" class="hidden"><div id="g_id_onload" data-client_id="440412565683-diu4c0a00ka37ut11qhai74907mgsl23.apps.googleusercontent.com" data-callback="handleGoogleCredential" data-auto_prompt="false"></div><div class="g_id_signin" data-type="standard" data-size="large" data-theme="filled_black" data-text="signin_with" data-shape="pill"></div></div>
@@ -343,6 +344,7 @@
             </button>
 
             <button type="button" onclick="confirmIncomeCard('salary')" id="confirm-income-salary" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
+            <button type="button" onclick="manualConfirmSection('salary')" id="manual-confirm-salary" class="hidden mt-2 w-full py-2 rounded-xl text-xs font-bold border border-gray-300 text-gray-500 hover:bg-gray-50 transition-colors">Confirm manually (skip AI)</button>
           </div>
         </div>
 
@@ -388,6 +390,7 @@
             </button>
 
             <button type="button" onclick="confirmIncomeCard('interest')" id="confirm-income-interest" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
+            <button type="button" onclick="manualConfirmSection('interest')" id="manual-confirm-interest" class="hidden mt-2 w-full py-2 rounded-xl text-xs font-bold border border-gray-300 text-gray-500 hover:bg-gray-50 transition-colors">Confirm manually (skip AI)</button>
           </div>
         </div>
 
@@ -433,6 +436,7 @@
             </button>
 
             <button type="button" onclick="confirmIncomeCard('capgains')" id="confirm-income-capgains" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
+            <button type="button" onclick="manualConfirmSection('capgains')" id="manual-confirm-capgains" class="hidden mt-2 w-full py-2 rounded-xl text-xs font-bold border border-gray-300 text-gray-500 hover:bg-gray-50 transition-colors">Confirm manually (skip AI)</button>
           </div>
         </div>
 
@@ -474,6 +478,7 @@
             </button>
 
             <button type="button" onclick="confirmIncomeCard('house')" id="confirm-income-house" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
+            <button type="button" onclick="manualConfirmSection('house')" id="manual-confirm-house" class="hidden mt-2 w-full py-2 rounded-xl text-xs font-bold border border-gray-300 text-gray-500 hover:bg-gray-50 transition-colors">Confirm manually (skip AI)</button>
           </div>
         </div>
 
@@ -511,6 +516,7 @@
             </button>
 
             <button type="button" onclick="confirmIncomeCard('dividends')" id="confirm-income-dividends" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
+            <button type="button" onclick="manualConfirmSection('dividends')" id="manual-confirm-dividends" class="hidden mt-2 w-full py-2 rounded-xl text-xs font-bold border border-gray-300 text-gray-500 hover:bg-gray-50 transition-colors">Confirm manually (skip AI)</button>
           </div>
         </div>
 
@@ -537,6 +543,7 @@
             </div>
             <p class="text-[10px] text-gray-400">Flat 30% tax on gains. No deductions except cost. No set-off against other income. 1% TDS on transfers > ₹50K.</p>
             <button type="button" onclick="confirmIncomeCard('crypto')" id="confirm-income-crypto" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
+            <button type="button" onclick="manualConfirmSection('crypto')" id="manual-confirm-crypto" class="hidden mt-2 w-full py-2 rounded-xl text-xs font-bold border border-gray-300 text-gray-500 hover:bg-gray-50 transition-colors">Confirm manually (skip AI)</button>
           </div>
         </div>
 
@@ -563,6 +570,7 @@
             </div>
             <p class="text-[10px] text-gray-400">Under 44ADA: 50% of gross receipts is taxable profit (no expense proof needed). Applicable if receipts < ₹75L.</p>
             <button type="button" onclick="confirmIncomeCard('freelance')" id="confirm-income-freelance" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
+            <button type="button" onclick="manualConfirmSection('freelance')" id="manual-confirm-freelance" class="hidden mt-2 w-full py-2 rounded-xl text-xs font-bold border border-gray-300 text-gray-500 hover:bg-gray-50 transition-colors">Confirm manually (skip AI)</button>
           </div>
         </div>
 
@@ -588,6 +596,7 @@
             </div>
             <p class="text-[10px] text-gray-400">Flat 30% tax + cess. No deductions. TDS deducted at source if > ₹10,000.</p>
             <button type="button" onclick="confirmIncomeCard('winnings')" id="confirm-income-winnings" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
+            <button type="button" onclick="manualConfirmSection('winnings')" id="manual-confirm-winnings" class="hidden mt-2 w-full py-2 rounded-xl text-xs font-bold border border-gray-300 text-gray-500 hover:bg-gray-50 transition-colors">Confirm manually (skip AI)</button>
           </div>
         </div>
 
@@ -638,6 +647,7 @@
           </button>
 
           <button type="button" onclick="confirmIncomeCard('deductions')" id="confirm-income-deductions" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
+          <button type="button" onclick="manualConfirmSection('deductions')" id="manual-confirm-deductions" class="hidden mt-2 w-full py-2 rounded-xl text-xs font-bold border border-gray-300 text-gray-500 hover:bg-gray-50 transition-colors">Confirm manually (skip AI)</button>
         </div>
 
         <!-- Taxes Already Paid -->
@@ -674,6 +684,7 @@
           </button>
 
           <button type="button" onclick="confirmIncomeCard('tds')" id="confirm-income-tds" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
+          <button type="button" onclick="manualConfirmSection('tds')" id="manual-confirm-tds" class="hidden mt-2 w-full py-2 rounded-xl text-xs font-bold border border-gray-300 text-gray-500 hover:bg-gray-50 transition-colors">Confirm manually (skip AI)</button>
         </div>
 
         <div class="flex justify-between pt-4">
@@ -684,6 +695,13 @@
 
       <!-- ===== TAB: Tax Summary ===== -->
       <div id="tab-summary" class="tab-panel space-y-5">
+        <!-- Summary toolbar -->
+        <div class="flex items-center justify-end gap-3">
+          <button onclick="refreshTaxSummary()" id="refresh-summary-btn" class="flex items-center gap-1.5 text-xs font-bold text-gray-500 hover:text-gray-700 border border-gray-200 rounded-lg px-3 py-1.5 hover:bg-gray-50 transition-colors">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            Refresh
+          </button>
+        </div>
         <!-- Regime + ITR Form Recommendation Banner -->
         <div id="tax-recommendation-banner" class="hidden section-card p-0 overflow-hidden">
           <div class="bg-emerald-600 px-6 py-4">
@@ -714,7 +732,18 @@
         </div>
 
         <div class="section-card p-6">
-          <h3 class="card-title mb-5">⚖️ Old vs New Regime</h3>
+          <div class="flex items-center justify-between mb-5">
+            <h3 class="card-title">⚖️ Old vs New Regime</h3>
+            <!-- Regime selector -->
+            <div class="flex items-center gap-1 bg-gray-100 rounded-xl p-1 text-xs font-bold">
+              <button id="regime-btn-auto" onclick="setPreferredRegime(null)"
+                class="regime-toggle-btn px-3 py-1.5 rounded-lg transition-colors bg-white shadow text-gray-800">Auto</button>
+              <button id="regime-btn-old" onclick="setPreferredRegime('old')"
+                class="regime-toggle-btn px-3 py-1.5 rounded-lg transition-colors text-gray-500 hover:text-gray-700">Old</button>
+              <button id="regime-btn-new" onclick="setPreferredRegime('new')"
+                class="regime-toggle-btn px-3 py-1.5 rounded-lg transition-colors text-gray-500 hover:text-gray-700">New</button>
+            </div>
+          </div>
           <div id="tax-regime-cards" class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <p class="text-sm text-gray-400 text-center py-8 col-span-2">Click "Calculate Tax" on the Tax Saving tab to see comparison</p>
           </div>

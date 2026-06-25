@@ -231,10 +231,12 @@ class TaxFilingRecord(Base):
     data = Column(JSON, nullable=False)  # Full TaxFiling serialized
     created_at = Column(DateTime, default=func.now())
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
+    deleted_at = Column(DateTime, nullable=True, default=None)
 
     __table_args__ = (
         UniqueConstraint("user_id", "assessment_year", name="uq_tax_filing_user_ay"),
         Index("idx_tax_filing_user_ay", "user_id", "assessment_year"),
+        Index("idx_tax_filing_active", "user_id", "assessment_year", "deleted_at"),
     )
 
 

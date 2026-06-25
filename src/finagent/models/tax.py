@@ -452,9 +452,12 @@ class TaxFiling(BaseModel):
     advance_tax_paid: float = 0
     self_assessment_tax_paid: float = 0
 
-    # Computation results (both regimes computed, user picks or we recommend)
+    # Computation results (both regimes always computed for comparison)
     old_regime: TaxComputation | None = None
     new_regime: TaxComputation | None = None
+    # preferred_regime: explicit user override. When set, overrides the auto-recommendation.
+    # None = auto-recommend (pick lower tax).
+    preferred_regime: TaxRegime | None = None
     recommended_regime: TaxRegime | None = None
     savings_from_recommendation: float = 0
 

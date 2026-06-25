@@ -2231,6 +2231,17 @@ function renderRegime(s) {
   const o = c.old_regime || {}, n = c.new_regime || {}, rec = c.recommended_regime || '';
   if (!o.taxable_income && !n.taxable_income) return;
 
+  // Sync regime toggle to current preferred/recommended regime
+  const preferred = c.preferred_regime || null;
+  ['auto', 'old', 'new'].forEach(r => {
+    const btn = $(`regime-btn-${r}`);
+    if (!btn) return;
+    const active = preferred === null ? r === 'auto' : r === preferred;
+    btn.className = `regime-toggle-btn px-3 py-1.5 rounded-lg transition-colors ${
+      active ? 'bg-white shadow text-gray-800' : 'text-gray-500 hover:text-gray-700'
+    }`;
+  });
+
   // --- Recommendation Banner ---
   const itrForm = s.itr_form || null;
   if (rec) {
@@ -2805,3 +2816,125 @@ window.renderActionComponent = renderActionComponent;
     setTimeout(_restoreTab, 200);
   }
 })();
+
+// ---------------------------------------------------------------------------
+// Refresh summary button
+// ---------------------------------------------------------------------------
+async function refreshTaxSummary() {
+  const btn = $('refresh-summary-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Refreshing...'; }
+  await loadSummary();
+  if (btn) { btn.disabled = false; btn.innerHTML = '<svg class="w-3.5 h-3.5 inline mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>Refresh'; }
+}
+
+// ---------------------------------------------------------------------------
+// Preferred regime toggle
+// ---------------------------------------------------------------------------
+async function setPreferredRegime(regime) {
+  try {
+    const res = await fetch('/tax/regime/2026-27', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ regime }),
+    });
+    if (!res.ok) { alert('Could not set regime preference.'); return; }
+    // Update toggle UI
+    ['auto', 'old', 'new'].forEach(r => {
+      const btn = $(`regime-btn-${r}`);
+      if (!btn) return;
+      const active = (regime === null ? r === 'auto' : r === regime);
+      btn.className = `regime-toggle-btn px-3 py-1.5 rounded-lg transition-colors ${
+        active ? 'bg-white shadow text-gray-800' : 'text-gray-500 hover:text-gray-700'
+      }`;
+    });
+    // Recompute + reload summary to reflect the override
+    const compRes = await fetch('/tax/compute/2026-27', { method: 'POST' });
+    if (compRes.ok) await loadSummary();
+  } catch (e) { console.error('setPreferredRegime error:', e); }
+}
+
+// ---------------------------------------------------------------------------
+// Clear filing (soft delete)
+// ---------------------------------------------------------------------------
+async function clearFiling() {
+  if (!confirm('Clear all filing data? You can start again — nothing is permanently deleted.')) return;
+  try {
+    const res = await fetch('/tax/filing/2026-27', { method: 'DELETE' });
+    if (res.ok) {
+      location.reload();
+    } else {
+      const e = await res.json().catch(() => null);
+      alert(e?.detail || 'Could not clear filing.');
+    }
+  } catch (e) { alert('Network error. Try again.'); }
+}
+
+// ---------------------------------------------------------------------------
+// Manual confirm section (fallback when agent times out)
+// ---------------------------------------------------------------------------
+
+// Track pending verify timers: { section -> timeoutId }
+const _verifyTimers = {};
+
+// Called when "Verify with Arth" is clicked — start a 30s timer to reveal
+// the manual confirm fallback if agent hasn't confirmed yet.
+const _origConfirmIncomeCard = confirmIncomeCard;
+function confirmIncomeCard(cardId) {
+  _origConfirmIncomeCard(cardId);
+  // Clear any existing timer for this section
+  if (_verifyTimers[cardId]) clearTimeout(_verifyTimers[cardId]);
+  _verifyTimers[cardId] = setTimeout(() => {
+    const manualBtn = $(`manual-confirm-${cardId}`);
+    const verifyBtn = $(`confirm-income-${cardId}`);
+    // Only show if section is not already confirmed (verify btn still disabled/verifying)
+    if (manualBtn && verifyBtn && verifyBtn.disabled) {
+      manualBtn.classList.remove('hidden');
+    }
+  }, 30000);
+}
+
+async function manualConfirmSection(section) {
+  const btn = $(`manual-confirm-${section}`);
+  if (btn) { btn.disabled = true; btn.textContent = 'Confirming...'; }
+  try {
+    const res = await fetch(`/tax/confirm-section/2026-27`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ section }),
+    });
+    if (res.ok) {
+      // Mirror what renderActionComponent does on AI confirm
+      _setBadge(section, 'Confirmed', 'badge-done');
+      const verifyBtn = $(`confirm-income-${section}`);
+      if (verifyBtn) {
+        verifyBtn.disabled = false;
+        verifyBtn.innerHTML = '✓ Confirmed';
+        verifyBtn.classList.remove('border-blue-300', 'text-blue-500', 'bg-blue-50');
+        verifyBtn.classList.add('border-emerald-500', 'text-emerald-600', 'bg-emerald-50');
+        setTimeout(() => verifyBtn.classList.add('hidden'), 1500);
+      }
+      if (btn) btn.classList.add('hidden');
+      if (_verifyTimers[section]) { clearTimeout(_verifyTimers[section]); delete _verifyTimers[section]; }
+    } else {
+      const e = await res.json().catch(() => null);
+      alert(e?.detail || 'Could not confirm section.');
+      if (btn) { btn.disabled = false; btn.textContent = 'Confirm manually (skip AI)'; }
+    }
+  } catch (e) {
+    alert('Network error. Try again.');
+    if (btn) { btn.disabled = false; btn.textContent = 'Confirm manually (skip AI)'; }
+  }
+}
+
+// When agent successfully confirms, cancel the fallback timer and hide the manual btn
+const _origRenderActionComponent = renderActionComponent;
+function renderActionComponent(type, data, container) {
+  _origRenderActionComponent(type, data, container);
+  if (type === 'tax_section_confirmed' && data && data.section) {
+    const s = data.section;
+    if (_verifyTimers[s]) { clearTimeout(_verifyTimers[s]); delete _verifyTimers[s]; }
+    const manualBtn = $(`manual-confirm-${s}`);
+    if (manualBtn) manualBtn.classList.add('hidden');
+  }
+}
+window.renderActionComponent = renderActionComponent;

@@ -354,6 +354,70 @@ def confirm_section(user_id: int, assessment_year: str, confirm_input) -> TaxFil
     return filing
 
 
+def set_preferred_regime(user_id: int, assessment_year: str, regime: "TaxRegime | None") -> TaxFiling:
+    """Set or clear the user's explicit regime override.
+
+    When regime is None the system auto-picks the lower-tax regime on next compute.
+    Unconfirms no sections — regime choice alone doesn't invalidate verified income data.
+    Raises ``FilingNotFound``.
+    """
+    filing = get_tax_filing(user_id, assessment_year)
+    if filing is None:
+        raise FilingNotFound(assessment_year)
+    filing.preferred_regime = regime
+    # If a preference is set, seed recommended_regime immediately so the UI
+    # reflects the choice before the next compute run.
+    if regime is not None:
+        filing.recommended_regime = regime
+    save_tax_filing(filing)
+    return filing
+
+
+def clear_filing(user_id: int, assessment_year: str) -> None:
+    """Soft-delete the current filing. A fresh draft can be created via start_filing.
+
+    Raises ``FilingNotFound`` if no active filing exists.
+    """
+    from finagent.storage.tax_ops import soft_delete_tax_filing
+    deleted = soft_delete_tax_filing(user_id, assessment_year)
+    if not deleted:
+        raise FilingNotFound(assessment_year)
+
+
+def quick_confirm_section(user_id: int, assessment_year: str, section: str) -> TaxFiling:
+    """Manually confirm a section from the UI without agent verification.
+
+    Auto-generates ``user_confirmed`` judgements for every non-zero field.
+    Used as a fallback when the agent times out or fails to call tax_confirm_section.
+    Raises ``FilingNotFound`` / ``ValueError`` (invalid section).
+    """
+    from finagent.models.tax import (
+        CONFIRMABLE_SECTIONS,
+        get_non_zero_fields_for_section,
+    )
+    from finagent.tax.contracts import SectionConfirmInput
+
+    if section not in CONFIRMABLE_SECTIONS:
+        raise ValueError(f"Unknown section '{section}'. Must be one of: {', '.join(CONFIRMABLE_SECTIONS)}")
+
+    filing = get_tax_filing(user_id, assessment_year)
+    if filing is None:
+        raise FilingNotFound(assessment_year)
+
+    required_fields = get_non_zero_fields_for_section(filing, section)
+    auto_judgements = [
+        {"field": f, "verdict": "user_confirmed", "source": "user_verbal",
+         "note": "Manually confirmed via UI (agent verification bypassed)"}
+        for f in required_fields
+    ]
+    confirm_input = SectionConfirmInput(
+        section=section,
+        judgements=auto_judgements,
+        summary=f"Manually confirmed by user via UI — all {len(required_fields)} field(s) marked as user-verified.",
+    )
+    return confirm_section(user_id, assessment_year, confirm_input)
+
+
 def get_source_data(user_id: int, assessment_year: str) -> SourceData:
     """Return the raw read-only SOURCE extractions (most-recent form16 + ais, all others).
 
@@ -384,6 +448,9 @@ __all__ = [
     "start_filing",
     "update_field",
     "confirm_section",
+    "quick_confirm_section",
+    "set_preferred_regime",
+    "clear_filing",
     "compute_filing",
     "generate_itr",
     "get_source_data",
