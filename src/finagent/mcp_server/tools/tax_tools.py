@@ -1019,9 +1019,18 @@ def tax_get_schema(user_id: int, assessment_year: str = "2026-27", section: str 
         return _make_error_response("auth_error", str(exc))
 
     from finagent.tax import schema as tax_schema
-    from finagent.storage.tax_ops import get_tax_filing
+    from finagent.storage.tax_ops import get_tax_filing, list_tax_documents
+    from finagent.tax.io import assemble
 
     filing = get_tax_filing(ctx.user_id, assessment_year)
+    # Assemble from parsed documents so agent sees real values, not DB zeros.
+    # Read-only pass — we do NOT save, so no side-effects on the filing.
+    try:
+        documents = list_tax_documents(ctx.user_id, assessment_year)
+        filing = assemble(ctx.user_id, parsed_documents=documents, base=filing)
+    except Exception as exc:
+        log.warning("tax_get_schema: assemble skipped: %s", exc)
+
     data = tax_schema.describe_section(filing, section) if section else tax_schema.describe_schema(filing)
     return {
         "agent_summary": f"Tax schema ({section or 'all sections'}) for AY {assessment_year}.",
