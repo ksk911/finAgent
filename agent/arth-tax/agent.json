@@ -12,6 +12,7 @@
   "allowedTools": ["@arth-tax-tools", "web_search", "web_fetch", "read", "shell"],
   "resources": [
     "file://__AGENT_DIR__/steering/**/*.md",
+    "file://__AGENT_DIR__/soul.md",
     "skill://__SKILLS_DIR__/taxation/SKILL.md"
   ],
   "toolsSettings": {

@@ -2342,12 +2342,12 @@ function updateDownloadBtn(s) {
   if (!hasErr) {
     btn.disabled = false;
     btn.className = 'bg-emerald-600 text-white px-8 py-4 rounded-2xl text-base font-extrabold hover:bg-emerald-700 cursor-pointer transition-all';
-    btn.textContent = `📥 Download ${itr} JSON`;
-    hint.textContent = 'Upload to income tax portal → verify with Aadhaar OTP → done!';
+    btn.textContent = `📋 Review & Download ${itr}`;
+    hint.textContent = 'Review your filing summary, then download and upload to the income tax portal.';
   } else {
     btn.disabled = true;
     btn.className = 'bg-gray-300 text-gray-500 px-8 py-4 rounded-2xl text-base font-extrabold cursor-not-allowed';
-    btn.textContent = `📥 Download ${itr} JSON`;
+    btn.textContent = `📋 Review & Download ${itr}`;
     hint.textContent = 'Fix validation errors first';
   }
   // Enable verification report button if any section is confirmed
@@ -2938,3 +2938,149 @@ function renderActionComponent(type, data, container) {
   }
 }
 window.renderActionComponent = renderActionComponent;
+
+// ---------------------------------------------------------------------------
+// ITR Final Preview Modal (#12)
+// ---------------------------------------------------------------------------
+
+async function openItrPreview() {
+  $('itr-preview-modal').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  const content = $('itr-preview-content');
+  content.innerHTML = '<p class="text-sm text-gray-400 text-center py-8">Loading filing summary...</p>';
+
+  try {
+    const res = await fetch('/tax/summary/2026-27');
+    if (!res.ok) { content.innerHTML = '<p class="text-sm text-red-500 text-center py-8">Could not load summary.</p>'; return; }
+    const d = await res.json();
+    const s = d.summary;
+    if (!s) { content.innerHTML = '<p class="text-sm text-red-500 text-center py-8">No summary available. Compute tax first.</p>'; return; }
+    content.innerHTML = _renderPreviewContent(s);
+  } catch (e) {
+    content.innerHTML = '<p class="text-sm text-red-500 text-center py-8">Network error.</p>';
+  }
+}
+
+function closeItrPreview() {
+  $('itr-preview-modal').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+async function downloadITRFromPreview() {
+  closeItrPreview();
+  await downloadITR();
+}
+
+function _previewRow(label, value, highlight) {
+  if (!value || value === '₹0' || value === '—') return '';
+  const cls = highlight ? 'font-extrabold text-emerald-700' : 'font-bold text-gray-900';
+  return `<div class="flex justify-between py-2 border-b border-gray-100 last:border-0">
+    <span class="text-sm text-gray-500">${esc(label)}</span>
+    <span class="text-sm ${cls}">${esc(String(value))}</span>
+  </div>`;
+}
+
+function _renderPreviewContent(s) {
+  const c = s.computation || {};
+  const rec = c.recommended_regime || '';
+  const recComp = rec === 'new' ? (c.new_regime || {}) : (c.old_regime || {});
+  const income = s.income || {};
+  const sal = income.salary || {};
+  const ded = s.deductions || {};
+  const tds = s.taxes_paid || {};
+  const personal = s.personal_info || {};
+
+  const sections = [];
+
+  // Personal info
+  sections.push(`<div>
+    <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">Personal Info</h3>
+    <div class="bg-gray-50 rounded-xl px-4 py-1">
+      ${_previewRow('Name', personal.name || '—')}
+      ${personal.pan ? _previewRow('PAN', '●●●●●' + String(personal.pan).slice(-5)) : ''}
+      ${_previewRow('Assessment Year', '2026-27')}
+      ${_previewRow('ITR Form', s.itr_form || '—')}
+      ${_previewRow('Regime', rec ? (rec === 'new' ? 'New Regime (115BAC)' : 'Old Regime') : '—')}
+    </div>
+  </div>`);
+
+  // Income
+  const salaryGross = sal.gross_salary || sal.salary_17_1 || 0;
+  const netSalary = sal.net_salary || sal.income_from_salary || 0;
+  const interestTotal = (income.interest || {}).total_interest || 0;
+  const capGainsNet = (income.capital_gains || {}).net_gain || 0;
+  const houseProp = (income.house_property || {}).net_annual_value || 0;
+  const otherIncome = (income.other_income || {}).total || 0;
+
+  const incomeRows = [
+    salaryGross ? _previewRow('Gross Salary', _inr(salaryGross)) : '',
+    netSalary ? _previewRow('Net Salary (after exemptions)', _inr(netSalary)) : '',
+    interestTotal ? _previewRow('Interest Income', _inr(interestTotal)) : '',
+    capGainsNet ? _previewRow('Capital Gains (net)', _inr(capGainsNet)) : '',
+    houseProp ? _previewRow('House Property', _inr(houseProp)) : '',
+    otherIncome ? _previewRow('Other Income', _inr(otherIncome)) : '',
+    _previewRow('Taxable Income', _inr(recComp.taxable_income || 0)),
+  ].join('');
+  sections.push(`<div>
+    <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">Income</h3>
+    <div class="bg-gray-50 rounded-xl px-4 py-1">${incomeRows}</div>
+  </div>`);
+
+  // Deductions
+  const totalDed = ded.total_deductions || recComp.total_deductions || 0;
+  if (totalDed > 0) {
+    const d80c = ded.section_80c || 0;
+    const d80d = ded.health_insurance || 0;
+    const dNps = (ded.nps_80ccd || 0) + (ded.nps_employer_80ccd2 || 0);
+    const dedRows = [
+      d80c ? _previewRow('80C', _inr(d80c)) : '',
+      d80d ? _previewRow('80D Health', _inr(d80d)) : '',
+      dNps ? _previewRow('NPS (80CCD)', _inr(dNps)) : '',
+      _previewRow('Total Deductions', _inr(totalDed)),
+    ].join('');
+    sections.push(`<div>
+      <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">Deductions</h3>
+      <div class="bg-gray-50 rounded-xl px-4 py-1">${dedRows}</div>
+    </div>`);
+  }
+
+  // Tax
+  const tdsTotal = (tds.total_tds || 0) + (tds.advance_tax || 0) + (tds.self_assessment_tax || 0);
+  const payable = recComp.tax_refund_or_payable || 0;
+  const taxRows = [
+    _previewRow('Total Tax Liability', _inr(recComp.total_tax_liability || 0)),
+    tdsTotal ? _previewRow('TDS / Advance Tax Paid', _inr(tdsTotal)) : '',
+    `<div class="flex justify-between py-2">
+      <span class="text-sm font-bold ${payable >= 0 ? 'text-gray-800' : 'text-gray-800'}">${payable >= 0 ? 'Balance Payable' : 'Refund Due'}</span>
+      <span class="text-base font-extrabold ${payable >= 0 ? 'text-red-600' : 'text-emerald-600'}">${_inr(Math.abs(payable))}</span>
+    </div>`,
+  ].join('');
+  sections.push(`<div>
+    <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">Tax</h3>
+    <div class="bg-gray-50 rounded-xl px-4 py-1">${taxRows}</div>
+  </div>`);
+
+  // Confirmed sections
+  const confirmed = s.confirmed_sections || [];
+  if (confirmed.length > 0) {
+    sections.push(`<div>
+      <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">Confirmed Sections</h3>
+      <div class="flex flex-wrap gap-2">
+        ${confirmed.map(sec => `<span class="px-3 py-1 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-full border border-emerald-200">✓ ${esc(sec)}</span>`).join('')}
+      </div>
+    </div>`);
+  }
+
+  // Warnings
+  const warnings = s.validation_warnings || [];
+  if (warnings.length > 0) {
+    sections.push(`<div>
+      <h3 class="text-xs font-bold text-amber-500 uppercase tracking-wide mb-2">Warnings</h3>
+      <div class="space-y-2">
+        ${warnings.map(w => `<div class="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2 border border-amber-200">${esc(typeof w === 'string' ? w : (w.message || JSON.stringify(w)))}</div>`).join('')}
+      </div>
+    </div>`);
+  }
+
+  return sections.join('');
+}

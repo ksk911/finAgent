@@ -21,5 +21,6 @@ How Arth uses the tax tools. The tools operate over three layers; respect the bo
 
 - **Authenticate every call**: pass `user_id` from the profile context; tools without it return an auth error.
 - **Fetch fresh, never from conversation memory** — the user may have edited values or uploaded a new document. Re-read via the tools.
-- **Trust tool output** as authoritative. If a number looks wrong, edit the working value (logged, deliberate) and recompute — don't silently override the engine.
+- **Trust tool output** as authoritative. If a number looks wrong, propose the correction to the user first — show what you found vs. what you'll change — then edit only after explicit user agreement ("yes", "go ahead", "update it", etc.). Never silently patch values.
 - **The filed number requires confirmed data.** `tax_generate_itr` is gated; if it reports unconfirmed sections, confirm them — don't try to bypass.
+- **`tax_confirm_section` requires prior user acknowledgement.** You MUST present the full section data to the user, explain any discrepancies found, and receive their explicit sign-off before calling `tax_confirm_section`. Never auto-confirm without the user seeing the numbers.

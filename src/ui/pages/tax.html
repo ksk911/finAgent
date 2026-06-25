@@ -759,9 +759,9 @@
 
         <div class="section-card p-8 text-center">
           <h3 class="text-xl font-extrabold text-gray-900 mb-3">📥 Download & File</h3>
-          <p class="text-sm text-gray-400 mb-6">Download ITR JSON → upload on income tax portal → verify with Aadhaar OTP</p>
+          <p class="text-sm text-gray-400 mb-6">Review your filing, then download ITR JSON → upload on income tax portal → verify with Aadhaar OTP</p>
           <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
-            <button id="tax-download-btn" onclick="downloadITR()" disabled class="bg-gray-300 text-gray-500 px-8 py-4 rounded-2xl text-base font-extrabold cursor-not-allowed">📥 Download ITR JSON</button>
+            <button id="tax-download-btn" onclick="openItrPreview()" disabled class="bg-gray-300 text-gray-500 px-8 py-4 rounded-2xl text-base font-extrabold cursor-not-allowed">📋 Review & Download ITR</button>
             <button id="tax-report-btn" onclick="downloadVerificationReport()" disabled class="bg-gray-200 text-gray-400 px-6 py-4 rounded-2xl text-sm font-bold cursor-not-allowed">📋 Verification Report</button>
           </div>
           <p id="tax-download-hint" class="text-sm text-gray-400 mt-3"></p>
@@ -1478,6 +1478,34 @@
     <div class="sticky bottom-0 bg-white border-t px-5 py-4 flex items-center justify-between gap-3">
       <button type="button" onclick="openAndChat('Verify my taxes paid — cross-check Form 26AS with AIS. Am I missing any TDS/TCS credit?')" class="text-xs font-semibold text-blue-600 hover:text-blue-800">🤖 Ask Arth to verify</button>
       <button type="button" onclick="saveTaxesPaidDetailAndClose()" class="bg-gray-900 text-white px-6 py-2.5 rounded-xl text-sm font-bold hover:bg-gray-800 transition-colors">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== ITR Final Preview Modal ===== -->
+<div id="itr-preview-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+  <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeItrPreview()"></div>
+  <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+    <!-- Header -->
+    <div class="flex items-center justify-between px-6 py-4 border-b shrink-0">
+      <div>
+        <h2 class="text-lg font-extrabold text-gray-900">Final Review</h2>
+        <p class="text-xs text-gray-400 mt-0.5">Check everything before downloading your ITR</p>
+      </div>
+      <button onclick="closeItrPreview()" class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-400 text-xl font-bold">&times;</button>
+    </div>
+
+    <!-- Scrollable content -->
+    <div id="itr-preview-content" class="overflow-y-auto flex-1 px-6 py-5 space-y-5 custom-scrollbar">
+      <p class="text-sm text-gray-400 text-center py-8">Loading filing summary...</p>
+    </div>
+
+    <!-- Footer -->
+    <div class="shrink-0 border-t px-6 py-4 flex items-center justify-between gap-3 bg-gray-50">
+      <button onclick="closeItrPreview()" class="text-sm font-bold text-gray-500 hover:text-gray-700">← Back to edit</button>
+      <button id="itr-preview-download-btn" onclick="downloadITRFromPreview()" class="bg-emerald-600 text-white px-6 py-3 rounded-xl text-sm font-extrabold hover:bg-emerald-700 transition-colors">
+        📥 Download ITR JSON
+      </button>
     </div>
   </div>
 </div>
