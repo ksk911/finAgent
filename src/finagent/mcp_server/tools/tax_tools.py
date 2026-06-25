@@ -821,6 +821,7 @@ def tax_generate_itr(
                 "assessment_year": assessment_year,
                 "status": "validation_failed",
                 "errors": exc.errors,
+                "issues": [i.model_dump() for i in exc.result.errors],
             },
             "ui_component": "tax_validation_errors",
         }
@@ -847,6 +848,7 @@ def tax_generate_itr(
                 "status": "schema_validation_failed",
                 "errors": exc.errors[:20],
                 "warnings": exc.warnings[:10],
+                "issues": [i.model_dump() for i in exc.result.errors[:20]],
             },
             "ui_component": "tax_validation_errors",
         }

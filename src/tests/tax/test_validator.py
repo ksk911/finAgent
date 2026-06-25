@@ -20,7 +20,7 @@ from finagent.models.tax import (
     TaxRegime,
     WinningsIncome,
 )
-from finagent.tax.engine.validator import validate_filing, validate_itr_json
+from finagent.tax.validate import validate_filing, validate_itr_json
 
 
 # ---------------------------------------------------------------------------
@@ -81,21 +81,21 @@ class TestValidateFilingPersonalInfo:
     def test_complete_personal_info_no_errors(self):
         """A fully filled personal info should produce no errors."""
         filing = _basic_computed_filing()
-        errors, warnings = validate_filing(filing)
+        errors, warnings = validate_filing(filing).messages()
         assert len(errors) == 0
 
     def test_missing_pan(self):
         """Missing PAN is an error."""
         filing = _basic_computed_filing()
         filing.personal_info.pan = ""
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("PAN" in e for e in errors)
 
     def test_invalid_pan_format(self):
         """Invalid PAN format is an error."""
         filing = _basic_computed_filing()
         filing.personal_info.pan = "12345ABCDE"
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("PAN format invalid" in e for e in errors)
 
     def test_valid_pan_formats(self):
@@ -103,35 +103,35 @@ class TestValidateFilingPersonalInfo:
         filing = _basic_computed_filing()
         for pan in ["ABCDE1234F", "ZZZZZ9999Z"]:
             filing.personal_info.pan = pan
-            errors, _ = validate_filing(filing)
+            errors, _ = validate_filing(filing).messages()
             assert not any("PAN" in e for e in errors), f"PAN '{pan}' should be valid"
 
     def test_missing_aadhaar(self):
         """Missing Aadhaar is an error."""
         filing = _basic_computed_filing()
         filing.personal_info.aadhaar = ""
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("Aadhaar" in e for e in errors)
 
     def test_short_aadhaar(self):
         """Aadhaar with wrong digit count is an error."""
         filing = _basic_computed_filing()
         filing.personal_info.aadhaar = "12345678"  # Only 8 digits
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("12 digits" in e for e in errors)
 
     def test_aadhaar_with_spaces(self):
         """Aadhaar with spaces should still pass (digits extracted)."""
         filing = _basic_computed_filing()
         filing.personal_info.aadhaar = "1234 5678 9012"
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert not any("Aadhaar" in e for e in errors)
 
     def test_missing_name(self):
         """Empty name is an error."""
         filing = _basic_computed_filing()
         filing.personal_info.name = ""
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("Name" in e for e in errors)
 
     def test_missing_address_fields(self):
@@ -139,7 +139,7 @@ class TestValidateFilingPersonalInfo:
         filing = _basic_computed_filing()
         filing.personal_info.city = ""
         filing.personal_info.pin_code = ""
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("City" in e for e in errors)
         assert any("PIN" in e for e in errors)
 
@@ -147,7 +147,7 @@ class TestValidateFilingPersonalInfo:
         """Non-6-digit PIN is an error."""
         filing = _basic_computed_filing()
         filing.personal_info.pin_code = "1234"
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("PIN code must be 6 digits" in e for e in errors)
 
     def test_missing_bank_details(self):
@@ -156,7 +156,7 @@ class TestValidateFilingPersonalInfo:
         filing.personal_info.bank_name = ""
         filing.personal_info.bank_account = ""
         filing.personal_info.bank_ifsc = ""
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("Bank name" in e for e in errors)
         assert any("Bank account" in e for e in errors)
         assert any("IFSC" in e for e in errors)
@@ -165,14 +165,14 @@ class TestValidateFilingPersonalInfo:
         """Invalid IFSC format is an error."""
         filing = _basic_computed_filing()
         filing.personal_info.bank_ifsc = "INVALID"
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("IFSC format invalid" in e for e in errors)
 
     def test_invalid_mobile_is_warning(self):
         """Invalid mobile is a warning, not error."""
         filing = _basic_computed_filing()
         filing.personal_info.mobile = "12345"
-        errors, warnings = validate_filing(filing)
+        errors, warnings = validate_filing(filing).messages()
         assert not any("Mobile" in e for e in errors)
         assert any("Mobile" in w for w in warnings)
 
@@ -184,13 +184,13 @@ class TestValidateFilingIncome:
         """Filing with zero income everywhere should error."""
         filing = _basic_computed_filing()
         filing.salary.gross_salary = 0
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("No income data" in e for e in errors)
 
     def test_salary_income_passes(self):
         """Filing with salary income should not have 'no income' error."""
         filing = _basic_computed_filing()
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert not any("No income data" in e for e in errors)
 
     def test_interest_only_passes(self):
@@ -198,21 +198,21 @@ class TestValidateFilingIncome:
         filing = _basic_computed_filing()
         filing.salary.gross_salary = 0
         filing.interest_income = InterestIncome(fd_interest=50000)
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert not any("No income data" in e for e in errors)
 
     def test_tds_exceeds_salary_is_warning(self):
         """TDS > gross salary is a warning."""
         filing = _basic_computed_filing()
         filing.salary.tds_deducted = 2000000  # More than salary
-        _, warnings = validate_filing(filing)
+        _, warnings = validate_filing(filing).messages()
         assert any("TDS" in w and "exceeds" in w for w in warnings)
 
     def test_negative_salary_is_error(self):
         """Negative gross salary is an error."""
         filing = _basic_computed_filing()
         filing.salary.gross_salary = -100000
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("negative" in e.lower() for e in errors)
 
 
@@ -224,7 +224,7 @@ class TestValidateFilingITRForm:
         filing = _basic_computed_filing()
         filing.itr_form = ITRForm.ITR1
         filing.freelance_income = FreelanceIncome(gross_receipts=500000)
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("Freelance" in e and "ITR-2" in e for e in errors)
 
     def test_itr1_with_crypto_errors(self):
@@ -232,7 +232,7 @@ class TestValidateFilingITRForm:
         filing = _basic_computed_filing()
         filing.itr_form = ITRForm.ITR1
         filing.crypto_income = CryptoIncome(sale_value=100000, cost_of_acquisition=50000)
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("Crypto" in e for e in errors)
 
     def test_itr1_with_high_income_errors(self):
@@ -240,7 +240,7 @@ class TestValidateFilingITRForm:
         filing = _basic_computed_filing()
         filing.itr_form = ITRForm.ITR1
         filing.salary.gross_salary = 6000000
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("₹50L" in e for e in errors)
 
     def test_itr1_with_equity_stcg_errors(self):
@@ -248,7 +248,7 @@ class TestValidateFilingITRForm:
         filing = _basic_computed_filing()
         filing.itr_form = ITRForm.ITR1
         filing.capital_gains = CapitalGains(equity_stcg=50000)
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("STCG" in e for e in errors)
 
     def test_itr1_with_ltcg_under_125k_passes(self):
@@ -256,7 +256,7 @@ class TestValidateFilingITRForm:
         filing = _basic_computed_filing()
         filing.itr_form = ITRForm.ITR1
         filing.capital_gains = CapitalGains(equity_ltcg=100000)
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert not any("LTCG" in e for e in errors)
 
     def test_itr1_with_ltcg_over_125k_errors(self):
@@ -264,7 +264,7 @@ class TestValidateFilingITRForm:
         filing = _basic_computed_filing()
         filing.itr_form = ITRForm.ITR1
         filing.capital_gains = CapitalGains(equity_ltcg=200000)
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("LTCG" in e and "₹1.25L" in e for e in errors)
 
     def test_itr1_with_fno_errors(self):
@@ -272,7 +272,7 @@ class TestValidateFilingITRForm:
         filing = _basic_computed_filing()
         filing.itr_form = ITRForm.ITR1
         filing.capital_gains = CapitalGains(fno_profit=50000, fno_turnover=1000000)
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("F&O" in e for e in errors)
 
     def test_itr1_with_multiple_properties_errors(self):
@@ -285,7 +285,7 @@ class TestValidateFilingITRForm:
                 HousePropertyEntry(property_type="let_out", annual_rent=300000),
             ]
         )
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("Multiple house properties" in e for e in errors)
 
     def test_itr2_no_eligibility_errors(self):
@@ -294,7 +294,7 @@ class TestValidateFilingITRForm:
         filing.itr_form = ITRForm.ITR2
         filing.freelance_income = FreelanceIncome(gross_receipts=500000)
         filing.crypto_income = CryptoIncome(sale_value=100000)
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert not any("ITR-2" in e for e in errors)
 
 
@@ -306,14 +306,14 @@ class TestValidateFilingComputation:
         filing = _basic_computed_filing()
         filing.old_regime = None
         filing.new_regime = None
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         assert any("computation" in e.lower() for e in errors)
 
     def test_missing_regime_recommendation_is_warning(self):
         """No recommended regime is a warning."""
         filing = _basic_computed_filing()
         filing.recommended_regime = None
-        _, warnings = validate_filing(filing)
+        _, warnings = validate_filing(filing).messages()
         assert any("regime" in w.lower() for w in warnings)
 
 
@@ -327,7 +327,7 @@ class TestValidateFilingDeductions:
             epf_contribution=100000,
             ppf_contribution=100000,  # Total 2L > 1.5L cap
         )
-        _, warnings = validate_filing(filing)
+        _, warnings = validate_filing(filing).messages()
         assert any("80C" in w and "1,50,000" in w for w in warnings)
 
     def test_new_regime_with_deductions_is_warning(self):
@@ -335,7 +335,7 @@ class TestValidateFilingDeductions:
         filing = _basic_computed_filing()
         filing.recommended_regime = TaxRegime.NEW
         filing.deductions = Deductions(ppf_contribution=150000)
-        _, warnings = validate_filing(filing)
+        _, warnings = validate_filing(filing).messages()
         assert any("new regime" in w.lower() for w in warnings)
 
     def test_hp_interest_over_2l_is_warning(self):
@@ -349,7 +349,7 @@ class TestValidateFilingDeductions:
                 )
             ]
         )
-        _, warnings = validate_filing(filing)
+        _, warnings = validate_filing(filing).messages()
         assert any("₹2L cap" in w for w in warnings)
 
 
@@ -365,13 +365,13 @@ class TestValidateItrJsonSchema:
         """A JSON with wrong structure should fail schema validation."""
         # The schema root allows empty objects (no "required" at root),
         # but an object with unexpected keys should fail additionalProperties
-        errors, warnings = validate_itr_json({"wrong_key": "value"}, "ITR-1")
+        errors, warnings = validate_itr_json({"wrong_key": "value"}, "ITR-1").messages()
         # Should get at least a warning for additionalProperties
         assert len(errors) > 0 or len(warnings) > 0
 
     def test_invalid_form_type(self):
         """Unknown ITR form should return an error."""
-        errors, _ = validate_itr_json({}, "ITR-99")
+        errors, _ = validate_itr_json({}, "ITR-99").messages()
         assert any("Unknown ITR form" in e for e in errors)
 
     def test_valid_itr1_structure(self):
@@ -406,7 +406,7 @@ class TestValidateItrJsonSchema:
         itr_json = build_itr1_json(filing)
 
         # Run schema validation
-        errors, warnings = validate_itr_json(itr_json, "ITR-1")
+        errors, warnings = validate_itr_json(itr_json, "ITR-1").messages()
 
         # We expect some errors because ITR-1 builder currently uses
         # placeholder personal info — that's the bug we'll fix in item #3.
@@ -450,7 +450,7 @@ class TestValidateItrJsonSchema:
 
         itr_json = build_itr2_json(filing)
 
-        errors, warnings = validate_itr_json(itr_json, "ITR-2")
+        errors, warnings = validate_itr_json(itr_json, "ITR-2").messages()
 
         # Same as ITR-1: verify structured results, document current state
         assert isinstance(errors, list)
@@ -458,7 +458,7 @@ class TestValidateItrJsonSchema:
 
     def test_schema_file_not_found_is_warning(self):
         """If schema file doesn't exist, return warning not crash."""
-        errors, warnings = validate_itr_json({"ITR": {}}, "ITR-1")
+        errors, warnings = validate_itr_json({"ITR": {}}, "ITR-1").messages()
         # Should still work — schema file exists in data/
         # If it somehow doesn't, should gracefully return warning
         assert isinstance(errors, list)
@@ -476,7 +476,7 @@ class TestValidatorIntegration:
     def test_fully_valid_filing_passes_both_layers(self):
         """A complete, valid filing should pass Layer 1 cleanly."""
         filing = _basic_computed_filing()
-        errors, warnings = validate_filing(filing)
+        errors, warnings = validate_filing(filing).messages()
         assert len(errors) == 0
         # Warnings may exist (informational) but no blockers
 
@@ -488,6 +488,52 @@ class TestValidatorIntegration:
         filing.personal_info.bank_name = ""
         filing.personal_info.bank_account = ""
         filing.personal_info.bank_ifsc = ""
-        errors, _ = validate_filing(filing)
+        errors, _ = validate_filing(filing).messages()
         # Should have at least 5 errors (PAN + Aadhaar + 3 bank fields)
         assert len(errors) >= 5
+
+
+# ---------------------------------------------------------------------------
+# ValidationResult — structured boundary (Phase B)
+# ---------------------------------------------------------------------------
+
+
+class TestValidationResultEnrichment:
+    """The validate/ boundary lifts string tuples into structured issues."""
+
+    def test_filing_issues_carry_source_and_severity(self):
+        from finagent.tax.validate import validate_filing as vf
+        filing = _basic_computed_filing()
+        filing.personal_info.pan = ""        # error
+        filing.personal_info.mobile = "123"  # warning
+        result = vf(filing)
+        assert not result.is_valid
+        assert all(i.source == "filing" for i in result.issues)
+        assert all(i.severity == "error" for i in result.errors)
+        assert all(i.severity == "warning" for i in result.warnings)
+
+    def test_cbdt_message_extracts_rule_number_and_category(self):
+        from finagent.tax.validate.result import ValidationIssue
+        issue = ValidationIssue.from_message(
+            "CBDT Rule 106: BalTaxPayable (0) should equal TotalTax (1,300).",
+            severity="error", source="cbdt_rules",
+        )
+        assert issue.rule == "106"
+        assert issue.category == "A"  # Category A = portal hard reject
+
+    def test_json_schema_message_extracts_path(self):
+        from finagent.tax.validate.result import ValidationIssue
+        issue = ValidationIssue.from_message(
+            "ITR → ITR2 → ScheduleS: 'NetSalary' is a required property",
+            severity="error", source="json_schema",
+        )
+        assert issue.path == "ITR → ITR2 → ScheduleS"
+
+    def test_merge_concatenates_issues(self):
+        from finagent.tax.validate.result import ValidationResult
+        a = ValidationResult.from_strings(["e1"], ["w1"], source="filing")
+        b = ValidationResult.from_strings(["e2"], [], source="cbdt_rules")
+        merged = a.merge(b)
+        assert merged.error_messages() == ["e1", "e2"]
+        assert merged.warning_messages() == ["w1"]
+        assert not merged.is_valid

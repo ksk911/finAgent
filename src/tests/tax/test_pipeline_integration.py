@@ -54,7 +54,7 @@ def test_full_tax_folder_pipeline():
 
     # 6. validate — fileable once personal-info values are present (CBDT validator)
     complete_personal(filing)
-    errors, _ = tax_validate.validate_filing(filing)
+    errors, _ = tax_validate.validate_filing(filing).messages()
     assert errors == []
 
 

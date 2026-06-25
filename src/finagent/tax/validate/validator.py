@@ -10,7 +10,7 @@ Both layers return (errors, warnings). Errors block export; warnings are
 informational but don't prevent download.
 
 Usage:
-    from finagent.tax.engine.validator import validate_filing, validate_itr_json
+    from finagent.tax.validate import validate_filing, validate_itr_json
 
     errors, warnings = validate_filing(filing)
     if errors:
@@ -431,8 +431,8 @@ def validate_cbdt_rules(
     Failing Category A rules means the portal will reject the upload.
 
     Dispatches to form-specific modules:
-    - ITR-1: finagent.tax.engine.cbdt_rules_itr1
-    - ITR-2: finagent.tax.engine.cbdt_rules_itr2
+    - ITR-1: finagent.tax.validate.cbdt_rules_itr1
+    - ITR-2: finagent.tax.validate.cbdt_rules_itr2
 
     Args:
         itr_json: The generated ITR JSON dictionary.
@@ -444,10 +444,10 @@ def validate_cbdt_rules(
         - warnings: Category B/D violations (portal accepts with notice).
     """
     if itr_form == "ITR-1":
-        from finagent.tax.engine.cbdt_rules_itr1 import validate
+        from finagent.tax.validate.cbdt_rules_itr1 import validate
         return validate(itr_json)
     elif itr_form == "ITR-2":
-        from finagent.tax.engine.cbdt_rules_itr2 import validate
+        from finagent.tax.validate.cbdt_rules_itr2 import validate
         return validate(itr_json)
     else:
         return [f"No CBDT rules defined for form: {itr_form}"], []

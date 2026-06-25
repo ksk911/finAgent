@@ -20,6 +20,7 @@ from finagent.models.tax import SECTION_FIELD_MAP, TaxFiling
 from finagent.tax.compute_engine.gate import Mode
 from finagent.tax.optimize import compare_regimes, get_recommendation_reason
 from finagent.tax.reconcile import Issue, reconcile
+from finagent.tax.validate.result import ValidationResult
 from finagent.storage.tax_ops import (
     get_tax_filing,
     list_tax_documents,
@@ -54,11 +55,19 @@ class UnconfirmedSections(Exception):
 
 
 class ValidationFailed(Exception):
-    """Raised when pre-export validation finds blocking errors."""
+    """Raised when pre-export (filing-level) validation finds blocking errors."""
 
-    def __init__(self, errors: list[str]):
-        self.errors = errors
-        super().__init__("; ".join(errors))
+    def __init__(self, result: "ValidationResult"):
+        self.result = result
+        super().__init__("; ".join(result.error_messages()))
+
+    @property
+    def errors(self) -> list[str]:
+        return self.result.error_messages()
+
+    @property
+    def warnings(self) -> list[str]:
+        return self.result.warning_messages()
 
 
 class ITRBuildError(Exception):
@@ -73,11 +82,20 @@ class ITRBuildError(Exception):
 class SchemaInvalid(Exception):
     """Raised when the built ITR JSON fails CBDT JSON-schema / business-rule checks."""
 
-    def __init__(self, itr_form: str, errors: list[str], warnings: list[str]):
+    def __init__(self, itr_form: str, result: "ValidationResult"):
         self.itr_form = itr_form
-        self.errors = errors
-        self.warnings = warnings
-        super().__init__(f"{itr_form} JSON failed portal validation ({len(errors)} error(s))")
+        self.result = result
+        super().__init__(
+            f"{itr_form} JSON failed portal validation ({len(result.errors)} error(s))"
+        )
+
+    @property
+    def errors(self) -> list[str]:
+        return self.result.error_messages()
+
+    @property
+    def warnings(self) -> list[str]:
+        return self.result.warning_messages()
 
 
 @dataclass
@@ -209,9 +227,10 @@ def generate_itr(user_id: int, assessment_year: str) -> GenerateResult:
     filing = compare_regimes(filing, mode="final")
 
     # Layer 1 — filing-level validation (personal info, income sanity, eligibility).
-    errors, warnings = validate_filing(filing)
-    if errors:
-        raise ValidationFailed(errors)
+    result = validate_filing(filing)
+    if not result.is_valid:
+        raise ValidationFailed(result)
+    # `result` now carries filing-level warnings only; layers 2 & 3 merge in.
 
     if filing.itr_form is None:
         filing.determine_itr_form()
@@ -234,25 +253,23 @@ def generate_itr(user_id: int, assessment_year: str) -> GenerateResult:
     # (skipped for the not-implemented placeholder). The filed JSON must pass the
     # same checks the portal applies.
     if itr_json.get("status") != "builder_not_implemented":
-        schema_errors, schema_warnings = validate_itr_json(itr_json, itr_form)
-        cbdt_errors, cbdt_warnings = validate_cbdt_rules(itr_json, itr_form)
-        blocking = schema_errors + cbdt_errors
-        warnings = warnings + schema_warnings + cbdt_warnings
-        if blocking:
-            filing.validation_errors = blocking[:20]
-            filing.validation_warnings = warnings[:10]
+        result = result.merge(validate_itr_json(itr_json, itr_form))
+        result = result.merge(validate_cbdt_rules(itr_json, itr_form))
+        if not result.is_valid:
+            filing.validation_errors = result.error_messages()[:20]
+            filing.validation_warnings = result.warning_messages()[:10]
             save_tax_filing(filing)
-            raise SchemaInvalid(itr_form, blocking, warnings)
+            raise SchemaInvalid(itr_form, result)
 
     filing.itr_json = itr_json
     filing.status = "exported"
-    filing.validation_warnings = warnings[:10]
+    filing.validation_warnings = result.warning_messages()[:10]
     save_tax_filing(filing)
 
     return GenerateResult(
         itr_form=itr_form,
         itr_json=itr_json,
-        warnings=warnings,
+        warnings=result.warning_messages(),
         download_path=f"/tax/itr-json/{assessment_year}",
     )
 

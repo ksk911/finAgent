@@ -189,9 +189,39 @@ def tax_generate_itr(user_id: int, assessment_year: str = "2026-27") -> dict:
             f"Cannot generate ITR — verify these first: {', '.join(exc.sections)}.",
         )
     except service.ValidationFailed as exc:
-        return _make_error_response("validation_error", "; ".join(exc.errors))
+        return {
+            "agent_summary": (
+                f"Cannot generate ITR — {len(exc.errors)} validation error(s) must be resolved:\n"
+                + "\n".join(f"• {e}" for e in exc.errors)
+            ),
+            "ui_data": {
+                "assessment_year": assessment_year,
+                "status": "validation_failed",
+                "errors": exc.errors,
+                "issues": [i.model_dump() for i in exc.result.errors],
+            },
+            "ui_component": "tax_validation_errors",
+        }
     except service.ITRBuildError as exc:
         return _make_error_response("tool_error", str(exc))
+    except service.SchemaInvalid as exc:
+        # The built JSON fails CBDT portal validation (schema + business rules).
+        return {
+            "agent_summary": (
+                f"⚠️ Generated {exc.itr_form} JSON has {len(exc.errors)} portal-validation "
+                f"error(s) that would cause rejection:\n"
+                + "\n".join(f"• {e}" for e in exc.errors[:10])
+                + ("\n..." if len(exc.errors) > 10 else "")
+            ),
+            "ui_data": {
+                "assessment_year": assessment_year,
+                "status": "schema_validation_failed",
+                "errors": exc.errors[:20],
+                "warnings": exc.warnings[:10],
+                "issues": [i.model_dump() for i in exc.result.errors[:20]],
+            },
+            "ui_component": "tax_validation_errors",
+        }
     return {
         "agent_summary": f"✅ {result.itr_form} JSON ready for AY {assessment_year}. "
                          f"Download at {result.download_path}, then upload at incometax.gov.in.",

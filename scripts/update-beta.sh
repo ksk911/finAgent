@@ -24,16 +24,22 @@ pip install -e . --quiet
 # Load .env so DATABASE_URL is available to the agent installer
 [ -f .env ] && export $(grep -v '^#' .env | xargs)
 
-# Install/update agent config (beta runs arth-test)
-python ../scripts/install_arth_agent.py arth-test || echo "⚠️  Agent config install failed (non-fatal)"
+# Install/update agent configs
+python ../scripts/install_arth_agent.py arth-test || echo "⚠️  arth-test agent config install failed (non-fatal)"
+python ../scripts/install_arth_agent.py arth-tax || echo "⚠️  arth-tax agent config install failed (non-fatal)"
 
-# Install/update MCP server systemd service
+# Install/update MCP server systemd services
 if [ -f ../scripts/arth-mcp.service ]; then
     sudo cp ../scripts/arth-mcp.service /etc/systemd/system/
-    sudo systemctl daemon-reload
-    sudo systemctl enable arth-mcp 2>/dev/null || true
-    sudo systemctl restart arth-mcp
 fi
+if [ -f ../scripts/arth-tax-mcp.service ]; then
+    sudo cp ../scripts/arth-tax-mcp.service /etc/systemd/system/
+fi
+sudo systemctl daemon-reload
+sudo systemctl enable arth-mcp 2>/dev/null || true
+sudo systemctl restart arth-mcp
+sudo systemctl enable arth-tax-mcp 2>/dev/null || true
+sudo systemctl restart arth-tax-mcp
 
 # Kill any stale process holding port 8001 (prevents restart failures)
 sudo fuser -k 8001/tcp 2>/dev/null || true

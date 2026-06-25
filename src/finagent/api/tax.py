@@ -363,7 +363,11 @@ async def tax_itr_json(ay: str, user_id: int = Depends(require_auth)):
     except service.ValidationFailed as exc:
         raise HTTPException(
             status_code=400,
-            detail={"message": "Cannot export ITR JSON — validation errors exist", "errors": exc.errors},
+            detail={
+                "message": "Cannot export ITR JSON — validation errors exist",
+                "errors": exc.errors,
+                "issues": [i.model_dump() for i in exc.result.errors],
+            },
         )
     except service.ITRBuildError as exc:
         log.error("ITR builder failed: %s", exc.detail)
@@ -378,6 +382,7 @@ async def tax_itr_json(ay: str, user_id: int = Depends(require_auth)):
                 "message": f"Generated {exc.itr_form} JSON fails portal validation — cannot be uploaded",
                 "errors": exc.errors[:20],
                 "warnings": exc.warnings[:10],
+                "issues": [i.model_dump() for i in exc.result.errors[:20]],
                 "hint": "This is a system issue, not something you did wrong. Our team has been notified.",
             },
         )

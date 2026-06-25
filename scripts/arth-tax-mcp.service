@@ -1,0 +1,16 @@
+[Unit]
+Description=Arth Tax MCP Server (HTTP transport, port 8766)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/azureuser/finAgent-beta/src
+ExecStart=/home/azureuser/finAgent-beta/src/.venv/bin/python -m finagent.mcp_server.tax_server
+Restart=always
+RestartSec=3
+Environment=DEV_MODE=1
+Environment=MCP_PORT=8766
+Environment=ARTH_DB_PATH=/home/azureuser/finAgent-beta/src/data/finagent.db
+
+[Install]
+WantedBy=multi-user.target

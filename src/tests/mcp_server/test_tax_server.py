@@ -106,3 +106,36 @@ def test_generate_itr_blocked_until_confirmed():
     done = tax_server.tax_generate_itr(user_id=USER_ID, assessment_year=AY)
     assert done["ui_data"]["status"] == "exported"
     assert done["ui_data"]["itr_form"] in ("ITR-1", "ITR-2")
+
+
+def test_generate_itr_schema_failure_returns_structured_issues():
+    # An incomplete ITR-2 build (capital gains present) fails CBDT portal
+    # validation. The arth-tax server must degrade gracefully — not raise —
+    # and surface structured ValidationIssue objects alongside string errors.
+    from finagent.storage.tax_ops import get_tax_filing, save_tax_filing
+    from finagent.models.tax import SectionConfirmation
+
+    tax_server.tax_filing_start(user_id=USER_ID, assessment_year=AY)
+    f = get_tax_filing(USER_ID, AY)
+    f.salary.gross_salary = 1_800_000
+    f.capital_gains.equity_ltcg = 200_000  # above ₹1L exemption → forces ITR-2
+    save_tax_filing(f)
+    tax_server.tax_compute(user_id=USER_ID, assessment_year=AY)
+
+    f = get_tax_filing(USER_ID, AY)
+    for sec in f.get_non_zero_sections():
+        f.section_confirmations[sec] = SectionConfirmation(
+            section=sec, confirmed_at="now", judgements=[], summary="ok"
+        )
+    pi = f.personal_info
+    pi.name, pi.pan, pi.aadhaar, pi.dob = "Asha Verma", "ABCDE1234F", "123456789012", "1990-01-01"
+    pi.address, pi.city, pi.state, pi.pin_code = "12 MG Road", "Bengaluru", "Karnataka", "560038"
+    pi.bank_name, pi.bank_account, pi.bank_ifsc = "HDFC Bank", "50100123456789", "HDFC0001234"
+    pi.confirmed_sections = ["identity", "address", "bank"]
+    save_tax_filing(f)
+
+    r = tax_server.tax_generate_itr(user_id=USER_ID, assessment_year=AY)
+    assert r["ui_data"]["status"] == "schema_validation_failed"
+    assert len(r["ui_data"]["errors"]) > 0
+    issues = r["ui_data"]["issues"]
+    assert issues and all("message" in i and "severity" in i for i in issues)

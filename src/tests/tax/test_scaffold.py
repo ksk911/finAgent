@@ -79,16 +79,21 @@ def test_reconcile_returns_issue_list():
     assert any(i.type == "deduction_over_limit" for i in issues)
 
 
-def test_validate_returns_errors_warnings_tuple():
-    errors, warnings = tax_validate.validate_filing(_salary_filing())
+def test_validate_returns_validation_result():
+    result = tax_validate.validate_filing(_salary_filing())
+    assert isinstance(result, tax_validate.ValidationResult)
+    # Structured issues + string bridge both available.
+    assert all(isinstance(i, tax_validate.ValidationIssue) for i in result.errors)
+    errors, warnings = result.messages()
     assert isinstance(errors, list) and isinstance(warnings, list)
 
 
 def test_validate_flags_incomplete_filing():
-    # The CBDT validator (tax/validate → engine/validator) flags a bare filing
+    # The CBDT validator (tax/validate) flags a bare filing
     # (missing PAN/bank/income). Detailed validator behavior: tests/tax/test_validator.py.
-    errors, _ = tax_validate.validate_filing(TaxFiling(user_id=1))
-    assert errors  # non-empty — a bare filing is not fileable
+    result = tax_validate.validate_filing(TaxFiling(user_id=1))
+    assert not result.is_valid  # a bare filing is not fileable
+    assert result.errors  # structured issues present
 
 
 # --- schema (the one tool) --------------------------------------------------
