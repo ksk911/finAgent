@@ -220,6 +220,27 @@ def shelve_tax_documents(user_id: int, ay: str) -> list[dict]:
         return shelved
 
 
+def shelve_one_document(user_id: int, ay: str, doc_id: int) -> dict | None:
+    """Soft-archive a single document record. Returns the record dict or None if not found."""
+    from datetime import datetime, timezone
+    with get_session() as db:
+        row = db.execute(
+            select(TaxDocumentRecord).where(
+                TaxDocumentRecord.id == doc_id,
+                TaxDocumentRecord.user_id == user_id,
+                TaxDocumentRecord.assessment_year == ay,
+                TaxDocumentRecord.shelved_at.is_(None),
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            return None
+        row.shelved_at = datetime.now(timezone.utc)
+        shelved = {"id": row.id, "filename": row.filename, "extraction_json": row.extraction_json}
+        db.commit()
+        log.info(f"[tax_ops] Shelved document id={doc_id} for user={user_id} AY={ay}")
+        return shelved
+
+
 def update_filing_status(user_id: int, ay: str, status: str) -> None:
     """Update the status of an existing tax filing.
 

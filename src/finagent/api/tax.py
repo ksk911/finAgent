@@ -920,6 +920,33 @@ async def clear_filing(ay: str, user_id: int = Depends(require_auth)):
     return JSONResponse({"status": "ok", "message": f"Filing for AY {ay} cleared."})
 
 
+@router.delete("/tax/documents/{ay}/{doc_id}")
+async def remove_document(ay: str, doc_id: int, user_id: int = Depends(require_auth)):
+    """Shelve a single uploaded document and re-assemble the filing.
+
+    The document record is soft-archived (shelved_at set). The filing is
+    re-assembled from the remaining active documents and saved so the agent
+    sees updated values immediately.
+    """
+    from finagent.storage.tax_ops import shelve_one_document, list_tax_documents, get_tax_filing
+    from finagent.tax.io import assemble
+
+    shelved = shelve_one_document(user_id, ay, doc_id)
+    if shelved is None:
+        raise HTTPException(status_code=404, detail="Document not found or already removed.")
+
+    # Re-assemble filing from remaining active docs
+    filing = get_tax_filing(user_id, ay)
+    if filing is not None:
+        documents = list_tax_documents(user_id, ay)
+        # Reset employer_salaries so assemble() rebuilds from scratch (removed doc gone)
+        filing.employer_salaries = []
+        filing = assemble(user_id, parsed_documents=documents, base=filing)
+        save_tax_filing(filing)
+
+    return JSONResponse({"status": "ok", "doc_id": doc_id, "filename": shelved["filename"]})
+
+
 @router.post("/tax/confirm-section/{ay}")
 async def manual_confirm_section(
     ay: str,

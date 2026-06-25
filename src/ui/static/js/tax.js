@@ -223,7 +223,7 @@ async function uploadTaxDoc(t) {
       uploads[t] = true;
       sessionStorage.setItem('arth_tax_uploads', JSON.stringify(uploads));
       // Show uploaded file in list, hide upload area, show "Add more"
-      addUploadedFile(t, file.name);
+      addUploadedFile(t, file.name, result && result.doc_id);
       clearTaxFile(t);
       setTimeout(() => {
         prog.classList.add('hidden');
@@ -302,20 +302,49 @@ function _showUploadError(docType, errorMsg) {
 }
 
 // Show uploaded file entry in the list
-function addUploadedFile(docType, filename) {
+function addUploadedFile(docType, filename, docId) {
   const list = $(`tax-uploaded-${docType}`);
   if (!list) return;
   list.classList.remove('hidden');
   const item = document.createElement('div');
   item.className = 'flex items-center gap-3 p-3 bg-emerald-50 border border-emerald-100 rounded-xl';
+  item.dataset.docId = docId || '';
   item.innerHTML = `
     <span class="text-lg">✅</span>
     <div class="flex-1 min-w-0">
       <p class="text-sm font-bold text-gray-800 truncate">${esc(filename)}</p>
       <p class="text-xs text-emerald-600">Successfully uploaded & parsed</p>
     </div>
+    ${docId ? `<button onclick="removeUploadedDoc(${docId}, '${docType}', this.closest('[data-doc-id]'))" class="text-gray-400 hover:text-red-500 transition-colors p-1 rounded-lg hover:bg-red-50" title="Remove document">✕</button>` : ''}
   `;
   list.appendChild(item);
+}
+
+async function removeUploadedDoc(docId, docType, itemEl) {
+  if (!confirm('Remove this document? The filing will be updated.')) return;
+  try {
+    const res = await fetch(`/tax/documents/2026-27/${docId}`, { method: 'DELETE' });
+    if (!res.ok) { alert('Could not remove document.'); return; }
+    // Remove from DOM
+    if (itemEl) itemEl.remove();
+    // If list is now empty, hide it + reset badge + show upload area
+    const list = $(`tax-uploaded-${docType}`);
+    if (list && list.children.length === 0) {
+      list.classList.add('hidden');
+      const area = $(`tax-upload-area-${docType}`);
+      if (area) area.classList.remove('hidden');
+      const addMore = $(`tax-add-more-${docType}`);
+      if (addMore) addMore.classList.add('hidden');
+      const badge = $(`badge-${docType}`);
+      if (badge) {
+        const isRequired = docType !== 'other_docs';
+        badge.textContent = isRequired ? 'Required' : 'Optional';
+        badge.className = `px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full ${isRequired ? 'badge-required' : 'badge-pending'}`;
+      }
+    }
+    // Refresh summary to reflect re-assembled filing
+    await loadSummary();
+  } catch (e) { alert('Could not remove document.'); }
 }
 
 // Show upload area again (triggered by "+ Add more" button)
@@ -2728,7 +2757,7 @@ async function loadUploadedDocs() {
     docs.forEach(doc => {
       const docType = doc.doc_type === 'form16' ? 'form16' : doc.doc_type === 'ais' ? 'ais' : doc.doc_type === 'other' ? 'other_docs' : null;
       if (!docType) return;
-      addUploadedFile(docType, doc.filename || 'Document');
+      addUploadedFile(docType, doc.filename || 'Document', doc.id);
       // Hide upload area and show "Add more"
       const area = $(`tax-upload-area-${docType}`);
       if (area) area.classList.add('hidden');
