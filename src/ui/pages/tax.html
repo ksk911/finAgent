@@ -305,6 +305,14 @@
       <!-- ===== TAB: Income Sources ===== -->
       <div id="tab-income" class="tab-panel space-y-3">
 
+        <!-- Income toolbar -->
+        <div class="flex items-center justify-end gap-3">
+          <button onclick="refreshIncomeData()" id="refresh-income-btn" class="flex items-center gap-1.5 text-xs font-bold text-gray-500 hover:text-gray-700 border border-gray-200 rounded-lg px-3 py-1.5 hover:bg-gray-50 transition-colors">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            Refresh
+          </button>
+        </div>
+
         <!-- Salary Income -->
         <div class="section-card p-5" id="card-salary">
           <button onclick="toggleCard('salary')" class="w-full flex items-center justify-between">
@@ -608,6 +616,14 @@
 
       <!-- ===== TAB: Tax Saving ===== -->
       <div id="tab-deductions" class="tab-panel space-y-3">
+
+        <!-- Deductions toolbar -->
+        <div class="flex items-center justify-end gap-3">
+          <button onclick="refreshDeductionsData()" id="refresh-deductions-btn" class="flex items-center gap-1.5 text-xs font-bold text-gray-500 hover:text-gray-700 border border-gray-200 rounded-lg px-3 py-1.5 hover:bg-gray-50 transition-colors">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            Refresh
+          </button>
+        </div>
 
         <!-- Tax Savings Deductions -->
         <div class="section-card p-5" id="card-deductions">

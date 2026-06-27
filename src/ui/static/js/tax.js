@@ -2867,6 +2867,66 @@ async function refreshTaxSummary() {
 }
 
 // ---------------------------------------------------------------------------
+// Refresh income sources button
+// ---------------------------------------------------------------------------
+async function refreshIncomeData() {
+  const btn = $('refresh-income-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Refreshing...'; }
+
+  // Clear all input fields within the income tab
+  const incomePanel = $('tab-income');
+  if (incomePanel) {
+    incomePanel.querySelectorAll('input[id^="tax-f-"], input[id^="tax-m-"]').forEach(el => { el.value = ''; });
+  }
+
+  // Reset summary tile values
+  ['salary-summary-amount', 'interest-summary-amount', 'capgains-summary-amount',
+   'house-summary-amount', 'dividends-summary-amount', 'crypto-summary-amount',
+   'freelance-summary-amount', 'winnings-summary-amount'].forEach(id => {
+    const el = $(id); if (el) el.textContent = '';
+  });
+  ['salary-s-gross', 'salary-s-perq', 'salary-s-exempt',
+   'interest-s-savings', 'interest-s-fd', 'interest-s-other', 'interest-s-80tta',
+   'capgains-s-stcg', 'capgains-s-ltcg', 'capgains-s-fno', 'capgains-s-net',
+   'house-s-rental', 'house-s-interest', 'house-s-net',
+   'dividends-s-total', 'dividends-s-count'].forEach(id => {
+    const el = $(id); if (el) el.textContent = '—';
+  });
+
+  // Reset the prefill guard so data is reloaded from server
+  _incomePrefilledOnce = false;
+  await prefillIncomeFields();
+
+  if (btn) { btn.disabled = false; btn.innerHTML = '<svg class="w-3.5 h-3.5 inline mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>Refresh'; }
+}
+
+// ---------------------------------------------------------------------------
+// Refresh deductions / tax saving button
+// ---------------------------------------------------------------------------
+async function refreshDeductionsData() {
+  const btn = $('refresh-deductions-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Refreshing...'; }
+
+  // Clear all input fields within the deductions tab
+  const dedPanel = $('tab-deductions');
+  if (dedPanel) {
+    dedPanel.querySelectorAll('input[id^="tax-f-"], input[id^="tax-m-"]').forEach(el => { el.value = ''; });
+  }
+
+  // Reset summary tile values
+  ['ded-s-80c', 'ded-s-nps', 'ded-s-80d', 'ded-s-total',
+   'tds-s-salary', 'tds-s-other', 'tds-s-total'].forEach(id => {
+    const el = $(id); if (el) el.textContent = '—';
+  });
+
+  // Reset the prefill guard so data is reloaded from server
+  _deductionsPrefilledOnce = false;
+  await prefillDeductions();
+
+  if (btn) { btn.disabled = false; btn.innerHTML = '<svg class="w-3.5 h-3.5 inline mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>Refresh'; }
+}
+
+// ---------------------------------------------------------------------------
 // Preferred regime toggle
 // ---------------------------------------------------------------------------
 async function setPreferredRegime(regime) {
