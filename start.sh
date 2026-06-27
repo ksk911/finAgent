@@ -58,10 +58,13 @@ if [ "${PHOENIX_ENABLED:-0}" = "1" ] || [ "${PHOENIX_ENABLED:-}" = "true" ]; the
     fi
 fi
 
-# Install agent config (uses ARTH_AGENT_NAME from .env, defaults to arth)
+# Install agent configs (uses ARTH_AGENT_NAME from .env, defaults to arth)
 AGENT_NAME="${ARTH_AGENT_NAME:-arth}"
 echo "🤖 Installing Arth agent config ($AGENT_NAME)..."
 python ../scripts/install_arth_agent.py "$AGENT_NAME" || echo "⚠️  Agent config install failed (non-fatal)"
+
+echo "🤖 Installing Arth tax agent config (arth-tax)..."
+python ../scripts/install_arth_agent.py arth-tax || echo "⚠️  Tax agent config install failed (non-fatal)"
 
 # Check LLM CLI
 echo ""
@@ -83,15 +86,22 @@ if [ ! -f config.toml ]; then
     cp config.toml.example config.toml
 fi
 
-# Launch MCP server in background (HTTP, shared by all kiro-cli processes)
+# Launch MCP servers in background (HTTP, shared by all kiro-cli processes)
 echo ""
 echo "🔧 Starting MCP server on http://localhost:8765/mcp..."
 ARTH_DB_PATH="$(pwd)/data/finagent.db" PHOENIX_ENABLED="${PHOENIX_ENABLED:-0}" \
   python -m finagent.mcp_server &
 MCP_PID=$!
-trap "kill $MCP_PID 2>/dev/null" EXIT
 sleep 2
 echo "✅ MCP server running (pid=$MCP_PID)"
+
+echo "🔧 Starting Tax MCP server on http://localhost:8766/mcp..."
+ARTH_DB_PATH="$(pwd)/data/finagent.db" MCP_PORT=8766 \
+  python -m finagent.mcp_server.tax_server &
+TAX_MCP_PID=$!
+trap "kill $MCP_PID $TAX_MCP_PID 2>/dev/null" EXIT
+sleep 2
+echo "✅ Tax MCP server running (pid=$TAX_MCP_PID)"
 
 # Launch
 echo ""
