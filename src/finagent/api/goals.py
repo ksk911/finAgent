@@ -25,10 +25,16 @@ ASSET_VALUE_FIELDS = {
 def _asset_value(item: dict) -> float:
     """Extract monetary value from a user_asset item."""
     at = item.get("asset_type", "")
+    
+    def _to_float(val):
+        if not val: return 0.0
+        return float(str(val).replace(',', ''))
+        
     if at == "epf_ppf":
-        return float(item.get("epf_balance", 0) or 0) + float(item.get("ppf_balance", 0) or 0)
+        return _to_float(item.get("epf_balance", 0)) + _to_float(item.get("ppf_balance", 0))
     field = ASSET_VALUE_FIELDS.get(at)
-    return float(item.get(field, 0) or 0) if field else 0
+    return _to_float(item.get(field, 0)) if field else 0.0
+
 
 
 def _compute_goal_progress(goal: Goal, holdings: list, user_id: int) -> dict:

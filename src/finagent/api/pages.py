@@ -17,18 +17,18 @@ _DATA_DIR = _UI_DIR / "data"
 @router.get("/", response_class=HTMLResponse)
 async def landing():
     f = _PAGES_DIR / "landing.html"
-    return f.read_text() if f.exists() else "<h1>Arth</h1>"
+    return f.read_text(encoding="utf-8") if f.exists() else "<h1>Arth</h1>"
 
 @router.get("/waitlist", response_class=HTMLResponse)
 async def waitlist():
     f = _PAGES_DIR / "waitlist.html"
-    return f.read_text() if f.exists() else "<h1>Waitlist</h1>"
+    return f.read_text(encoding="utf-8") if f.exists() else "<h1>Waitlist</h1>"
 
 @router.get("/app", response_class=HTMLResponse)
 @router.get("/demo", response_class=HTMLResponse)
 async def dashboard():
     f = _PAGES_DIR / "app.html"
-    return f.read_text() if f.exists() else "<h1>Arth</h1>"
+    return f.read_text(encoding="utf-8") if f.exists() else "<h1>Arth</h1>"
 
 
 @router.get("/app/tax", response_class=HTMLResponse)
@@ -45,22 +45,22 @@ async def tax_test_lab():
 @router.get("/about", response_class=HTMLResponse)
 async def about():
     f = _PAGES_DIR / "about.html"
-    return f.read_text() if f.exists() else "<h1>About Arth</h1>"
+    return f.read_text(encoding="utf-8") if f.exists() else "<h1>About Arth</h1>"
 
 @router.get("/privacy", response_class=HTMLResponse)
 async def privacy():
     f = _PAGES_DIR / "privacy.html"
-    return f.read_text() if f.exists() else "<h1>Privacy Policy</h1>"
+    return f.read_text(encoding="utf-8") if f.exists() else "<h1>Privacy Policy</h1>"
 
 @router.get("/terms", response_class=HTMLResponse)
 async def terms():
     f = _PAGES_DIR / "terms.html"
-    return f.read_text() if f.exists() else "<h1>Terms of Service</h1>"
+    return f.read_text(encoding="utf-8") if f.exists() else "<h1>Terms of Service</h1>"
 
 @router.get("/disclaimer", response_class=HTMLResponse)
 async def disclaimer():
     f = _PAGES_DIR / "disclaimer.html"
-    return f.read_text() if f.exists() else "<h1>Disclaimer</h1>"
+    return f.read_text(encoding="utf-8") if f.exists() else "<h1>Disclaimer</h1>"
 
 # --- Careers ---
 
@@ -75,7 +75,7 @@ JOBS = {
 @router.get("/careers", response_class=HTMLResponse)
 async def careers():
     f = _UI_DIR / "pages" / "careers.html"
-    return f.read_text() if f.exists() else "<h1>Careers</h1>"
+    return f.read_text(encoding="utf-8") if f.exists() else "<h1>Careers</h1>"
 
 
 @router.get("/careers/{job_id}", response_class=HTMLResponse)
@@ -83,7 +83,7 @@ async def careers_job_detail(job_id: str):
     if job_id not in JOBS:
         return HTMLResponse("<h1>Job not found</h1>", status_code=404)
     f = _UI_DIR / "pages" / "job-detail.html"
-    return f.read_text() if f.exists() else "<h1>Job Details</h1>"
+    return f.read_text(encoding="utf-8") if f.exists() else "<h1>Job Details</h1>"
 
 
 @router.get("/api/careers/{job_id}")
@@ -93,7 +93,7 @@ async def careers_job_markdown(job_id: str):
         return PlainTextResponse("# Job not found", status_code=404)
     docs_dir = Path(__file__).parent.parent.parent.parent / "docs"
     f = docs_dir / JOBS[job_id]["listing"]
-    return PlainTextResponse(f.read_text() if f.exists() else "# Job description not found")
+    return PlainTextResponse(f.read_text(encoding="utf-8") if f.exists() else "# Job description not found")
 
 
 @router.get("/api/careers/{job_id}/assignment")
@@ -104,8 +104,8 @@ async def careers_job_assignment(job_id: str):
     docs_dir = Path(__file__).parent.parent.parent.parent / "docs"
     listing = docs_dir / JOBS[job_id]["listing"]
     assignment = docs_dir / JOBS[job_id]["assignment"]
-    listing_content = listing.read_text() if listing.exists() else ""
-    assignment_content = assignment.read_text() if assignment.exists() else ""
+    listing_content = listing.read_text(encoding="utf-8") if listing.exists() else ""
+    assignment_content = assignment.read_text(encoding="utf-8") if assignment.exists() else ""
     combined = listing_content + "\n\n---\n\n" + assignment_content
     return PlainTextResponse(combined)
 
@@ -113,23 +113,23 @@ async def careers_job_assignment(job_id: str):
 @router.get("/help/cas", response_class=HTMLResponse)
 async def help_cas():
     f = _PAGES_DIR / "help-cas.html"
-    return f.read_text() if f.exists() else "<h1>CAS Help</h1>"
+    return f.read_text(encoding="utf-8") if f.exists() else "<h1>CAS Help</h1>"
 
 @router.get("/changelog")
 async def changelog():
     f = _DATA_DIR / "changelog.json"
-    return json.loads(f.read_text()) if f.exists() else []
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else []
 
 @router.get("/reddit-tool", response_class=HTMLResponse)
 async def reddit_tool():
     f = _PAGES_DIR / "reddit-tool.html"
-    return f.read_text() if f.exists() else "<h1>Reddit Tool not found</h1>"
+    return f.read_text(encoding="utf-8") if f.exists() else "<h1>Reddit Tool not found</h1>"
 
 @router.get("/blogs", response_class=HTMLResponse)
 @router.get("/blogs/", response_class=HTMLResponse)
 async def blog_index():
     f = _PAGES_DIR / "blog-index.html"
-    return f.read_text() if f.exists() else HTMLResponse("<h1>Blog</h1>")
+    return f.read_text(encoding="utf-8") if f.exists() else HTMLResponse("<h1>Blog</h1>")
 
 
 @router.get("/api/blogs")
@@ -147,7 +147,7 @@ async def blog_api():
     # Load from legacy blogs.json
     json_file = _DATA_DIR / "blogs.json"
     if json_file.exists():
-        legacy = json.loads(json_file.read_text())
+        legacy = json.loads(json_file.read_text(encoding="utf-8"))
         for code, article in legacy.items():
             if article.get("status") == "published":
                 all_articles[code] = article
@@ -188,7 +188,7 @@ async def blog_article(request: Request, code: str, slug: str = ""):
     if not article:
         json_file = _DATA_DIR / "blogs.json"
         if json_file.exists():
-            articles = json.loads(json_file.read_text())
+            articles = json.loads(json_file.read_text(encoding="utf-8"))
             article = articles.get(code)
             if article and article.get("status") != "published":
                 article = None
@@ -208,7 +208,7 @@ async def blog_article(request: Request, code: str, slug: str = ""):
     if article.get("published"):
         from datetime import datetime
         dt = datetime.strptime(str(article["published"]), "%Y-%m-%d")
-        pub_date = f'<span class="text-gray-400 ml-2">· {dt.strftime("%-d %b %Y")}</span>'
+        pub_date = f'<span class="text-gray-400 ml-2">· {dt.day} {dt.strftime("%b %Y")}</span>'
     # Meta description: use explicit field, or extract from body
     import re
     meta_desc = article.get("meta_description", "")
@@ -230,7 +230,7 @@ async def blog_article(request: Request, code: str, slug: str = ""):
         ]
         faq_schema = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": faq_entities}
         faq_jsonld = f'<script type="application/ld+json">{json.dumps(faq_schema)}</script>'
-    tpl = (_PAGES_DIR / "blog-template.html").read_text()
+    tpl = (_PAGES_DIR / "blog-template.html").read_text(encoding="utf-8")
     return HTMLResponse(tpl
         .replace("{{TITLE}}", article.get("title", ""))
         .replace("{{IMAGE}}", article.get("image", ""))
@@ -299,7 +299,7 @@ async def sitemap():
     # Legacy JSON blogs (skip codes already covered by markdown)
     blogs_file = _DATA_DIR / "blogs.json"
     if blogs_file.exists():
-        articles = json.loads(blogs_file.read_text())
+        articles = json.loads(blogs_file.read_text(encoding="utf-8"))
         for code, article in articles.items():
             if code in blog_codes_seen:
                 continue

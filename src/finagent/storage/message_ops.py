@@ -2,6 +2,7 @@
 
 Public API:
     save_message             – persist a message to a conversation
+    update_message           – update an existing message in-place (incremental save)
     load_messages            – load messages for a conversation (chronological)
     last_messages_for_user   – load recent messages across a user's conversations
                                (for session-loss-recovery summarisation)
@@ -53,22 +54,59 @@ def save_message(
         return msg.id
 
 
-def load_messages(conversation_id: int, limit: int = 50) -> list[dict]:
-    """Load messages for a conversation in chronological order.
+def update_message(
+    message_id: int, content: str, meta: dict | None = None
+) -> None:
+    """Update an existing message's content and metadata in-place.
+
+    Used for incremental persistence: the streaming loop pre-creates a
+    placeholder assistant message and periodically flushes accumulated
+    text into it so that data survives abrupt server shutdowns.
+    """
+    with get_session() as db:
+        msg = db.get(Message, message_id)
+        if msg is None:
+            return  # silently skip — row may have been deleted
+        msg.content = content
+        if meta is not None:
+            msg.meta = meta
+        # Also touch the conversation timestamp
+        conv = db.get(Conversation, msg.conversation_id)
+        if conv is not None:
+            from datetime import datetime, timezone
+            conv.last_message_at = datetime.now(timezone.utc)
+        db.commit()
+
+
+def load_messages(conversation_id: int, limit: int = 100) -> list[dict]:
+    """Load the most recent messages for a conversation in chronological order.
+
+    Uses a subquery to grab the newest *limit* rows (by created_at DESC),
+    then re-sorts them ascending so the caller gets chronological order.
 
     Returns a list of dicts with keys: role, content, metadata.
     """
     with get_session() as db:
+        # Inner query: grab the newest `limit` rows
+        newest = (
+            select(Message.id)
+            .where(Message.conversation_id == conversation_id)
+            .order_by(Message.created_at.desc())
+            .limit(limit)
+            .subquery()
+        )
+        # Outer query: fetch full rows for those IDs, sorted chronologically
         stmt = (
             select(Message)
-            .where(Message.conversation_id == conversation_id)
+            .where(Message.id.in_(select(newest.c.id)))
             .order_by(Message.created_at.asc())
-            .limit(limit)
         )
         rows = db.execute(stmt).scalars().all()
         return [
             {"role": r.role, "content": r.content, "metadata": r.meta or {}}
             for r in rows
+            # Skip empty placeholder rows from incremental-save pre-creation
+            if not (r.role == "assistant" and not r.content)
         ]
 
 

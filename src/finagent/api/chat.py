@@ -28,10 +28,12 @@ router = APIRouter(tags=["chat"])
 async def chat_history(request: Request):
     """Return conversation history for the current user."""
     user_id = get_user_id(request)
+    log.info(f"📜 [history] user_id={user_id}, cookies={list(request.cookies.keys())}")
     if not user_id:
         return JSONResponse({"messages": []})
     conversation_id = get_active_conversation(user_id)
     messages = load_messages(conversation_id, limit=50)
+    log.info(f"📜 [history] conv_id={conversation_id}, message_count={len(messages)}")
     return JSONResponse({"messages": messages, "conversation_id": conversation_id})
 
 
@@ -165,7 +167,7 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
     from finagent.kiro.acp_manager import ACPEvent
     from finagent.kiro.event_translator import EventTranslator
     from finagent.kiro import prompt_builder
-    from finagent.storage.message_ops import save_message, get_active_conversation
+    from finagent.storage.message_ops import save_message, update_message, get_active_conversation
     from finagent.tracing import get_tracer
 
     mgr = _get_acp_manager(agent)
@@ -181,7 +183,7 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
     tracer = get_tracer()
     if tracer is not None:
         try:
-            from phoenix.otel import using_attributes
+            from phoenix.otel import using_attributes  # type: ignore
             _using_attributes_ctx = using_attributes(
                 session_id=str(conversation_id),
                 user_id=str(user_id),
@@ -202,6 +204,49 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
         })
         _root_span.set_input(query)
 
+    # Incremental-save bookkeeping
+    import time as _time
+    _assistant_msg_id: int | None = None   # DB primary key of the pre-created row
+    _chunk_count = 0                        # chunks since last flush
+    _last_flush_ts = _time.monotonic()      # timestamp of last DB write
+    _FLUSH_INTERVAL_S = 1.0                 # min seconds between flushes
+    _FLUSH_CHUNK_COUNT = 20                 # min chunks between flushes
+
+    def _build_meta(thinking_steps, actions, timeline):
+        """Build the metadata dict from accumulated state."""
+        meta: dict | None = None
+        if thinking_steps or actions or timeline:
+            meta = {}
+            if thinking_steps:
+                meta["thinking_steps"] = thinking_steps
+            if actions:
+                meta["actions"] = actions
+            if timeline:
+                meta["timeline"] = timeline
+        return meta
+
+    def _flush_to_db(assistant_text_chunks, thinking_steps, actions, timeline, force=False):
+        """Flush accumulated text + metadata to the pre-created DB row.
+
+        Throttled to avoid hammering SQLite on every token. Pass force=True
+        for state-change events (tool calls, actions) or at end_turn.
+        """
+        nonlocal _chunk_count, _last_flush_ts, _assistant_msg_id
+        if _assistant_msg_id is None:
+            return
+        now = _time.monotonic()
+        if not force and _chunk_count < _FLUSH_CHUNK_COUNT and (now - _last_flush_ts) < _FLUSH_INTERVAL_S:
+            return
+        text = "".join(assistant_text_chunks)
+        if not text:
+            return
+        try:
+            update_message(_assistant_msg_id, text, meta=_build_meta(thinking_steps, actions, timeline))
+        except Exception:
+            log.debug("Incremental flush failed (will retry)", exc_info=True)
+        _chunk_count = 0
+        _last_flush_ts = now
+
     try:
         # Step 2: Persist user message (R3.1 — clean text, not wrapped form)
         save_message(conversation_id, "user", query)
@@ -220,6 +265,9 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
         # If there's earlier_turns context from recovery, prepend it to the prompt
         if session_result.earlier_turns_context:
             wrapped_prompt = session_result.earlier_turns_context + "\n\n" + wrapped_prompt
+
+        # Pre-create an empty assistant message row so incremental flushes have a target
+        _assistant_msg_id = save_message(conversation_id, "assistant", "")
 
         # Step 5 & 6: Stream ACP events and translate to SSE (R7.1)
         translator = EventTranslator()
@@ -246,12 +294,15 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
                         text = ""
                     if text:
                         assistant_text_chunks.append(text)
+                        _chunk_count += 1
                         # Append to current text segment or start a new one
                         if _current_text_idx is not None and timeline[_current_text_idx]["kind"] == "text":
                             timeline[_current_text_idx]["content"] += text
                         else:
                             _current_text_idx = len(timeline)
                             timeline.append({"kind": "text", "content": text})
+                        # Throttled incremental flush
+                        _flush_to_db(assistant_text_chunks, thinking_steps, actions, timeline)
 
                 # Track tool calls for persistence
                 if event.kind == "tool_call":
@@ -273,6 +324,8 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
                             thinking_steps.append(step_text)
                             timeline.append({"kind": "tool_status", "label": step_text})
                             _current_text_idx = None  # Next text starts a new segment
+                            # Force flush on state change so thinking steps survive
+                            _flush_to_db(assistant_text_chunks, thinking_steps, actions, timeline, force=True)
 
                 # Track UI actions for persistence
                 if sse_event.startswith("[ACTION:"):
@@ -283,26 +336,16 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
                             actions.append(action_data)
                             timeline.append({"kind": "action", "type": m.group(1), "data": action_data["data"]})
                             _current_text_idx = None  # Next text starts a new segment
+                            # Force flush on action so citations etc. survive
+                            _flush_to_db(assistant_text_chunks, thinking_steps, actions, timeline, force=True)
                         except (json.JSONDecodeError, ValueError):
                             pass
 
                 yield sse_event
 
-            # Step 7: On end_turn, persist assistant message and tool calls (R3.2)
+            # Step 7: On end_turn, do a final flush and persist tool calls (R3.2)
             if event.kind == "end_turn":
-                assistant_text = "".join(assistant_text_chunks)
-                if assistant_text:
-                    # Build metadata with timeline for sequential rendering on reload
-                    msg_meta: dict | None = None
-                    if thinking_steps or actions or timeline:
-                        msg_meta = {}
-                        if thinking_steps:
-                            msg_meta["thinking_steps"] = thinking_steps
-                        if actions:
-                            msg_meta["actions"] = actions
-                        if timeline:
-                            msg_meta["timeline"] = timeline
-                    save_message(conversation_id, "assistant", assistant_text, meta=msg_meta)
+                _flush_to_db(assistant_text_chunks, thinking_steps, actions, timeline, force=True)
 
                 # Persist tool call records as metadata on a separate message
                 if tool_calls:
@@ -313,6 +356,19 @@ async def _acp_turn(user_id: int, query: str, conversation_id: int | None = None
                         meta={"tool_calls": tool_calls},
                     )
     finally:
+        # Final safety flush — catches disconnects, cancellations, server kills
+        try:
+            _flush_to_db(assistant_text_chunks, thinking_steps, actions, timeline, force=True)
+            if tool_calls:
+                save_message(
+                    conversation_id,
+                    "tool",
+                    f"Called {len(tool_calls)} tool(s)",
+                    meta={"tool_calls": tool_calls},
+                )
+        except Exception:
+            log.debug("Final flush in finally failed", exc_info=True)
+
         # Exit the root trace span
         if _root_span_ctx is not None:
             _root_span_ctx.__exit__(None, None, None)
