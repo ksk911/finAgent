@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arth Tax Module — Architecture</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<style>
+  :root { --bg: #0d1117; --card: #161b22; --border: #30363d; --text: #c9d1d9; --accent: #58a6ff; --green: #3fb950; --orange: #d29922; --red: #f85149; --purple: #bc8cff; --pink: #f778ba; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; padding: 2rem; max-width: 1400px; margin: 0 auto; }
+  h1 { color: #fff; font-size: 2rem; margin-bottom: 0.5rem; border-bottom: 2px solid var(--accent); padding-bottom: 0.5rem; }
+  h2 { color: var(--accent); font-size: 1.5rem; margin: 2rem 0 1rem; }
+  h3 { color: var(--purple); font-size: 1.15rem; margin: 1.5rem 0 0.5rem; }
+  h4 { color: var(--orange); font-size: 1rem; margin: 1rem 0 0.5rem; }
+  p, li { font-size: 0.95rem; }
+  .subtitle { color: #8b949e; font-size: 1rem; margin-bottom: 2rem; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem; margin: 1rem 0; }
+  .card-title { color: var(--green); font-weight: 700; font-size: 1.05rem; margin-bottom: 0.5rem; }
+  code { background: #1f2937; padding: 2px 6px; border-radius: 4px; font-size: 0.85rem; color: var(--orange); }
+  pre { background: #1f2937; padding: 1rem; border-radius: 6px; overflow-x: auto; font-size: 0.85rem; margin: 0.5rem 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 1rem; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 600; margin: 2px; }
+  .tag-api { background: #1f3a5f; color: var(--accent); }
+  .tag-mcp { background: #2d1f3d; color: var(--purple); }
+  .tag-service { background: #1f3d2d; color: var(--green); }
+  .tag-engine { background: #3d2d1f; color: var(--orange); }
+  .tag-ui { background: #3d1f2d; color: var(--pink); }
+  table { width: 100%; border-collapse: collapse; margin: 0.5rem 0; font-size: 0.9rem; }
+  th, td { padding: 8px 12px; text-align: left; border: 1px solid var(--border); }
+  th { background: #1f2937; color: var(--accent); }
+  .mermaid { background: #fff; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+  .file-ref { color: #8b949e; font-size: 0.8rem; font-style: italic; }
+  .layer-bar { display: flex; gap: 4px; margin: 1rem 0; flex-wrap: wrap; }
+  .layer-bar .layer { padding: 6px 14px; border-radius: 6px; font-size: 0.8rem; font-weight: 600; text-align: center; }
+  ul { padding-left: 1.5rem; margin: 0.5rem 0; }
+  li { margin: 4px 0; }
+  .toc { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.5rem; margin: 1rem 0; }
+  .toc a { color: var(--accent); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  .toc ol { padding-left: 1.25rem; }
+  .toc li { margin: 4px 0; font-size: 0.9rem; }
+  .arrow { color: var(--accent); }
+  .highlight { background: #1a2332; border-left: 3px solid var(--accent); padding: 0.75rem 1rem; margin: 0.75rem 0; border-radius: 0 6px 6px 0; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  @media (max-width: 800px) { .two-col, .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<h1>Arth Tax Module — Architecture</h1>
+<p class="subtitle">Indian income-tax filing system (ITR-1 / ITR-2, AY 2026-27). Two entry paths: UI+REST and Agent+MCP — both converge on a shared service layer.</p>
+
+<div class="toc">
+<strong>Contents</strong>
+<ol>
+  <li><a href="#big-picture">Big Picture — 30-Second Overview</a></li>
+  <li><a href="#components">Component Map</a></li>
+  <li><a href="#dual-surface">Dual Surface — REST vs MCP</a></li>
+  <li><a href="#seq-ui">Sequence: UI Upload & Compute Flow</a></li>
+  <li><a href="#seq-agent">Sequence: Agent Chat Flow</a></li>
+  <li><a href="#seq-itr">Sequence: ITR JSON Generation (Gate Pipeline)</a></li>
+  <li><a href="#layers">Internal Tax Layers</a></li>
+  <li><a href="#data-model">Data Model & Two-Layer Architecture</a></li>
+  <li><a href="#tools">MCP Tools Reference</a></li>
+  <li><a href="#api-endpoints">REST API Endpoints</a></li>
+  <li><a href="#agent-config">Agent Configuration</a></li>
+  <li><a href="#files">File Map</a></li>
+</ol>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="big-picture">1. Big Picture</h2>
+
+<div class="card">
+<pre style="color: var(--text); font-size: 0.9rem; line-height: 1.8;">
+ USER
+  |
+  +------ Browser (tax.html) ---------> REST API (api/tax.py) -------+
+  |         |                             |  upload, compute,        |
+  |         |  Chat sidebar               |  confirm, generate       |
+  |         |  (window._chatAgent         |                          |
+  |         |   = 'arth-tax')             |                          |
+  |         v                             |                          |
+  +------ POST /chat/stream ----------> chat.py                     |
+            |                             |                          |
+            | SSE stream                  | resolve agent            |
+            |                             v                          |
+            |                     ACPManager(arth-tax)               |
+            |                             |                          |
+            |                     kiro-cli subprocess                |
+            |                             |                          |
+            |                     MCP client connects to             |
+            |                     arth-tax-tools (:8766)             |
+            |                             |                          |
+            |                             v                          v
+            |                     tax_server.py           +--> <span style="color: var(--green); font-weight: bold;">tax/service.py</span> <--+
+            |                     (7 tools)               |    (shared logic)    |
+            |                             |               |         |            |
+            |                             +---------------+         v            |
+            |                                               tax layers:          |
+            |                                               io/ reconcile/       |
+            |                                               engine/ optimize/    |
+            |                                               validate/ output/    |
+            |                                                     |              |
+            |                                                     v              |
+            +--- SSE events <--- EventTranslator            storage/tax_ops.py   |
+                 [ACTION:*]                                  (SQLite DB)         |
+                 text chunks                                                     |
+                                                        tax_tools.py (:8765) ---+
+                                                        (main server, 9 tools)
+</pre>
+</div>
+
+<div class="highlight">
+<strong>Key invariant:</strong> Agent capabilities &sube; Backend capabilities. Both the REST endpoints and MCP tools call the same <code>tax/service.py</code> functions. Logic never drifts — only the transport differs.
+</div>
+
+<!-- ============================================================ -->
+<h2 id="components">2. Component Map</h2>
+
+<div class="grid">
+  <div class="card">
+    <div class="card-title"><span class="tag tag-ui">UI</span> tax.html</div>
+    <p>1515-line SPA at <code>/app/tax</code>. Tabs: Upload, Income, Deductions, Compute, Export. Chat sidebar sets <code>window._chatAgent='arth-tax'</code> to route chat to the tax specialist agent.</p>
+    <p class="file-ref">src/ui/pages/tax.html</p>
+  </div>
+  <div class="card">
+    <div class="card-title"><span class="tag tag-api">REST</span> api/tax.py</div>
+    <p>FastAPI router — 20+ endpoints for upload, parse, compute, confirm, generate, download. Direct DB ops + calls to <code>service.py</code>.</p>
+    <p class="file-ref">src/finagent/api/tax.py</p>
+  </div>
+  <div class="card">
+    <div class="card-title"><span class="tag tag-mcp">MCP</span> tax_server.py (:8766)</div>
+    <p>FastMCP server — 7 thin tools. The <code>arth-tax</code> agent connects here. Each tool validates via Pydantic contracts, delegates to <code>service.py</code>.</p>
+    <p class="file-ref">src/finagent/mcp_server/tax_server.py</p>
+  </div>
+  <div class="card">
+    <div class="card-title"><span class="tag tag-mcp">MCP</span> tax_tools.py (:8765)</div>
+    <p>9 tax tools on the main MCP server (used by <code>arth</code>/<code>arth-test</code> agents). Richer tool descriptions, same underlying service calls.</p>
+    <p class="file-ref">src/finagent/mcp_server/tools/tax_tools.py</p>
+  </div>
+  <div class="card">
+    <div class="card-title"><span class="tag tag-service">SERVICE</span> tax/service.py</div>
+    <p><strong>The single backend surface.</strong> Both REST and MCP are thin adapters over these functions. Contains NO transport types. Returns domain data.</p>
+    <p class="file-ref">src/finagent/tax/service.py</p>
+  </div>
+  <div class="card">
+    <div class="card-title"><span class="tag tag-engine">ENGINE</span> Tax Layers</div>
+    <p>6 subpackages: <code>io/</code> (assemble), <code>reconcile/</code> (advisory), <code>engine/</code> (calculation), <code>optimize/</code> (regime), <code>validate/</code> (CBDT rules), <code>output/</code> (ITR JSON).</p>
+    <p class="file-ref">src/finagent/tax/</p>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="dual-surface">3. Dual Surface — REST vs MCP</h2>
+
+<p>The design principle: <strong>two thin adapters, one shared core</strong>.</p>
+
+<div class="two-col">
+  <div class="card">
+    <div class="card-title">REST Surface (api/tax.py)</div>
+    <ul>
+      <li>Used by: <strong>Browser UI</strong> (fetch calls from tax.html)</li>
+      <li>Auth: <code>require_auth</code> dependency (Google OAuth / dev session)</li>
+      <li>Format: JSON responses with HTTP status codes</li>
+      <li>Extra features: file upload handling, PDF serving, test endpoints</li>
+      <li>Some endpoints call <code>service.py</code> directly; older ones still do inline DB ops</li>
+    </ul>
+  </div>
+  <div class="card">
+    <div class="card-title">MCP Surface (tax_server.py / tax_tools.py)</div>
+    <ul>
+      <li>Used by: <strong>LLM Agent</strong> (arth-tax via kiro-cli)</li>
+      <li>Auth: <code>resolve_context_from_env(user_id=...)</code></li>
+      <li>Format: <code>{agent_summary, ui_data, ui_component}</code> envelope</li>
+      <li><code>agent_summary</code> = what the LLM reads</li>
+      <li><code>ui_data</code> + <code>ui_component</code> = SSE action events the UI renders</li>
+    </ul>
+  </div>
+</div>
+
+<div class="highlight">
+<strong>MCP tool return shape:</strong> Every tool returns <code>{"agent_summary": "...", "ui_data": {...}, "ui_component": "tax_*"}</code>. The EventTranslator in <code>chat.py</code> detects <code>ui_component</code> in tool outputs and emits <code>[ACTION:tax_regime_comparison] {...}</code> SSE events that the UI handles.
+</div>
+
+<!-- ============================================================ -->
+<h2 id="seq-ui">4. Sequence: UI Upload & Compute Flow</h2>
+
+<p>User uploads Form 16 PDF via the Tax tab, then clicks Compute.</p>
+
+<pre class="mermaid">
+sequenceDiagram
+participant U as Browser
+participant UI as TaxPage
+participant API as TaxAPI
+participant IO as Assembler
+participant DB as Database
+participant Svc as Service
+participant Optim as Optimizer
+U->>UI: Drop Form16 PDF
+UI->>API: Upload document
+API->>IO: Parse and assemble
+IO-->>API: Updated filing
+API->>DB: Save filing
+API-->>UI: Extraction summary
+UI-->>U: Show parsed salary
+U->>UI: Click Compute
+UI->>API: Compute request
+API->>Svc: Compute filing
+Svc->>DB: Load filing
+Svc->>Optim: Compare regimes
+Optim-->>Svc: Recommendation
+Svc->>DB: Save filing
+Svc-->>API: Result
+API-->>UI: Regime comparison
+UI-->>U: Regime table
+</pre>
+
+<!-- ============================================================ -->
+<h2 id="seq-agent">5. Sequence: Agent Chat Flow</h2>
+
+<p>User types "compute my tax" in the chat sidebar of the Tax tab.</p>
+
+<pre class="mermaid">
+sequenceDiagram
+    participant U as User
+    participant UI as TaxChat
+    participant Chat as ChatAPI
+    participant ACP as ACPManager
+    participant K as KiroCLI
+    participant MCP as TaxServer
+    participant Svc as Service
+    participant ET as Translator
+
+    U->>UI: Types compute my tax
+    UI->>Chat: POST /chat/stream
+    Chat->>Chat: resolve agent arth-tax
+    Chat->>ACP: get acp manager
+    Chat->>Chat: save user message
+    Chat->>Chat: build prompt
+
+    Chat->>ACP: prompt session
+    ACP->>K: write to stdin ACP protocol
+
+    Note over K,MCP: LLM decides to call tax_compute
+    K->>MCP: tool call tax_compute
+    MCP->>MCP: resolve context from env
+    MCP->>Svc: compute filing preview
+    Svc-->>MCP: ComputeResult
+    MCP-->>K: tool response
+
+    Note over K,ET: Tool result flows back
+    K-->>ACP: tool call update
+    ACP-->>Chat: ACPEvent update
+    Chat->>ET: translate acp event
+    ET-->>Chat: SSE action event
+
+    Note over K,ET: LLM generates response text
+    K-->>ACP: agent message chunk
+    ACP-->>Chat: ACPEvent message
+    Chat-->>UI: SSE text stream
+
+    K-->>ACP: end turn
+    Chat->>Chat: save assistant message
+    Chat-->>UI: SSE done
+    UI-->>U: Renders regime comparison
+</pre>
+
+<!-- ============================================================ -->
+<h2 id="seq-itr">6. Sequence: ITR JSON Generation (Gate Pipeline)</h2>
+
+<p>The export path has a strict multi-layer validation gate.</p>
+
+<pre class="mermaid">
+sequenceDiagram
+participant C as Caller
+participant S as Service
+participant G as Gate
+participant O as Optimizer
+participant V as Validator
+participant B as Builder
+participant D as Database
+
+C->>S: Generate ITR
+S->>D: Load filing
+S->>S: Check status
+S->>G: Check confirmed sections
+G-->>S: Unconfirmed list
+
+alt Unconfirmed
+S-->>C: Reject
+end
+
+S->>O: Recompute final mode
+O-->>S: Final numbers
+
+S->>V: Validate filing
+V-->>S: Result
+
+alt Errors found
+S-->>C: Reject
+end
+
+S->>S: Determine ITR form
+S->>B: Build ITR JSON
+B-->>S: JSON output
+
+S->>V: Validate JSON schema
+V-->>S: Result
+S->>V: Validate portal rules
+V-->>S: Merged result
+
+alt Invalid
+S->>D: Save errors
+S-->>C: Reject
+end
+
+S->>D: Save as exported
+S-->>C: ITR JSON ready
+</pre>
+
+<!-- ============================================================ -->
+<h2 id="layers">7. Internal Tax Layers</h2>
+
+<div class="layer-bar">
+  <div class="layer" style="background: #1a3a5a; color: #79c0ff;">io/</div>
+  <div class="layer" style="background: #3a2a1a; color: #f0c060;">reconcile/</div>
+  <div class="layer" style="background: #1a3a2a; color: #56d364;">compute_engine/</div>
+  <div class="layer" style="background: #2a1a3a; color: #d2a8ff;">engine/</div>
+  <div class="layer" style="background: #3a1a2a; color: #ff7eb6;">optimize/</div>
+  <div class="layer" style="background: #1a2a3a; color: #79c0ff;">validate/</div>
+  <div class="layer" style="background: #2a3a1a; color: #a5d6a7;">output/</div>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <div class="card-title">io/ — Assembly</div>
+    <p>Merges parsed documents + manual inputs into a <code>TaxFiling</code>. Runs at upload time. Handles multi-employer Form 16 aggregation (sum salaries, cap standard deduction at 75K, professional tax at 2.5K). Respects <code>user_overridden_sections</code> — manual edits survive re-uploads.</p>
+    <p class="file-ref">tax/io/__init__.py</p>
+  </div>
+  <div class="card">
+    <div class="card-title">reconcile/ — Advisory</div>
+    <p>Cross-references the working filing for inconsistencies. Emits <code>Issue</code> objects (error/warning/info). Never mutates data. Checks: 80C over-limit, 80CCD(1B) over-limit, TDS salary mismatch, unconfirmed sections.</p>
+    <p class="file-ref">tax/reconcile/__init__.py</p>
+  </div>
+  <div class="card">
+    <div class="card-title">compute_engine/ — Gate</div>
+    <p>The confirmed-data gate. <code>mode="preview"</code> passes through (live comparison). <code>mode="final"</code> requires all non-zero + personal sections confirmed — raises <code>UnconfirmedDataError</code> otherwise.</p>
+    <p class="file-ref">tax/compute_engine/gate.py</p>
+  </div>
+  <div class="card">
+    <div class="card-title">engine/ — Tax Calculation</div>
+    <p>Slab-based computation. <code>calculator.py</code> dispatches to <code>old_regime.py</code> or <code>new_regime.py</code>. Each is self-contained with its own deduction logic, income aggregation, slab application, surcharge, cess, rebate 87A. Loads slab data from JSON config files in <code>data/</code>.</p>
+    <p class="file-ref">tax/engine/calculator.py, old_regime.py, new_regime.py</p>
+  </div>
+  <div class="card">
+    <div class="card-title">optimize/ — Regime Selection</div>
+    <p>Runs engine twice (old + new), compares liabilities, sets <code>recommended_regime</code>. Honors <code>preferred_regime</code> override. Computes savings vs alternative.</p>
+    <p class="file-ref">tax/optimize/__init__.py</p>
+  </div>
+  <div class="card">
+    <div class="card-title">validate/ — Pre-Export Checks</div>
+    <p>3 layers: (1) filing-level (personal info, income sanity), (2) CBDT JSON schema validation against official AY schema, (3) business rules per ITR form. Uses <code>ValidationResult</code> with errors/warnings that can merge across layers.</p>
+    <p class="file-ref">tax/validate/</p>
+  </div>
+  <div class="card">
+    <div class="card-title">output/ — ITR Builders</div>
+    <p>Turns a computed <code>TaxFiling</code> into the JSON format the income tax portal expects. <code>itr1_builder.py</code> for ITR-1 (Sahaj), <code>itr2_builder.py</code> for ITR-2. Zero tax decisions — serialization only.</p>
+    <p class="file-ref">tax/engine/itr1_builder.py, itr2_builder.py</p>
+  </div>
+  <div class="card">
+    <div class="card-title">schema.py — Data Schema</div>
+    <p>Single source of truth. Describes every section, its fields, values, editability, confirm status, and <em>how to edit</em> (which MCP tool). Used by both the UI (<code>/tax/schema</code>) and the agent (<code>tax_get_schema</code> tool).</p>
+    <p class="file-ref">tax/schema.py</p>
+  </div>
+</div>
+
+<h3>Layer Data Flow</h3>
+<pre class="mermaid">
+flowchart LR
+    subgraph DataIn["Data In"]
+        PDF["Form 16 PDF"]
+        AIS["AIS JSON"]
+        Manual["Manual Input"]
+    end
+
+    subgraph IO["io layer"]
+        Assemble["assemble + apply_form16"]
+    end
+
+    subgraph WF["Working Filing"]
+        TF["TaxFiling in DB"]
+    end
+
+    subgraph RC["reconcile layer"]
+        Rec["reconcile - Issue list"]
+    end
+
+    subgraph CE["compute engine"]
+        Gate["confirmed data gate"]
+    end
+
+    subgraph EN["engine layer"]
+        Calc["compute tax old + new regime"]
+    end
+
+    subgraph OP["optimize layer"]
+        Optim["compare regimes pick cheaper"]
+    end
+
+    subgraph VA["validate layer"]
+        Val["3 layer validation"]
+    end
+
+    subgraph OU["output layer"]
+        Build["build ITR1 or ITR2 json"]
+    end
+
+    PDF --> Assemble
+    AIS --> Assemble
+    Manual --> Assemble
+    Assemble --> TF
+    TF --> Rec
+    TF --> Gate
+    Gate --> Calc
+    Calc --> Optim
+    Optim --> TF
+    TF --> Val
+    Val --> Build
+    Build --> ITR["ITR JSON for portal"]
+</pre>
+
+<!-- ============================================================ -->
+<h2 id="data-model">8. Data Model & Two-Layer Architecture</h2>
+
+<div class="card">
+<div class="card-title">Two Data Layers</div>
+<table>
+  <tr><th>Layer</th><th>Store</th><th>Access</th><th>Tool</th><th>Purpose</th></tr>
+  <tr>
+    <td><strong>SOURCE</strong></td>
+    <td><code>tax_documents.extraction_json</code></td>
+    <td>Read-only</td>
+    <td><code>tax_get_source_data</code></td>
+    <td>Raw parsed documents. Immutable after upload. Agent reads to reconcile.</td>
+  </tr>
+  <tr>
+    <td><strong>WORKING</strong></td>
+    <td><code>tax_filings.data</code></td>
+    <td>Read-write</td>
+    <td><code>tax_update_field</code> / <code>tax_update_filing</code></td>
+    <td>Assembled + manually edited filing. Editing unconfirms the section.</td>
+  </tr>
+</table>
+</div>
+
+<div class="card">
+<div class="card-title">Section Confirmation Model</div>
+<p>Each income/deduction section must be <strong>confirmed</strong> before ITR export. Confirmation requires a judgement for every non-zero field:</p>
+<pre style="color: var(--text);">
+SectionConfirmation
+  ├── section: "salary" | "interest" | "capgains" | ...
+  ├── confirmed_at: ISO datetime
+  ├── judgements: [
+  │     FieldJudgement(field, verdict, source, note)
+  │     verdict: "matches_source" | "user_confirmed" | "calculated" | "flagged"
+  │     source:  "form_16" | "ais" | "bank_cert" | "user_verbal" | "derived"
+  │   ]
+  └── summary: "Salary verified against Form 16."
+</pre>
+<p>Editing a field in a confirmed section <strong>unconfirms</strong> it. Re-uploading a document <strong>unconfirms</strong> changed sections. The gate blocks ITR generation until all non-zero + personal sections are confirmed.</p>
+</div>
+
+<div class="card">
+<div class="card-title">Key Domain Objects</div>
+<pre style="color: var(--text);">
+TaxFiling
+  ├── personal_info: PersonalInfo (PAN, name, DOB, address, bank)
+  ├── salary: SalaryIncome (gross, exemptions, deductions, TDS)
+  ├── employer_salaries: [SalaryIncome, ...] (multi-employer)
+  ├── interest_income: InterestIncome (savings, FD, RD, P2P, bonds)
+  ├── capital_gains: CapitalGains (equity, MF, debt, property, gold, RSU, F&O)
+  ├── deductions: Deductions (80C, 80D, 80CCD, 80E, 80G, 24b, ...)
+  ├── house_property: HouseProperty (self-occupied, let-out)
+  ├── other_income / dividend / crypto / freelance / winnings
+  ├── tds_salary, tds_non_salary, tcs, advance_tax_paid
+  ├── old_regime: TaxComputation | None
+  ├── new_regime: TaxComputation | None
+  ├── recommended_regime: TaxRegime (OLD|NEW)
+  ├── preferred_regime: TaxRegime | None (user override)
+  ├── section_confirmations: {section: SectionConfirmation}
+  ├── itr_form: ITRForm (ITR_1|ITR_2)
+  ├── itr_json: dict | None
+  └── status: draft → computed → validated → exported
+
+TaxComputation (per regime)
+  ├── gross_total_income, total_deductions, taxable_income
+  ├── tax_on_income, surcharge, cess, rebate_87a
+  ├── total_tax_liability, tds_already_paid
+  ├── advance_tax_paid, self_assessment_tax
+  ├── tax_refund_or_payable, effective_tax_rate
+  └── deduction_breakdown: {section: amount}
+</pre>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="tools">9. MCP Tools Reference</h2>
+
+<h3>Tax Server (:8766) — 7 tools for arth-tax agent</h3>
+<table>
+  <tr><th>Tool</th><th>Calls</th><th>Purpose</th></tr>
+  <tr><td><code>tax_filing_start</code></td><td><code>service.start_filing()</code></td><td>Create/resume filing for an AY</td></tr>
+  <tr><td><code>tax_get_schema</code></td><td><code>schema.describe_schema()</code></td><td>Full data schema + how-to-edit guide</td></tr>
+  <tr><td><code>tax_get_source_data</code></td><td><code>service.get_source_data()</code></td><td>Raw parsed docs (read-only SOURCE layer)</td></tr>
+  <tr><td><code>tax_update_field</code></td><td><code>service.update_field()</code></td><td>Edit one field (validates via FieldUpdate contract)</td></tr>
+  <tr><td><code>tax_confirm_section</code></td><td><code>service.confirm_section()</code></td><td>Verify a section with per-field judgements</td></tr>
+  <tr><td><code>tax_compute</code></td><td><code>service.compute_filing()</code></td><td>Compute both regimes, recommend cheaper</td></tr>
+  <tr><td><code>tax_generate_itr</code></td><td><code>service.generate_itr()</code></td><td>Gate → validate → build ITR JSON</td></tr>
+</table>
+
+<h3>Main Server (:8765) — 9 tax tools for arth/arth-test agents</h3>
+<table>
+  <tr><th>Tool</th><th>Calls</th><th>Purpose</th></tr>
+  <tr><td><code>tax_filing_start</code></td><td><code>service.start_filing()</code></td><td>Same — also lists required documents</td></tr>
+  <tr><td><code>tax_parse_document</code></td><td>ConnectorRegistry + <code>io.assemble()</code></td><td>Parse uploaded PDF/JSON, assemble into filing</td></tr>
+  <tr><td><code>tax_update_filing</code></td><td>inline <code>_apply_manual_input()</code></td><td>Accept verbal values (12 input_types)</td></tr>
+  <tr><td><code>tax_compute</code></td><td><code>service.compute_filing()</code></td><td>Same + preferred_regime override</td></tr>
+  <tr><td><code>tax_check_deductions</code></td><td>inline analysis</td><td>Unused deduction space + savings estimate</td></tr>
+  <tr><td><code>tax_generate_itr</code></td><td><code>service.generate_itr()</code></td><td>Same gate pipeline</td></tr>
+  <tr><td><code>tax_get_source_data</code></td><td><code>service.get_source_data()</code></td><td>Same raw source docs</td></tr>
+  <tr><td><code>tax_get_schema</code></td><td><code>schema.describe_schema()</code></td><td>Same schema exposure</td></tr>
+  <tr><td><code>tax_confirm_section</code></td><td><code>service.confirm_section()</code></td><td>Same confirmation flow</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="api-endpoints">10. REST API Endpoints</h2>
+
+<table>
+  <tr><th>Method</th><th>Path</th><th>Purpose</th></tr>
+  <tr><td>GET</td><td><code>/tax/summary/{ay}</code></td><td>Full filing summary for UI</td></tr>
+  <tr><td>POST</td><td><code>/tax/upload</code></td><td>Upload doc (Form 16, AIS, other) — parse + assemble</td></tr>
+  <tr><td>POST</td><td><code>/tax/compute</code></td><td>Run computation → regime comparison</td></tr>
+  <tr><td>POST</td><td><code>/tax/confirm-section</code></td><td>Confirm a section (with judgements)</td></tr>
+  <tr><td>POST</td><td><code>/tax/quick-confirm</code></td><td>Manual confirm (bypass agent verification)</td></tr>
+  <tr><td>GET</td><td><code>/tax/itr-json/{ay}</code></td><td>Generate + download ITR JSON</td></tr>
+  <tr><td>GET</td><td><code>/tax/schema/{ay}</code></td><td>Full data schema for UI rendering</td></tr>
+  <tr><td>GET</td><td><code>/tax/source-data/{ay}</code></td><td>Raw parsed documents</td></tr>
+  <tr><td>POST</td><td><code>/tax/update-field</code></td><td>Edit one field</td></tr>
+  <tr><td>POST</td><td><code>/tax/set-regime</code></td><td>Set/clear preferred regime</td></tr>
+  <tr><td>POST</td><td><code>/tax/clear</code></td><td>Soft-delete filing + archive docs</td></tr>
+  <tr><td>POST</td><td><code>/tax/personal-info</code></td><td>Update personal info fields</td></tr>
+  <tr><td>POST</td><td><code>/tax/house-property</code></td><td>Add/update house property entries</td></tr>
+  <tr><td>GET</td><td><code>/tax/documents/{ay}</code></td><td>List uploaded documents</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="agent-config">11. Agent Configuration</h2>
+
+<div class="two-col">
+  <div class="card">
+    <div class="card-title">arth-tax agent</div>
+    <pre style="color: var(--text);">
+{
+  "name": "arth-tax",
+  "mcpServers": {
+    "arth-tax-tools": {
+      "url": "http://localhost:8766/mcp"
+    }
+  },
+  "tools": ["@arth-tax-tools",
+            "web_search", "web_fetch",
+            "read", "shell"],
+  "resources": [
+    "steering/**/*.md",
+    "soul.md",
+    "skill://taxation/SKILL.md"
+  ]
+}
+    </pre>
+    <p class="file-ref">agent/arth-tax/agent.json</p>
+  </div>
+  <div class="card">
+    <div class="card-title">Chat Routing</div>
+    <pre style="color: var(--text);">
+// tax.html sets:
+window._chatAgent = 'arth-tax'
+
+// chat.py validates:
+_VALID_AGENTS = ("arth", "arth-test", "arth-tax")
+
+// Each agent gets its own:
+// - ACPManager (kiro subprocess)
+// - ConversationRouter (session mgmt)
+// - MCP server connection
+
+// POST /chat/stream?agent=arth-tax
+//   → resolves to arth-tax ACPManager
+//   → kiro connects to :8766
+//   → uses taxation SKILL.md knowledge
+    </pre>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">Kiro/ACP Integration Stack</div>
+  <pre class="mermaid">
+flowchart TB
+    Chat["ChatAPI - POST /chat/stream"]
+    PB["PromptBuilder - identity + context"]
+    CR["ConversationRouter - session mapping"]
+    ACP["ACPManager - kiro subprocess"]
+    ET["EventTranslator - ACP to SSE"]
+    Kiro["KiroCLI - ACP protocol"]
+    MCP["MCP Server port 8766 or 8765"]
+
+    Chat --> PB
+    Chat --> CR
+    CR --> ACP
+    ACP --> Kiro
+    Kiro --> MCP
+    MCP --> Svc["TaxService"]
+    Kiro --> ACP
+    ACP --> ET
+    ET --> Chat
+  </pre>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="files">12. File Map</h2>
+
+<div class="card">
+<pre style="color: var(--text); font-size: 0.85rem;">
+finAgent/src/
+├── ui/pages/
+│   ├── <span style="color: var(--pink)">tax.html</span>                    # 1515 lines — Tax SPA (tabs, modals, chat)
+│   └── tax-test.html                # Dev test lab
+├── finagent/
+│   ├── <span style="color: var(--accent)">main.py</span>                      # FastAPI app entry point
+│   ├── api/
+│   │   ├── <span style="color: var(--accent)">tax.py</span>                   # REST endpoints (~1100 lines)
+│   │   ├── chat.py                  # SSE streaming, agent routing
+│   │   ├── pages.py                 # /app/tax → tax.html
+│   │   └── deps.py                  # Auth dependencies
+│   ├── mcp_server/
+│   │   ├── <span style="color: var(--purple)">server.py</span>               # Main MCP server (:8765)
+│   │   ├── <span style="color: var(--purple)">tax_server.py</span>           # Tax MCP server (:8766, 7 tools)
+│   │   ├── context.py               # Auth context (CallContext)
+│   │   └── tools/
+│   │       └── <span style="color: var(--purple)">tax_tools.py</span>        # Tax tools for main server (1681 lines)
+│   ├── tax/
+│   │   ├── <span style="color: var(--green)">service.py</span>              # Shared backend surface
+│   │   ├── <span style="color: var(--green)">contracts.py</span>            # Pydantic boundary contracts
+│   │   ├── <span style="color: var(--green)">schema.py</span>               # Data schema + how-to-edit
+│   │   ├── io/
+│   │   │   └── __init__.py          # Assembler (doc → TaxFiling)
+│   │   ├── reconcile/
+│   │   │   └── __init__.py          # Advisory discrepancy detection
+│   │   ├── compute_engine/
+│   │   │   └── gate.py              # Confirmed-data gate
+│   │   ├── engine/
+│   │   │   ├── <span style="color: var(--orange)">calculator.py</span>       # Dispatch to old/new regime
+│   │   │   ├── <span style="color: var(--orange)">old_regime.py</span>       # Old regime computation
+│   │   │   ├── <span style="color: var(--orange)">new_regime.py</span>       # New regime computation
+│   │   │   ├── common.py            # Shared helpers
+│   │   │   ├── itr1_builder.py      # ITR-1 JSON builder
+│   │   │   └── itr2_builder.py      # ITR-2 JSON builder
+│   │   ├── optimize/
+│   │   │   └── __init__.py          # Regime comparison
+│   │   ├── validate/
+│   │   │   ├── validator.py         # Filing-level validation
+│   │   │   ├── cbdt_rules_itr1.py   # ITR-1 CBDT rules
+│   │   │   ├── cbdt_rules_itr2.py   # ITR-2 CBDT rules
+│   │   │   └── result.py            # ValidationResult
+│   │   ├── output/
+│   │   │   └── __init__.py          # Re-exports builders
+│   │   └── data/
+│   │       ├── slabs_ay2026_27.json
+│   │       ├── old_regime_ay2026_27.json
+│   │       ├── new_regime_ay2026_27.json
+│   │       ├── itr1_schema_ay2026_27.json
+│   │       └── itr2_schema_ay2026_27.json
+│   ├── models/
+│   │   └── tax.py                   # Domain models (~978 lines)
+│   ├── storage/
+│   │   └── tax_ops.py               # DB operations (get/save/list)
+│   ├── connectors/
+│   │   ├── base.py                  # ConnectorRegistry
+│   │   ├── form16.py                # Form 16 PDF parser
+│   │   ├── ais.py                   # AIS JSON parser
+│   │   └── bank_interest.py         # Bank cert parser
+│   └── kiro/
+│       ├── acp_manager.py           # Kiro subprocess management
+│       ├── conversation.py          # Conversation ↔ session routing
+│       ├── prompt_builder.py        # Per-turn prompt assembly
+│       └── event_translator.py      # ACP → SSE translation
+└── agent/arth-tax/
+    └── agent.json                   # Agent config (MCP, tools, resources)
+</pre>
+</div>
+
+<script>
+mermaid.initialize({
+  startOnLoad: true,
+  theme: 'default',
+  sequence: { mirrorActors: false, useMaxWidth: true },
+  flowchart: { useMaxWidth: true, curve: 'basis' }
+});
+</script>
+</body>
+</html>
