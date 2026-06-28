@@ -24,30 +24,33 @@ DOC_TYPE_TO_SECTIONS: dict[str, list[str]] = {
 
 
 def _snapshot_sections(filing: TaxFiling, sections: list[str]) -> dict:
-    """Capture field values for listed sections before assembly."""
+    """Capture field values for listed sections before assembly.
+
+    Uses SECTION_FIELD_MAP to generically snapshot any confirmable section.
+    This ensures new sections are automatically covered without manual additions.
+    """
+    from finagent.models.tax import SECTION_FIELD_MAP
+
     snap = {}
     for s in sections:
-        if s == "salary":
-            sal = filing.salary
-            snap["salary"] = {
-                "gross_salary": sal.gross_salary, "perquisites": sal.perquisites,
-                "profits_in_lieu": sal.profits_in_lieu, "hra_exemption": sal.hra_exemption,
-                "lta_exemption": sal.lta_exemption, "other_exemptions": sal.other_exemptions,
-                "standard_deduction": sal.standard_deduction, "professional_tax": sal.professional_tax,
-                "tds_deducted": sal.tds_deducted,
-            }
-        elif s == "deductions":
-            d = filing.deductions
-            snap["deductions"] = {
-                "section_80c": d.section_80c, "health_insurance": d.health_insurance,
-            }
-        elif s == "interest":
-            i = filing.interest_income
-            snap["interest"] = {"savings_interest": i.savings_interest, "fd_interest": i.fd_interest}
-        elif s == "capgains":
-            cg = filing.capital_gains
-            snap["capgains"] = {"equity_stcg": cg.equity_stcg, "equity_ltcg": cg.equity_ltcg,
-                                "mf_stcg": cg.mf_stcg, "mf_ltcg": cg.mf_ltcg}
+        spec = SECTION_FIELD_MAP.get(s)
+        if not spec:
+            continue
+        model_path = spec.get("model_path")
+        fields = spec.get("fields", [])
+        if spec.get("type") == "property_list":
+            # House property — snapshot the serialized list
+            obj = getattr(filing, model_path, None)
+            snap[s] = obj.model_dump() if obj else {}
+        elif model_path is None:
+            # Top-level fields (tds)
+            snap[s] = {f: getattr(filing, f, 0) for f in fields}
+        else:
+            obj = getattr(filing, model_path, None)
+            if obj:
+                snap[s] = {f: getattr(obj, f, 0) for f in fields}
+            else:
+                snap[s] = {}
     return snap
 
 
@@ -110,7 +113,7 @@ def apply_form16(filing: TaxFiling, form16_results) -> TaxFiling:
     - Merges incoming results into filing.employer_salaries, deduped by employer_tan
       (falls back to employer_name if TAN absent).
     - Recomputes filing.salary as the sum across all employer_salaries.
-    - Respects user_overridden_sections for 'salary' and 'deductions'.
+    - Respects user_overridden_sections and section_confirmations for 'salary' and 'deductions'.
     - Auto-unconfirms sections where values change.
     """
     results = [
@@ -121,8 +124,9 @@ def apply_form16(filing: TaxFiling, form16_results) -> TaxFiling:
         return filing
 
     before = _snapshot_sections(filing, ["salary", "deductions"])
+    protected = set(filing.user_overridden_sections) | set(filing.section_confirmations.keys())
 
-    if "salary" not in filing.user_overridden_sections:
+    if "salary" not in protected:
         # Merge incoming employer records — dedup by TAN or employer_name
         existing = {
             (s.employer_tan or s.employer_name): s
@@ -134,7 +138,7 @@ def apply_form16(filing: TaxFiling, form16_results) -> TaxFiling:
         filing.employer_salaries = list(existing.values())
         filing.salary = _aggregate_salary(filing.employer_salaries)
 
-    if "deductions" not in filing.user_overridden_sections:
+    if "deductions" not in protected:
         # Deductions: take highest-confidence Form 16 (usually only one has full deduction data)
         # TODO: multi-employer deduction aggregation if needed
         best = max(results, key=lambda r: getattr(r, "confidence", 0.0))
@@ -153,11 +157,14 @@ def assemble(
     """Merge parsed documents + manual inputs into a TaxFiling.
 
     - Skips sections in filing.user_overridden_sections (user/agent edits protected).
+    - Skips sections already confirmed in filing.section_confirmations
+      (user has verified the data — don't overwrite behind their back).
     - Auto-unconfirms sections where assembled values differ from prior values.
     - Should be called at document upload time; result saved to DB.
     """
     filing = base or TaxFiling(user_id=user_id)
     overridden = set(filing.user_overridden_sections)
+    confirmed = set(filing.section_confirmations.keys())
 
     for doc in parsed_documents or []:
         dtype = doc.get("doc_type")
@@ -168,6 +175,13 @@ def assemble(
             continue
 
         sections_for_doc = DOC_TYPE_TO_SECTIONS.get(dtype, [])
+
+        # Skip this document entirely if ALL its target sections are already
+        # confirmed or user-overridden — nothing to do.
+        protected = overridden | confirmed
+        if sections_for_doc and all(s in protected for s in sections_for_doc):
+            continue
+
         before = _snapshot_sections(filing, sections_for_doc)
 
         if dtype == "form16":
@@ -183,7 +197,7 @@ def assemble(
             else:
                 src = data.get("data") or {}
 
-            if "salary" not in overridden and src.get("gross_salary"):
+            if "salary" not in protected and src.get("gross_salary"):
                 from finagent.models.tax import SalaryIncome as _SI
                 _float = lambda k: float(src.get(k) or 0)
                 emp = _SI(
@@ -210,22 +224,24 @@ def assemble(
                 filing.employer_salaries = list(existing_map.values())
                 filing.salary = _aggregate_salary(filing.employer_salaries)
 
-            if "deductions" not in overridden:
+            if "deductions" not in protected:
                 ded_dict = data.get("deductions")
                 if isinstance(ded_dict, dict):
                     d = filing.deductions
                     _fd = lambda k, default: float(ded_dict.get(k) or default)
                     if ded_dict.get("section_80c"):
-                        d.section_80c = _fd("section_80c", d.section_80c)
+                        # section_80c maps to epf_contribution as a placeholder
+                        # (Form 16 text parser doesn't break down 80C components)
+                        d.epf_contribution = _fd("section_80c", d.epf_contribution)
                     if ded_dict.get("health_insurance"):
-                        d.health_insurance = _fd("health_insurance", d.health_insurance)
+                        d.self_premium = _fd("health_insurance", d.self_premium)
 
-        elif dtype == "bank_interest" and "interest" not in overridden:
+        elif dtype == "bank_interest" and "interest" not in protected:
             i = filing.interest_income
             i.savings_interest = float(data.get("savings_interest", i.savings_interest) or 0)
             i.fd_interest      = float(data.get("fd_interest",      i.fd_interest)      or 0)
 
-        elif dtype in ("mf_capital_gains", "stock_pnl", "capital_gains") and "capgains" not in overridden:
+        elif dtype in ("mf_capital_gains", "stock_pnl", "capital_gains") and "capgains" not in protected:
             cg = filing.capital_gains
             cg.equity_stcg = float(data.get("equity_stcg", cg.equity_stcg) or 0)
             cg.equity_ltcg = float(data.get("equity_ltcg", cg.equity_ltcg) or 0)

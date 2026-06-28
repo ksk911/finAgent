@@ -58,6 +58,64 @@ def _serialize(obj: Any) -> Any:
     return obj
 
 
+# Field → section mapping for manual-input override tracking.
+# Core fields derived from SECTION_FIELD_MAP (can't drift).
+# Aliases added explicitly for endpoint field names that differ from model names.
+def _build_field_to_section() -> dict[str, str]:
+    from finagent.models.tax import SECTION_FIELD_MAP
+    mapping: dict[str, str] = {}
+    for section, spec in SECTION_FIELD_MAP.items():
+        for field in spec.get("fields", []):
+            mapping[field] = section
+    # Aliases: endpoint field names that differ from model field names
+    aliases = {
+        # Salary extras
+        "employer_name": "salary", "employer_tan": "salary",
+        "entertainment_allowance": "salary",
+        # TDS
+        "tds_deposited": "tds",
+        # Dividends (endpoint uses "dividend_income", model has "total")
+        "dividend_income": "dividends",
+        # Crypto (endpoint uses crypto_sale/cost, model has sale_value/cost_of_acquisition)
+        "crypto_sale": "crypto", "crypto_cost": "crypto",
+        # Freelance (endpoint uses freelance_receipts/expenses, model has gross_receipts/expenses)
+        "freelance_receipts": "freelance", "freelance_expenses": "freelance",
+        # Winnings (endpoint uses "winnings", model has "total")
+        "winnings": "winnings",
+        # Other income
+        "other_sources": "other",
+        # Capital gains extras not in SECTION_FIELD_MAP.fields
+        "rsu_is_ltcg": "capgains", "property_improvement": "capgains",
+        "property_year": "capgains", "property_stcg": "capgains",
+        "property_ltcg": "capgains", "gold_year": "capgains",
+        # Deduction aliases
+        "employer_nps": "deductions", "rent_80gg": "deductions",
+        "rent_80gg_months": "deductions",
+    }
+    # House property (all hp_* prefixed fields)
+    for prefix in ("hp_self_", "hp_rent_"):
+        for suffix in ("address", "interest", "coowner", "coowner_pan", "share",
+                       "precon_interest", "lender", "lender_pan", "loan_date",
+                       "annual", "tenant", "tenant_pan", "municipal"):
+            aliases[prefix + suffix] = "house"
+    mapping.update(aliases)
+    return mapping
+
+_FIELD_TO_SECTION: dict[str, str] = _build_field_to_section()
+
+
+def _mark_manual_input_overridden(filing: "TaxFiling", request_body: dict) -> None:
+    """Mark sections as user-overridden based on which fields were updated."""
+    sections_touched: set[str] = set()
+    for field in request_body:
+        section = _FIELD_TO_SECTION.get(field)
+        if section:
+            sections_touched.add(section)
+    for section in sections_touched:
+        if section not in filing.user_overridden_sections:
+            filing.user_overridden_sections.append(section)
+
+
 @router.post("/tax/upload")
 async def tax_upload(
     user_id: int = Depends(require_auth),
@@ -743,6 +801,9 @@ async def tax_manual_input(ay: str, request_body: dict, user_id: int = Depends(r
         filing.advance_tax_paid = float(request_body["advance_tax_paid"])
     if "self_assessment_tax_paid" in request_body:
         filing.self_assessment_tax_paid = float(request_body["self_assessment_tax_paid"])
+
+    # Mark affected sections as user-overridden so assemble() won't overwrite them
+    _mark_manual_input_overridden(filing, request_body)
 
     save_tax_filing(filing)
 
