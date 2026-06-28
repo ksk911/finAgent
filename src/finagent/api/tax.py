@@ -98,8 +98,6 @@ def _build_field_to_section() -> dict[str, str]:
                        "precon_interest", "lender", "lender_pan", "loan_date",
                        "annual", "tenant", "tenant_pan", "municipal"):
             aliases[prefix + suffix] = "house"
-    # Foreign assets (nested object key)
-    aliases["foreign_assets"] = "foreign_assets"
     mapping.update(aliases)
     return mapping
 
@@ -804,14 +802,6 @@ async def tax_manual_input(ay: str, request_body: dict, user_id: int = Depends(r
         filing.advance_tax_paid = float(request_body["advance_tax_paid"])
     if "self_assessment_tax_paid" in request_body:
         filing.self_assessment_tax_paid = float(request_body["self_assessment_tax_paid"])
-
-    # Foreign assets — accepts full ForeignAssets structure as nested object
-    if "foreign_assets" in request_body:
-        from finagent.models.tax import ForeignAssets
-        fa_data = request_body["foreign_assets"]
-        if isinstance(fa_data, dict):
-            fa_fields = {k: v for k, v in fa_data.items() if k in ForeignAssets.model_fields}
-            filing.foreign_assets = ForeignAssets.model_validate(fa_fields)
 
     # Mark affected sections as user-overridden so assemble() won't overwrite them
     _mark_manual_input_overridden(filing, request_body)
