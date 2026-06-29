@@ -66,6 +66,7 @@ VALID_INPUT_TYPES = (
     "winnings",
     "house_property",
     "tds",
+    "foreign_assets",
 )
 
 REQUIRED_DOCUMENTS = [
@@ -353,7 +354,7 @@ def tax_parse_document(
         "- You are applying reconciled data after comparing Form 16 and AIS\n"
         "- The user confirms a discrepancy should be added to the filing\n\n"
         "input_type must be one of: salary, interest, dividend, rent, capital_gains, "
-        "deductions, other_income, crypto, freelance, winnings, house_property, tds.\n\n"
+        "deductions, other_income, crypto, freelance, winnings, house_property, tds, foreign_assets.\n\n"
         "values is a dict with the relevant amounts. Examples:\n"
         '- salary: {"gross_salary": 1800000, "hra_exemption": 240000, "professional_tax": 2400}\n'
         '- interest: {"savings_interest": 12400, "fd_interest": 38000, "p2p_interest": 20000, '
@@ -379,7 +380,17 @@ def tax_parse_document(
         '- house_property: {"property_type": "let_out", "annual_rent": 360000, '
         '"municipal_tax": 12000, "loan_interest": 200000}\n'
         '- tds: {"tds_salary": 180000, "tds_non_salary": 4500, "tcs": 2000, '
-        '"advance_tax": 10000, "self_assessment_tax": 5000}\n\n'
+        '"advance_tax": 10000, "self_assessment_tax": 5000}\n'
+        '- foreign_assets: {"custodial_accounts": [{"country_name": "United States", '
+        '"country_code": "US", "institution_name": "DriveWealth LLC", '
+        '"institution_address": "97 Main Street, Chatham NJ 07928", "zip_code": "07928", '
+        '"account_number": "DWRA-123456", "status": "OWNER", "account_open_date": "2022-06-10", '
+        '"peak_balance": 850000, "closing_balance": 720000, "gross_amount_paid_credited": 45000, '
+        '"nature_of_amount": "D"}], "equity_debt_interests": [{"country_name": "United States", '
+        '"country_code": "US", "name_of_entity": "AMAZON", "address_of_entity": "410 Terry Ave Seattle", '
+        '"zip_code": "98109", "nature_of_entity": "E Commerce", "date_acquired": "2022-07-15", '
+        '"initial_value": 248741, "peak_balance": 529632, "closing_balance": 516250, '
+        '"total_gross_amount_paid": 0, "total_gross_proceeds": 0}]}\n\n'
         "ROUTING GUIDE — use the correct input_type:\n"
         "- P2P/peer-to-peer lending interest → interest (p2p_interest)\n"
         "- FD/RD/savings/bond/EPF/IT refund interest → interest\n"
@@ -388,7 +399,8 @@ def tax_parse_document(
         "- Equity/MF/debt/property/gold/RSU/F&O gains → capital_gains\n"
         "- Bitcoin/crypto/NFT → crypto\n"
         "- Consulting/freelance/side gig → freelance\n"
-        "- Lottery/gaming/betting → winnings"
+        "- Lottery/gaming/betting → winnings\n"
+        "- US stocks/RSU/foreign brokerage holdings/Schedule FA → foreign_assets"
     )
 )
 def tax_update_filing(
@@ -1230,6 +1242,7 @@ def _unconfirm_for_input_type(filing, input_type: str) -> None:
         "winnings": ["winnings"],
         "house_property": ["house"],
         "tds": ["taxes_paid"],
+        "foreign_assets": ["foreign_assets"],
     }
 
     affected_sections = INPUT_TYPE_TO_SECTION.get(input_type, [])
@@ -1244,6 +1257,7 @@ def _mark_overridden_sections(filing, input_type: str) -> None:
         "rent": ["house"], "capital_gains": ["capgains"], "deductions": ["deductions"],
         "other_income": ["other"], "crypto": ["crypto"], "freelance": ["freelance"],
         "winnings": ["winnings"], "house_property": ["house"], "tds": ["taxes_paid"],
+        "foreign_assets": ["foreign_assets"],
     }
     for section in INPUT_TYPE_TO_SECTION.get(input_type, []):
         if section not in filing.user_overridden_sections:
@@ -1596,6 +1610,15 @@ def _apply_manual_input(filing, input_type: str, values: dict) -> None:
             filing.advance_tax_paid = float(values["advance_tax"])
         if "self_assessment_tax" in values:
             filing.self_assessment_tax_paid = float(values["self_assessment_tax"])
+
+    elif input_type == "foreign_assets":
+        # Accepts the full ForeignAssets structure with typed lists.
+        # values should contain keys like: custodial_accounts, equity_debt_interests,
+        # bank_accounts, other_income, etc. — each a list of dicts.
+        from finagent.models.tax import ForeignAssets
+        fa_fields = {k: v for k, v in values.items() if k in ForeignAssets.model_fields}
+        if fa_fields:
+            filing.foreign_assets = ForeignAssets.model_validate(fa_fields)
 
 
 def _build_regime_comparison(filing) -> dict:

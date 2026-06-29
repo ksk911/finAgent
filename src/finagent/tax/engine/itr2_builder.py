@@ -79,6 +79,9 @@ def build_itr2_json(filing: TaxFiling) -> dict:
                 "ScheduleBP": _build_schedule_bp(filing),
                 "ScheduleVDA": _build_schedule_vda(filing),
                 "ScheduleVIA": _build_schedule_via(filing, regime),
+                "ScheduleFSI": _build_schedule_fsi(filing),
+                "ScheduleTR1": _build_schedule_tr(filing),
+                "ScheduleFA": _build_schedule_fa(filing),
                 "PartB_TI": _build_part_b_ti(filing, computation, regime),
                 "PartB_TTI": _build_part_b_tti(filing, computation),
                 "ScheduleTDS": _build_schedule_tds(filing),
@@ -164,6 +167,7 @@ def _build_part_a_gen1(filing: TaxFiling, regime: TaxRegime) -> dict:
             "PortfolioMgmtSchm": "N",
             "ResidentialStatus": "RES",  # Resident
             "ItrFilingDueDate": "2026-07-31",
+            "ForeignAssetFlag": "Y" if filing.foreign_assets.has_any_assets else "N",
         },
     }
 
@@ -930,6 +934,334 @@ def _build_verification(filing: TaxFiling) -> dict:
 # ===========================================================================
 # Utility Helpers
 # ===========================================================================
+
+
+# ===========================================================================
+# ScheduleFA — Foreign Assets Disclosure
+# ===========================================================================
+
+
+def _build_schedule_fa(filing: TaxFiling) -> dict:
+    """ScheduleFA — disclosure of foreign assets held during the year.
+
+    Mandatory for Resident & Ordinarily Resident (ROR) taxpayers who held
+    any foreign assets during CY 2025 (Jan 1 - Dec 31).
+    Non-disclosure penalty: ₹10 lakh per year under Black Money Act, 2015.
+    """
+    fa = filing.foreign_assets
+    if not fa.has_any_assets:
+        return {
+            "DetailsForiegnBank": [],
+            "DtlsForeignCustodialAcc": [],
+            "DtlsForeignEquityDebtInterest": [],
+            "DtlsForeignCashValueInsurance": [],
+            "DetailsFinancialInterest": [],
+            "DetailsImmovableProperty": [],
+            "DetailsOthAssets": [],
+            "DetailsOfAccntsHvngSigningAuth": [],
+            "DetailsOfTrustOutIndiaTrustee": [],
+            "DetailsOfOthSourcesIncOutsideIndia": [],
+        }
+
+    # Table A1: Foreign bank accounts
+    bank_accounts = []
+    for acct in fa.bank_accounts:
+        bank_accounts.append({
+            "CountryName": acct.country_name or "United States",
+            "CountryCodeExcludingIndia": _fa_country_code(acct.country_code),
+            "Bankname": acct.bank_name or " ",
+            "AddressOfBank": acct.bank_address or " ",
+            "ZipCode": acct.zip_code or "00000",
+            "ForeignAccountNumber": acct.account_number or " ",
+            "OwnerStatus": acct.owner_status or "OWNER",
+            "AccOpenDate": acct.account_open_date or "2020-01-01",
+            "PeakBalanceDuringYear": int(acct.peak_balance),
+            "ClosingBalance": int(acct.closing_balance),
+            "IntrstAccured": int(acct.interest_accrued),
+        })
+
+    # Table A2: Foreign custodial accounts (brokerage)
+    custodial_accounts = []
+    for acct in fa.custodial_accounts:
+        custodial_accounts.append({
+            "CountryName": acct.country_name or "United States",
+            "CountryCodeExcludingIndia": _fa_country_code(acct.country_code),
+            "FinancialInstName": acct.institution_name or " ",
+            "FinancialInstAddress": acct.institution_address or " ",
+            "ZipCode": acct.zip_code or "00000",
+            "AccountNumber": acct.account_number or " ",
+            "Status": acct.status or "OWNER",
+            "AccOpenDate": acct.account_open_date or "2020-01-01",
+            "PeakBalanceDuringPeriod": int(acct.peak_balance),
+            "ClosingBalance": int(acct.closing_balance),
+            "GrossAmtPaidCredited": int(acct.gross_amount_paid_credited),
+            "NatureOfAmount": acct.nature_of_amount or "N",
+        })
+
+    # Table A3: Foreign equity/debt interest
+    equity_debt = []
+    for entry in fa.equity_debt_interests:
+        equity_debt.append({
+            "CountryName": entry.country_name or "United States",
+            "CountryCodeExcludingIndia": _fa_country_code(entry.country_code),
+            "NameOfEntity": entry.name_of_entity or " ",
+            "AddressOfEntity": entry.address_of_entity or " ",
+            "ZipCode": entry.zip_code or "00000",
+            "NatureOfEntity": entry.nature_of_entity or "Equity Shares",
+            "InterestAcquiringDate": entry.date_acquired or "2020-01-01",
+            "InitialValOfInvstmnt": int(entry.initial_value),
+            "PeakBalanceDuringPeriod": int(entry.peak_balance),
+            "ClosingBalance": int(entry.closing_balance),
+            "TotGrossAmtPaidCredited": int(entry.total_gross_amount_paid),
+            "TotGrossProceeds": int(entry.total_gross_proceeds),
+        })
+
+    # Table A4: Foreign cash value insurance
+    insurance = []
+    for ins in fa.cash_value_insurance:
+        insurance.append({
+            "CountryName": ins.country_name or " ",
+            "CountryCodeExcludingIndia": _fa_country_code(ins.country_code),
+            "FinancialInstName": ins.institution_name or " ",
+            "FinancialInstAddress": ins.institution_address or " ",
+            "ZipCode": ins.zip_code or "00000",
+            "ContractDate": ins.contract_date or "2020-01-01",
+            "CashValOrSurrenderVal": int(ins.cash_value_or_surrender_value),
+            "TotGrossAmtPaidCredited": int(ins.total_gross_amount_paid),
+        })
+
+    # Table B1: Financial interest in foreign entity
+    financial_interests = []
+    for fi in fa.financial_interests:
+        financial_interests.append({
+            "CountryName": fi.country_name or " ",
+            "CountryCodeExcludingIndia": _fa_country_code(fi.country_code),
+            "ZipCode": fi.zip_code or "00000",
+            "NatureOfEntity": fi.nature_of_entity or "Company",
+            "NameOfEntity": fi.name_of_entity or " ",
+            "AddressOfEntity": fi.address_of_entity or " ",
+            "NatureOfInt": fi.nature_of_interest or "DIRECT",
+            "DateHeld": fi.date_held or "2020-01-01",
+            "TotalInvestment": int(fi.total_investment),
+            "IncFromInt": int(fi.income_from_interest),
+            "NatureOfInc": fi.nature_of_income or "Dividend",
+            "IncTaxAmt": int(fi.income_tax_amount),
+            "IncTaxSch": fi.income_tax_schedule or "NI",
+            "IncTaxSchNo": fi.income_tax_schedule_no or "NA",
+        })
+
+    # Table B2: Immovable property
+    immovable = []
+    for prop in fa.immovable_properties:
+        immovable.append({
+            "CountryName": prop.country_name or " ",
+            "CountryCodeExcludingIndia": _fa_country_code(prop.country_code),
+            "ZipCode": prop.zip_code or "00000",
+            "AddressOfProperty": prop.address_of_property or " ",
+            "Ownership": prop.ownership or "DIRECT",
+            "DateOfAcq": prop.date_of_acquisition or "2020-01-01",
+            "TotalInvestment": int(prop.total_investment),
+            "IncDrvProperty": int(prop.income_from_property),
+            "NatureOfInc": prop.nature_of_income or "Rental",
+            "IncTaxAmt": int(prop.income_tax_amount),
+            "IncTaxSch": prop.income_tax_schedule or "NI",
+            "IncTaxSchNo": prop.income_tax_schedule_no or "NA",
+        })
+
+    # Table B3: Other assets
+    other_assets = []
+    for oa in fa.other_assets:
+        other_assets.append({
+            "CountryName": oa.country_name or " ",
+            "CountryCodeExcludingIndia": _fa_country_code(oa.country_code),
+            "ZipCode": oa.zip_code or "00000",
+            "NatureOfAsset": oa.nature_of_asset or "Other capital asset",
+            "Ownership": oa.ownership or "DIRECT",
+            "DateOfAcq": oa.date_of_acquisition or "2020-01-01",
+            "TotalInvestment": int(oa.total_investment),
+            "IncDrvAsset": int(oa.income_from_asset),
+            "NatureOfInc": oa.nature_of_income or "Capital Gains",
+            "IncTaxAmt": int(oa.income_tax_amount),
+            "IncTaxSch": oa.income_tax_schedule or "NI",
+            "IncTaxSchNo": oa.income_tax_schedule_no or "NA",
+        })
+
+    # Table C: Signing authority
+    signing_auth = []
+    for sa in fa.signing_authority_accounts:
+        signing_auth.append({
+            "NameOfInstitution": sa.institution_name or " ",
+            "AddressOfInstitution": sa.institution_address or " ",
+            "CountryName": sa.country_name or " ",
+            "CountryCodeExcludingIndia": _fa_country_code(sa.country_code),
+            "ZipCode": sa.zip_code or "00000",
+            "NameMentionedInAccnt": sa.name_in_account or " ",
+            "InstitutionAccountNumber": sa.account_number or " ",
+            "PeakBalanceOrInvestment": int(sa.peak_balance),
+            "IncAccuredTaxFlag": sa.income_accrued_flag or "N",
+        })
+
+    # Table D: Trusts
+    trusts = []
+    for t in fa.trusts:
+        trusts.append({
+            "CountryName": t.country_name or " ",
+            "CountryCodeExcludingIndia": _fa_country_code(t.country_code),
+            "ZipCode": t.zip_code or "00000",
+            "NameOfTrust": t.name_of_trust or " ",
+            "AddressOfTrust": t.address_of_trust or " ",
+            "NameOfOtherTrustees": t.name_of_other_trustees or " ",
+            "AddressOfOtherTrustees": t.address_of_other_trustees or " ",
+            "NameOfSettlor": t.name_of_settlor or " ",
+            "AddressOfSettlor": t.address_of_settlor or " ",
+            "NameOfBeneficiaries": t.name_of_beneficiaries or " ",
+            "AddressOfBeneficiaries": t.address_of_beneficiaries or " ",
+            "DateHeld": t.date_held or "2020-01-01",
+            "IncDrvTaxFlag": t.income_derived_flag or "N",
+        })
+
+    # Table E: Other income from sources outside India
+    other_income = []
+    for oi in fa.other_income:
+        other_income.append({
+            "CountryName": oi.country_name or " ",
+            "CountryCodeExcludingIndia": _fa_country_code(oi.country_code),
+            "ZipCode": oi.zip_code or "00000",
+            "NameOfPerson": oi.name_of_person or " ",
+            "AddressOfPerson": oi.address_of_person or " ",
+            "IncDerived": int(oi.income_derived),
+            "NatureOfInc": oi.nature_of_income or "Other",
+            "IncDrvTaxFlag": oi.income_taxable_flag or "Y",
+            "IncOfferedAmt": int(oi.income_offered_amount),
+            "IncOfferedSch": oi.income_offered_schedule or "OS",
+            "IncOfferedSchNo": oi.income_offered_schedule_no or "Schedule OS",
+        })
+
+    return {
+        "DetailsForiegnBank": bank_accounts,
+        "DtlsForeignCustodialAcc": custodial_accounts,
+        "DtlsForeignEquityDebtInterest": equity_debt,
+        "DtlsForeignCashValueInsurance": insurance,
+        "DetailsFinancialInterest": financial_interests,
+        "DetailsImmovableProperty": immovable,
+        "DetailsOthAssets": other_assets,
+        "DetailsOfAccntsHvngSigningAuth": signing_auth,
+        "DetailsOfTrustOutIndiaTrustee": trusts,
+        "DetailsOfOthSourcesIncOutsideIndia": other_income,
+    }
+
+
+# ===========================================================================
+# ScheduleFSI — Foreign Source Income
+# ===========================================================================
+
+
+def _build_schedule_fsi(filing: TaxFiling) -> dict:
+    """ScheduleFSI — income from sources outside India (country-wise).
+
+    Reports how foreign income maps to Indian income heads (salary, HP, CG, OS).
+    Required when foreign assets generate taxable income.
+    """
+    fa = filing.foreign_assets
+    if not fa.has_any_assets:
+        return {"ScheduleFSIDtls": []}
+
+    # Aggregate foreign income from other_income entries (Table E)
+    country_income: dict[str, dict] = {}
+    for oi in fa.other_income:
+        if oi.income_derived <= 0:
+            continue
+        country = oi.country_code or "US"
+        if country not in country_income:
+            country_income[country] = {
+                "country_name": oi.country_name or "United States",
+                "salary": 0, "hp": 0, "cg": 0, "os": 0,
+            }
+        sch = oi.income_offered_schedule
+        if sch == "SA":
+            country_income[country]["salary"] += oi.income_offered_amount
+        elif sch == "HP":
+            country_income[country]["hp"] += oi.income_offered_amount
+        elif sch == "CG":
+            country_income[country]["cg"] += oi.income_offered_amount
+        else:
+            country_income[country]["os"] += oi.income_offered_amount
+
+    if not country_income:
+        return {"ScheduleFSIDtls": []}
+
+    entries = []
+    for code, data in country_income.items():
+        total = data["salary"] + data["hp"] + data["cg"] + data["os"]
+        entries.append({
+            "CountryName": data["country_name"],
+            "CountryCodeExcludingIndia": _fa_country_code(code),
+            "TaxIdentificationNo": "NA",
+            "IncFromSal": {"IncFrmOutsideInd": int(data["salary"]), "TaxPaidOutsideInd": 0, "TaxReliefOutsideInd": 0},
+            "IncFromHP": {"IncFrmOutsideInd": int(data["hp"]), "TaxPaidOutsideInd": 0, "TaxReliefOutsideInd": 0},
+            "IncCapGain": {"IncFrmOutsideInd": int(data["cg"]), "TaxPaidOutsideInd": 0, "TaxReliefOutsideInd": 0},
+            "IncOthSrc": {"IncFrmOutsideInd": int(data["os"]), "TaxPaidOutsideInd": 0, "TaxReliefOutsideInd": 0},
+            "TotalCountryWise": {
+                "IncFrmOutsideInd": int(total),
+                "TaxPaidOutsideInd": 0,
+                "TaxReliefOutsideInd": 0,
+            },
+        })
+
+    return {"ScheduleFSIDtls": entries}
+
+
+# ===========================================================================
+# ScheduleTR1 — Tax Relief (DTAA)
+# ===========================================================================
+
+
+def _build_schedule_tr(filing: TaxFiling) -> dict:
+    """ScheduleTR1 — tax relief for taxes paid outside India.
+
+    For US stocks: 25% withholding on dividends is claimable under India-US DTAA.
+    Relief = lower of (foreign tax paid, Indian tax on that income).
+    """
+    # Currently a stub — DTAA relief tracking will be added as a follow-up
+    return {
+        "ScheduleTR": [],
+        "TotalTaxPaidOutsideIndia": 0,
+        "TotalTaxReliefOutsideIndia": 0,
+        "TaxReliefOutsideIndiaDTAA": 0,
+        "TaxReliefOutsideIndiaSection91": 0,
+    }
+
+
+# ===========================================================================
+# Utility Helpers
+# ===========================================================================
+
+
+def _fa_country_code(code: str) -> str:
+    """Map common country codes to CBDT country code format.
+
+    The CBDT schema uses specific numeric codes, but also accepts
+    2-letter ISO codes in some portal versions.
+    """
+    # Common mappings for Arth users
+    # CBDT numeric codes from the ITR-2 schema (CountryCodeExcludingIndia)
+    # Format: phone-code-based identifiers from CBDT enum
+    code_map = {
+        "US": "2", "USA": "2", "UNITED STATES": "2",
+        "UK": "44", "GB": "44", "UNITED KINGDOM": "44",
+        "SG": "65", "SINGAPORE": "65",
+        "AE": "971", "UAE": "971",
+        "CA": "1", "CANADA": "1",
+        "AU": "61", "AUSTRALIA": "61",
+        "DE": "49", "GERMANY": "49",
+        "JP": "81", "JAPAN": "81",
+        "HK": "852", "HONG KONG": "852",
+        "NL": "31", "NETHERLANDS": "31",
+        "CH": "41", "SWITZERLAND": "41",
+        "IE": "353", "IRELAND": "353",
+        "FR": "33", "FRANCE": "33",
+    }
+    return code_map.get(code.upper().strip(), code) if code else "2"
 
 
 def _build_bank_details(filing: TaxFiling) -> dict:

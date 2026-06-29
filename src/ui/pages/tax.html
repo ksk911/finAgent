@@ -608,6 +608,55 @@
           </div>
         </div>
 
+        <!-- Foreign Assets (Schedule FA) -->
+        <div class="section-card p-5" id="card-foreign_assets">
+          <button onclick="toggleCard('foreign_assets')" class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-sky-50 flex items-center justify-center text-lg">🌍</div>
+              <div class="text-left">
+                <h3 class="text-sm font-bold text-gray-800">Foreign Assets & Income</h3>
+                <p class="text-xs text-gray-400">US stocks, foreign bank accounts — Schedule FA</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-3">
+              <span id="foreign_assets-summary-amount" class="text-sm font-bold text-gray-800"></span>
+              <span id="badge-foreign_assets" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-pending">Pending</span>
+              <svg class="chevron w-5 h-5 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div class="card-body mt-4 pt-4 border-t">
+            <p class="text-[10px] text-amber-600 font-semibold mb-3">⚠️ Mandatory disclosure under Black Money Act. Penalty ₹10L/year for non-reporting.</p>
+
+            <!-- Brokerage Account -->
+            <div class="bg-sky-50 rounded-lg p-3 mb-3">
+              <p class="text-[10px] font-semibold text-sky-700 uppercase tracking-wide mb-2">Brokerage / Custodial Account</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div><label class="tax-label">Broker Name</label><input id="fa-broker-name" type="text" placeholder="e.g. Vested / Interactive Brokers" class="tax-input text-xs"></div>
+                <div><label class="tax-label">Country</label><input id="fa-country" type="text" placeholder="United States" value="United States" class="tax-input text-xs"></div>
+                <div><label class="tax-label">Account Number</label><input id="fa-account-no" type="text" placeholder="Brokerage account #" class="tax-input text-xs"></div>
+                <div><label class="tax-label">Account Opened</label><input id="fa-open-date" type="date" class="tax-input text-xs"></div>
+                <div><label class="tax-label">Peak Balance (₹)</label><input id="fa-peak-balance" type="text" placeholder="₹" class="tax-input text-xs"></div>
+                <div><label class="tax-label">Closing Balance Dec 31 (₹)</label><input id="fa-closing-balance" type="text" placeholder="₹" class="tax-input text-xs"></div>
+              </div>
+            </div>
+
+            <!-- Foreign Income -->
+            <div class="bg-indigo-50 rounded-lg p-3 mb-3">
+              <p class="text-[10px] font-semibold text-indigo-700 uppercase tracking-wide mb-2">Foreign Income & Tax Relief (DTAA)</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div><label class="tax-label">Dividend Income (₹)</label><input id="fa-dividend-income" type="text" placeholder="₹ from US stocks" class="tax-input text-xs"></div>
+                <div><label class="tax-label">Capital Gains (₹)</label><input id="fa-capital-gains" type="text" placeholder="₹ from selling US stocks" class="tax-input text-xs"></div>
+                <div><label class="tax-label">Tax Paid in US (₹)</label><input id="fa-tax-paid-us" type="text" placeholder="₹ withholding tax" class="tax-input text-xs"></div>
+                <div><label class="tax-label">DTAA Relief Claimed (₹)</label><input id="fa-dtaa-relief" type="text" placeholder="₹ credit against Indian tax" class="tax-input text-xs"></div>
+              </div>
+            </div>
+
+            <p class="text-[10px] text-gray-400 mb-2">Report ALL foreign assets held between Jan 1 – Dec 31, 2025. Includes brokerage accounts (Vested, INDmoney, IBKR), bank accounts abroad, and directly-held foreign stocks/ETFs.</p>
+            <button type="button" onclick="confirmIncomeCard('foreign_assets')" id="confirm-income-foreign_assets" class="confirm-card-btn mt-3 w-full py-2.5 rounded-xl text-sm font-bold border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition-colors">✓ Verify with Arth</button>
+            <button type="button" onclick="manualConfirmSection('foreign_assets')" id="manual-confirm-foreign_assets" class="hidden mt-2 w-full py-2 rounded-xl text-xs font-bold border border-gray-300 text-gray-500 hover:bg-gray-50 transition-colors">Confirm manually (skip AI)</button>
+          </div>
+        </div>
+
         <div class="flex justify-between pt-4">
           <button onclick="switchTaxTab('personal')" class="text-sm font-bold text-gray-500 hover:text-gray-700">← Personal Info</button>
           <button onclick="switchTaxTab('deductions')" class="bg-gray-900 text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-gray-800">Next: Tax Saving →</button>

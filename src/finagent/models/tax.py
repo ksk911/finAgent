@@ -51,6 +51,7 @@ CONFIRMABLE_SECTIONS = (
     "winnings",
     "deductions",
     "tds",
+    "foreign_assets",
 )
 
 
@@ -206,6 +207,254 @@ class OtherIncome(BaseModel):
     """Catch-all for any other income under Schedule OS."""
 
     other_sources: float = 0  # Gifts > ₹50K, family pension, etc.
+
+
+# ---------------------------------------------------------------------------
+# Foreign Assets — Schedule FA (Disclosure only, not a taxable income head)
+# ---------------------------------------------------------------------------
+
+
+class ForeignBankAccount(BaseModel):
+    """Table A1: Foreign bank accounts (savings, current, etc.)."""
+
+    country_name: str = ""
+    country_code: str = ""  # 2-letter ISO (e.g. "US")
+    bank_name: str = ""
+    bank_address: str = ""
+    zip_code: str = ""
+    account_number: str = ""
+    owner_status: str = "OWNER"  # OWNER | BENEFICIAL_OWNER | BENIFICIARY
+    account_open_date: str = ""  # YYYY-MM-DD
+    peak_balance: float = 0  # INR, during the year
+    closing_balance: float = 0  # INR, as on 31 Dec
+    interest_accrued: float = 0  # INR, interest earned during FY
+
+
+class ForeignCustodialAccount(BaseModel):
+    """Table A2: Foreign custodial/depository accounts (brokerage accounts).
+
+    For Indian investors using platforms like Vested, INDmoney, Interactive Brokers.
+    """
+
+    country_name: str = ""
+    country_code: str = ""
+    institution_name: str = ""  # e.g. "DriveWealth LLC" or "Interactive Brokers"
+    institution_address: str = ""
+    zip_code: str = ""
+    account_number: str = ""
+    status: str = "OWNER"  # OWNER | BENEFICIAL_OWNER | BENIFICIARY
+    account_open_date: str = ""  # YYYY-MM-DD
+    peak_balance: float = 0  # INR
+    closing_balance: float = 0  # INR
+    gross_amount_paid_credited: float = 0  # INR — dividends/interest/sale proceeds
+    nature_of_amount: str = "D"  # I=Interest, D=Dividend, S=Sale proceeds, O=Other, N=None
+
+
+class ForeignEquityDebtInterest(BaseModel):
+    """Table A3: Foreign equity and debt interest held (stocks, ETFs, bonds).
+
+    Each stock/ETF holding should be one entry (or aggregated per broker).
+    """
+
+    country_name: str = ""
+    country_code: str = ""
+    name_of_entity: str = ""  # e.g. "Apple Inc" or "Aggregate US Stocks"
+    address_of_entity: str = ""
+    zip_code: str = ""
+    nature_of_entity: str = "Equity Shares"  # "Equity Shares" | "ETF" | "Bonds"
+    date_acquired: str = ""  # YYYY-MM-DD (first purchase date)
+    initial_value: float = 0  # INR, cost of acquisition
+    peak_balance: float = 0  # INR, max market value during year
+    closing_balance: float = 0  # INR, market value as on 31 Dec
+    total_gross_amount_paid: float = 0  # INR, dividends + interest received
+    total_gross_proceeds: float = 0  # INR, sale proceeds during FY
+
+
+class ForeignCashValueInsurance(BaseModel):
+    """Table A4: Foreign life insurance / annuity contracts."""
+
+    country_name: str = ""
+    country_code: str = ""
+    institution_name: str = ""
+    institution_address: str = ""
+    zip_code: str = ""
+    contract_date: str = ""  # YYYY-MM-DD
+    cash_value_or_surrender_value: float = 0  # INR
+    total_gross_amount_paid: float = 0  # INR
+
+
+class ForeignFinancialInterest(BaseModel):
+    """Table B1: Financial interest in any foreign entity.
+
+    Covers direct ownership / beneficial interest in a foreign company,
+    partnership, LLP, trust, etc. Relevant for ESOP holders.
+    """
+
+    country_name: str = ""
+    country_code: str = ""
+    zip_code: str = ""
+    nature_of_entity: str = ""  # e.g. "Company"
+    name_of_entity: str = ""
+    address_of_entity: str = ""
+    nature_of_interest: str = "DIRECT"  # DIRECT | BENEFICIAL_OWNER | BENIFICIARY
+    date_held: str = ""  # YYYY-MM-DD
+    total_investment: float = 0  # INR
+    income_from_interest: float = 0  # INR
+    nature_of_income: str = "Dividend"  # Dividend, Interest, Capital Gains, etc.
+    income_tax_amount: float = 0  # INR, tax on this income
+    income_tax_schedule: str = "OS"  # SA|HP|CG|OS|EI|NI
+    income_tax_schedule_no: str = "Schedule OS"
+
+
+class ForeignImmovableProperty(BaseModel):
+    """Table B2: Immovable property held outside India."""
+
+    country_name: str = ""
+    country_code: str = ""
+    zip_code: str = ""
+    address_of_property: str = ""
+    ownership: str = "DIRECT"  # DIRECT | BENEFICIAL_OWNER | BENIFICIARY
+    date_of_acquisition: str = ""  # YYYY-MM-DD
+    total_investment: float = 0  # INR
+    income_from_property: float = 0  # INR
+    nature_of_income: str = "Rental"
+    income_tax_amount: float = 0  # INR
+    income_tax_schedule: str = "HP"  # SA|HP|CG|OS|EI|NI
+    income_tax_schedule_no: str = "Schedule HP"
+
+
+class ForeignOtherAsset(BaseModel):
+    """Table B3: Any other capital asset held outside India."""
+
+    country_name: str = ""
+    country_code: str = ""
+    zip_code: str = ""
+    nature_of_asset: str = ""  # e.g. "Cryptocurrency", "Gold", etc.
+    ownership: str = "DIRECT"  # DIRECT | BENEFICIAL_OWNER | BENIFICIARY
+    date_of_acquisition: str = ""  # YYYY-MM-DD
+    total_investment: float = 0  # INR
+    income_from_asset: float = 0  # INR
+    nature_of_income: str = "Capital Gains"
+    income_tax_amount: float = 0  # INR
+    income_tax_schedule: str = "CG"  # SA|HP|CG|OS|EI|NI
+    income_tax_schedule_no: str = "Schedule CG"
+
+
+class ForeignSigningAuthority(BaseModel):
+    """Table C: Accounts where taxpayer has signing authority (not already included above)."""
+
+    institution_name: str = ""
+    institution_address: str = ""
+    country_name: str = ""
+    country_code: str = ""
+    zip_code: str = ""
+    name_in_account: str = ""
+    account_number: str = ""
+    peak_balance: float = 0  # INR
+    income_accrued_flag: str = "N"  # Y | N
+    income_accrued: float = 0  # INR
+    income_offered_amount: float = 0  # INR
+    income_offered_schedule: str = "NI"  # SA|HP|CG|OS|EI|NI
+    income_offered_schedule_no: str = ""
+
+
+class ForeignTrust(BaseModel):
+    """Table D: Trusts outside India where taxpayer is trustee/beneficiary."""
+
+    country_name: str = ""
+    country_code: str = ""
+    zip_code: str = ""
+    name_of_trust: str = ""
+    address_of_trust: str = ""
+    name_of_other_trustees: str = ""
+    address_of_other_trustees: str = ""
+    name_of_settlor: str = ""
+    address_of_settlor: str = ""
+    name_of_beneficiaries: str = ""
+    address_of_beneficiaries: str = ""
+    date_held: str = ""  # YYYY-MM-DD
+    income_derived_flag: str = "N"  # Y | N
+    income_from_trust: float = 0  # INR
+    income_offered_amount: float = 0  # INR
+    income_offered_schedule: str = "NI"  # SA|HP|CG|OS|EI|NI
+    income_offered_schedule_no: str = ""
+
+
+class ForeignOtherIncome(BaseModel):
+    """Table E: Any other income from any source outside India."""
+
+    country_name: str = ""
+    country_code: str = ""
+    zip_code: str = ""
+    name_of_person: str = ""  # Person/entity from whom income derived
+    address_of_person: str = ""
+    income_derived: float = 0  # INR
+    nature_of_income: str = ""  # e.g. "Dividend", "Interest", "Capital Gains"
+    income_taxable_flag: str = "Y"  # Y | N
+    income_offered_amount: float = 0  # INR
+    income_offered_schedule: str = "OS"  # SA|HP|CG|OS|EI|NI
+    income_offered_schedule_no: str = "Schedule OS"
+
+
+class ForeignAssets(BaseModel):
+    """Schedule FA — Details of Foreign Assets and Income from sources outside India.
+
+    This is a DISCLOSURE schedule. It does NOT add new taxable income — the income
+    is already reported in the appropriate schedule (CG, OS, etc.). Schedule FA
+    exists solely for compliance with the Black Money Act, 2015.
+
+    Mandatory for all Resident and Ordinarily Resident (ROR) taxpayers who held
+    any foreign asset at any time during the calendar year (1 Jan - 31 Dec 2025
+    for AY 2026-27), even if no income was earned from it.
+
+    Non-disclosure penalty: ₹10 lakh per year under Black Money Act.
+    """
+
+    # Table A1: Foreign bank accounts
+    bank_accounts: list[ForeignBankAccount] = Field(default_factory=list)
+
+    # Table A2: Foreign custodial/depository accounts (brokerage)
+    custodial_accounts: list[ForeignCustodialAccount] = Field(default_factory=list)
+
+    # Table A3: Foreign equity/debt interest (stocks, ETFs, bonds)
+    equity_debt_interests: list[ForeignEquityDebtInterest] = Field(default_factory=list)
+
+    # Table A4: Foreign life insurance / annuity
+    cash_value_insurance: list[ForeignCashValueInsurance] = Field(default_factory=list)
+
+    # Table B1: Financial interest in foreign entity
+    financial_interests: list[ForeignFinancialInterest] = Field(default_factory=list)
+
+    # Table B2: Immovable property outside India
+    immovable_properties: list[ForeignImmovableProperty] = Field(default_factory=list)
+
+    # Table B3: Other capital assets outside India
+    other_assets: list[ForeignOtherAsset] = Field(default_factory=list)
+
+    # Table C: Signing authority accounts
+    signing_authority_accounts: list[ForeignSigningAuthority] = Field(default_factory=list)
+
+    # Table D: Foreign trusts
+    trusts: list[ForeignTrust] = Field(default_factory=list)
+
+    # Table E: Other income from sources outside India
+    other_income: list[ForeignOtherIncome] = Field(default_factory=list)
+
+    @property
+    def has_any_assets(self) -> bool:
+        """Return True if any foreign asset is declared."""
+        return bool(
+            self.bank_accounts
+            or self.custodial_accounts
+            or self.equity_debt_interests
+            or self.cash_value_insurance
+            or self.financial_interests
+            or self.immovable_properties
+            or self.other_assets
+            or self.signing_authority_accounts
+            or self.trusts
+            or self.other_income
+        )
 
 
 class CryptoIncome(BaseModel):
@@ -450,6 +699,10 @@ class TaxFiling(BaseModel):
     freelance_income: FreelanceIncome = Field(default_factory=FreelanceIncome)
     deductions: Deductions = Field(default_factory=Deductions)
 
+    # Foreign assets disclosure (Schedule FA — not an income head)
+    foreign_assets: ForeignAssets = Field(default_factory=ForeignAssets)
+    foreign_assets: ForeignAssets = Field(default_factory=ForeignAssets)
+
     # Taxes already paid (from AIS / Form 26AS)
     tds_salary: float = 0  # TDS on salary (Form 16)
     tds_non_salary: float = 0  # TDS on FD interest, dividends, freelance
@@ -525,6 +778,7 @@ class TaxFiling(BaseModel):
             or self.salary.gross_salary > 5000000  # > ₹50L
             or len(self.capital_gains.equity_transactions) > 0
             or len(self.house_property.properties) > 1
+            or self.foreign_assets.has_any_assets  # Foreign assets → ITR-2 mandatory
         )
         self.itr_form = ITRForm.ITR2 if needs_itr2 else ITRForm.ITR1
         return self.itr_form
@@ -593,6 +847,10 @@ class TaxFiling(BaseModel):
             self.advance_tax_paid, self.self_assessment_tax_paid,
         ]):
             non_zero.append("tds")
+
+        # Foreign assets — disclosure mandatory if any assets exist
+        if self.foreign_assets.has_any_assets:
+            non_zero.append("foreign_assets")
 
         return non_zero
 
@@ -934,6 +1192,15 @@ SECTION_FIELD_MAP: dict[str, dict] = {
         "fields": [
             "tds_salary", "tds_non_salary", "tcs",
             "advance_tax_paid", "self_assessment_tax_paid",
+        ],
+    },
+    "foreign_assets": {
+        "model_path": "foreign_assets",
+        "type": "asset_list",
+        "fields": [
+            "bank_accounts", "custodial_accounts", "equity_debt_interests",
+            "cash_value_insurance", "financial_interests", "immovable_properties",
+            "other_assets", "signing_authority_accounts", "trusts", "other_income",
         ],
     },
 }
