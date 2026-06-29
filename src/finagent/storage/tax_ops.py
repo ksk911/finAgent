@@ -33,7 +33,14 @@ def _deserialize_filing(data: dict) -> TaxFiling:
     Pydantic validates + coerces (incl. nested models, enum-by-value, and the
     section_confirmations dict). Replaces the former hand-rolled builder.
     """
-    return TaxFiling.model_validate(data)
+    try:
+        return TaxFiling.model_validate(data)
+    except Exception:
+        # If foreign_assets is corrupted (e.g. field set to scalar instead of list),
+        # reset it and retry deserialization
+        if "foreign_assets" in data:
+            data["foreign_assets"] = {}
+        return TaxFiling.model_validate(data)
 
 
 # ---------------------------------------------------------------------------
