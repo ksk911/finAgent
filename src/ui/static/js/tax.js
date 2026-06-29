@@ -31,6 +31,7 @@ function switchTaxTab(tab) {
   if (tab === 'personal') prefillPersonalInfo();
   if (tab === 'income') prefillIncomeFields();
   if (tab === 'deductions') prefillDeductions();
+  if (tab === 'disclosures') prefillIncomeFields();
   if (typeof trackEvent === 'function') trackEvent('tax_tab_switch', { tab });
   // Persist current tab so returning users land where they left off
   sessionStorage.setItem('arth_tax_tab', tab);
@@ -621,6 +622,10 @@ async function prefillIncomeFields() {
     // --- Filing: Winnings ---
     const filingWin = filingIncome.winnings_income || {};
     if (filingWin.total) _setIfEmpty('tax-m-winnings', _fmtInr(filingWin.total));
+
+    // --- Filing: Foreign Assets (Schedule FA) ---
+    const filingFA = filingIncome.foreign_assets || {};
+    _prefillForeignAccounts(filingFA);
 
     // --- Filing: Taxes paid ---
     if (filingSummary) {
@@ -2228,10 +2233,10 @@ function _setAadhaarHint(maskedAadhaar) {
 
 // --- Compute & Show Summary ---
 async function computeAndShowSummary() {
-  const btn = $('compute-btn');
-  btn.disabled = true;
-  btn.textContent = 'Computing...';
+  const btn = $('compute-btn') || $('compute-btn-disclosures');
+  if (btn) { btn.disabled = true; btn.textContent = 'Computing...'; }
   await saveAllInputs();
+  await saveForeignAssets();
   try {
     const res = await fetch('/tax/compute/2026-27', { method: 'POST' });
     if (res.ok) {
@@ -2245,8 +2250,7 @@ async function computeAndShowSummary() {
     alert('Computation failed.');
     console.error(e);
   }
-  btn.disabled = false;
-  btn.textContent = 'Calculate Tax & View Summary →';
+  if (btn) { btn.disabled = false; btn.textContent = 'Calculate Tax & View Summary →'; }
 }
 
 // --- Load Summary ---
@@ -3153,4 +3157,137 @@ function _renderPreviewContent(s) {
   }
 
   return sections.join('');
+}
+
+// ===========================================================================
+// Foreign Assets — Dynamic Accounts (Schedule FA)
+// ===========================================================================
+
+let _faAccountCounter = 0;
+
+function addForeignAccount(data = null) {
+  const list = $('fa-accounts-list');
+  if (!list) return;
+  const idx = _faAccountCounter++;
+  const acct = data || {};
+
+  const row = document.createElement('div');
+  row.className = 'bg-sky-50 rounded-lg p-3 relative';
+  row.id = `fa-acct-${idx}`;
+  row.innerHTML = `
+    <div class="flex items-center justify-between mb-2">
+      <p class="text-[10px] font-semibold text-sky-700 uppercase tracking-wide">Account ${idx + 1}</p>
+      <button type="button" onclick="removeForeignAccount(${idx})" class="text-xs text-red-400 hover:text-red-600 font-bold">✕ Remove</button>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <div><label class="tax-label">Broker / Bank Name</label><input data-fa="institution_name" type="text" placeholder="e.g. Vested / Interactive Brokers" class="tax-input text-xs" value="${_esc(acct.institution_name || acct.bank_name || '')}"></div>
+      <div><label class="tax-label">Country</label><input data-fa="country_name" type="text" placeholder="United States" class="tax-input text-xs" value="${_esc(acct.country_name || 'United States')}"></div>
+      <div><label class="tax-label">Account Number</label><input data-fa="account_number" type="text" placeholder="Brokerage account #" class="tax-input text-xs" value="${_esc(acct.account_number || '')}"></div>
+      <div><label class="tax-label">Account Opened</label><input data-fa="account_open_date" type="date" class="tax-input text-xs" value="${_esc(acct.account_open_date || '')}"></div>
+      <div><label class="tax-label">Peak Balance (₹)</label><input data-fa="peak_balance" type="text" placeholder="₹" class="tax-input text-xs" value="${acct.peak_balance ? _fmtInr(acct.peak_balance) : ''}"></div>
+      <div><label class="tax-label">Closing Balance Dec 31 (₹)</label><input data-fa="closing_balance" type="text" placeholder="₹" class="tax-input text-xs" value="${acct.closing_balance ? _fmtInr(acct.closing_balance) : ''}"></div>
+    </div>
+  `;
+  list.appendChild(row);
+}
+
+function removeForeignAccount(idx) {
+  const row = $(`fa-acct-${idx}`);
+  if (row) row.remove();
+}
+
+function _prefillForeignAccounts(faData) {
+  const list = $('fa-accounts-list');
+  if (!list) return;
+  // Clear existing rows
+  list.innerHTML = '';
+  _faAccountCounter = 0;
+
+  // Add custodial accounts
+  const custodial = faData.custodial_accounts || [];
+  for (const acct of custodial) {
+    addForeignAccount(acct);
+  }
+
+  // Add bank accounts
+  const banks = faData.bank_accounts || [];
+  for (const acct of banks) {
+    addForeignAccount({
+      institution_name: acct.bank_name || '',
+      country_name: acct.country_name || '',
+      account_number: acct.account_number || '',
+      account_open_date: acct.account_open_date || '',
+      peak_balance: acct.peak_balance || 0,
+      closing_balance: acct.closing_balance || 0,
+    });
+  }
+
+  // If no accounts exist, add one empty row
+  if (custodial.length === 0 && banks.length === 0) {
+    addForeignAccount();
+  }
+}
+
+function _esc(s) {
+  if (!s) return '';
+  return String(s).replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+async function saveForeignAssets() {
+  // Collect all account rows
+  const list = $('fa-accounts-list');
+  if (!list) return;
+
+  const accounts = [];
+  const rows = list.querySelectorAll('[id^="fa-acct-"]');
+  for (const row of rows) {
+    const inputs = row.querySelectorAll('[data-fa]');
+    const acct = {};
+    for (const inp of inputs) {
+      const field = inp.getAttribute('data-fa');
+      if (field === 'peak_balance' || field === 'closing_balance') {
+        acct[field] = parseFloat(inp.value.replace(/[^0-9]/g, '')) || 0;
+      } else {
+        acct[field] = inp.value.trim();
+      }
+    }
+    // Skip empty rows (no name and no balances)
+    if (!acct.institution_name && !acct.peak_balance && !acct.closing_balance) continue;
+    accounts.push(acct);
+  }
+
+  // Build the foreign_assets payload
+  const payload = {
+    foreign_assets: {
+      custodial_accounts: accounts.map(a => ({
+        institution_name: a.institution_name || '',
+        country_name: a.country_name || 'United States',
+        country_code: 'US',
+        account_number: a.account_number || '',
+        account_open_date: a.account_open_date || '',
+        peak_balance: a.peak_balance || 0,
+        closing_balance: a.closing_balance || 0,
+        status: 'OWNER',
+      })),
+    },
+  };
+
+  // Include dividend/CG/DTAA fields if filled
+  const divIncome = parseFloat(($('fa-dividend-income')?.value || '').replace(/[^0-9]/g, '')) || 0;
+  const cgIncome = parseFloat(($('fa-capital-gains')?.value || '').replace(/[^0-9]/g, '')) || 0;
+
+  try {
+    await fetch('/tax/manual-input/2026-27', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch (e) { /* non-critical */ }
+
+  // Update summary badge
+  const badge = $('badge-foreign_assets');
+  if (badge && accounts.length > 0) {
+    badge.textContent = `${accounts.length} account${accounts.length > 1 ? 's' : ''}`;
+    badge.className = 'px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide rounded-full badge-autofilled';
+  }
 }
