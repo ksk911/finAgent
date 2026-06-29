@@ -89,23 +89,67 @@ def tax_get_source_data(user_id: int, assessment_year: str = "2026-27") -> dict:
 
 
 @mcp.tool(
-    description="Edit ONE scalar numeric field of the working filing. `update` is validated against the "
-    "schema (section + field must exist). Editing unconfirms that section (re-verify after). "
-    "For foreign_assets (list-type data), use tax_update_filing with input_type='foreign_assets' instead."
+    description="Edit a field of the working filing. For scalar sections, pass a FieldUpdate "
+    "(section + field + value). For foreign_assets, pass section='foreign_assets' and value as "
+    "a dict with lists: custodial_accounts, equity_debt_interests, bank_accounts, other_income, etc. "
+    "Editing unconfirms that section (re-verify after)."
 )
-def tax_update_field(user_id: int, update: FieldUpdate, assessment_year: str = "2026-27") -> dict:
+def tax_update_field(user_id: int, update: FieldUpdate | None = None, section: str | None = None, value: dict | None = None, assessment_year: str = "2026-27") -> dict:
     try:
         ctx = resolve_context_from_env(user_id=user_id)
     except RuntimeError as exc:
         return _make_error_response("auth_error", str(exc))
 
-    # Guard: foreign_assets requires the general update tool (list-type, not scalar)
-    if update.section == "foreign_assets":
-        return _make_error_response(
-            "validation_error",
-            "Cannot edit foreign_assets with tax_update_field (it uses lists, not scalars). "
-            "Use tax_update_filing(input_type='foreign_assets', values={...}) instead."
+    # Foreign assets path: accepts section="foreign_assets" + value={...} with nested lists
+    if section == "foreign_assets" or (update and update.section == "foreign_assets"):
+        from finagent.models.tax import ForeignAssets
+        from finagent.storage.tax_ops import save_tax_filing
+
+        assets = value if value else {}
+        if update and update.section == "foreign_assets":
+            # If called via FieldUpdate with section=foreign_assets, reject (can't use scalar)
+            if not value:
+                return _make_error_response(
+                    "validation_error",
+                    "For foreign_assets, call with section='foreign_assets' and value={custodial_accounts: [...], ...}"
+                )
+
+        filing = get_tax_filing(ctx.user_id, assessment_year)
+        if filing is None:
+            return _make_error_response("validation_error", f"No filing for AY {assessment_year}. Start one first.")
+
+        fa_fields = {k: v for k, v in assets.items() if k in ForeignAssets.model_fields}
+        if not fa_fields:
+            return _make_error_response(
+                "validation_error",
+                "No valid foreign asset lists provided. Expected keys: "
+                "custodial_accounts, equity_debt_interests, bank_accounts, other_income, etc."
+            )
+
+        filing.foreign_assets = ForeignAssets.model_validate(fa_fields)
+        if "foreign_assets" not in filing.user_overridden_sections:
+            filing.user_overridden_sections.append("foreign_assets")
+        filing.unconfirm_section("foreign_assets")
+        save_tax_filing(filing)
+
+        fa = filing.foreign_assets
+        total_entries = (
+            len(fa.bank_accounts) + len(fa.custodial_accounts)
+            + len(fa.equity_debt_interests) + len(fa.cash_value_insurance)
+            + len(fa.financial_interests) + len(fa.immovable_properties)
+            + len(fa.other_assets) + len(fa.signing_authority_accounts)
+            + len(fa.trusts) + len(fa.other_income)
         )
+        return {
+            "agent_summary": f"Saved {total_entries} foreign asset entries. Section needs verification.",
+            "ui_data": {"section": "foreign_assets", "total_entries": total_entries,
+                        "status": "accepted"},
+            "ui_component": "tax_update_field",
+        }
+
+    # Scalar field path (original behavior)
+    if not update:
+        return _make_error_response("validation_error", "Provide `update` (FieldUpdate) for scalar fields.")
 
     try:
         service.update_field(ctx.user_id, assessment_year, update.section, update.field, update.value)

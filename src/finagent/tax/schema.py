@@ -48,8 +48,8 @@ _EDIT_GUIDE: dict[str, dict] = {
                    "note": "from Form 16 / API manual-input; chat edit lands in P6"},
     "tds":        {"tool": None,
                    "note": "from AIS / 26AS; chat edit lands in P6"},
-    "foreign_assets": {"tool": "tax_update_filing", "input_type": "foreign_assets",
-                       "note": "Schedule FA disclosure — per-lot entries for foreign stocks/ETFs/RSUs"},
+    "foreign_assets": {"tool": "tax_update_field", "input_type": "foreign_assets",
+                       "note": "Schedule FA disclosure — pass section='foreign_assets', value={custodial_accounts: [...], ...}"},
 }
 
 _LAYERS = {
