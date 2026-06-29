@@ -314,6 +314,85 @@ class TestManualInputEndpoint:
         assert summary["income"]["salary"]["gross_salary"] == 1800000
         assert summary["income"]["interest_income"]["fd_interest"] == 99000
 
+    def test_manual_input_foreign_assets_single_account(self, client):
+        """Foreign assets with one custodial account persists and is retrievable."""
+        filing = _sample_filing()
+        save_tax_filing(filing)
+
+        resp = client.post("/tax/manual-input/2026-27", json={
+            "foreign_assets": {
+                "custodial_accounts": [{
+                    "institution_name": "Interactive Brokers",
+                    "country_name": "United States",
+                    "country_code": "US",
+                    "account_number": "U1234567",
+                    "peak_balance": 1000000,
+                    "closing_balance": 800000,
+                }]
+            }
+        })
+        assert resp.status_code == 200
+
+        summary = client.get("/tax/summary/2026-27").json()["summary"]
+        fa = summary["income"]["foreign_assets"]
+        assert len(fa["custodial_accounts"]) == 1
+        assert fa["custodial_accounts"][0]["institution_name"] == "Interactive Brokers"
+        assert fa["custodial_accounts"][0]["peak_balance"] == 1000000
+
+    def test_manual_input_foreign_assets_multiple_accounts(self, client):
+        """Multiple foreign brokerage accounts persist correctly."""
+        filing = _sample_filing()
+        save_tax_filing(filing)
+
+        resp = client.post("/tax/manual-input/2026-27", json={
+            "foreign_assets": {
+                "custodial_accounts": [
+                    {
+                        "institution_name": "Vested",
+                        "country_name": "United States",
+                        "country_code": "US",
+                        "peak_balance": 500000,
+                        "closing_balance": 450000,
+                    },
+                    {
+                        "institution_name": "Interactive Brokers",
+                        "country_name": "United States",
+                        "country_code": "US",
+                        "peak_balance": 2000000,
+                        "closing_balance": 1800000,
+                    },
+                ]
+            }
+        })
+        assert resp.status_code == 200
+
+        summary = client.get("/tax/summary/2026-27").json()["summary"]
+        fa = summary["income"]["foreign_assets"]
+        assert len(fa["custodial_accounts"]) == 2
+        assert fa["custodial_accounts"][0]["institution_name"] == "Vested"
+        assert fa["custodial_accounts"][1]["institution_name"] == "Interactive Brokers"
+
+    def test_manual_input_foreign_assets_does_not_overwrite_salary(self, client):
+        """Saving foreign assets should not reset other income data."""
+        filing = _sample_filing()
+        save_tax_filing(filing)
+
+        client.post("/tax/manual-input/2026-27", json={
+            "foreign_assets": {
+                "custodial_accounts": [{
+                    "institution_name": "Vested",
+                    "country_code": "US",
+                    "peak_balance": 500000,
+                }]
+            }
+        })
+
+        summary = client.get("/tax/summary/2026-27").json()["summary"]
+        # Salary should be untouched
+        assert summary["income"]["salary"]["gross_salary"] == 1800000
+        # FA should be present
+        assert len(summary["income"]["foreign_assets"]["custodial_accounts"]) == 1
+
 
 # ---------------------------------------------------------------------------
 # GET /tax/documents/{ay}

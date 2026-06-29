@@ -208,6 +208,119 @@ class TestTaxManualInput:
         assert filing is not None
         assert filing.interest_income.fd_interest == 50000
 
+    def test_accepts_foreign_assets_single_account(self):
+        """Foreign assets with one custodial account should persist correctly."""
+        tax_filing_start(user_id=USER_ID, assessment_year=AY)
+        result = tax_update_filing(
+            user_id=USER_ID,
+            input_type="foreign_assets",
+            values={
+                "custodial_accounts": [{
+                    "institution_name": "Vested",
+                    "country_name": "United States",
+                    "country_code": "US",
+                    "account_number": "DW12345",
+                    "peak_balance": 500000,
+                    "closing_balance": 450000,
+                }]
+            },
+            assessment_year=AY,
+        )
+        assert "agent_summary" in result
+        assert result["ui_data"]["status"] == "accepted"
+        # Verify persistence
+        from finagent.storage.tax_ops import get_tax_filing
+        filing = get_tax_filing(USER_ID, AY)
+        assert filing is not None
+        assert len(filing.foreign_assets.custodial_accounts) == 1
+        assert filing.foreign_assets.custodial_accounts[0].institution_name == "Vested"
+        assert filing.foreign_assets.custodial_accounts[0].peak_balance == 500000
+        assert filing.foreign_assets.custodial_accounts[0].closing_balance == 450000
+
+    def test_accepts_foreign_assets_multiple_accounts(self):
+        """Foreign assets with multiple brokers should all persist."""
+        tax_filing_start(user_id=USER_ID, assessment_year=AY)
+        result = tax_update_filing(
+            user_id=USER_ID,
+            input_type="foreign_assets",
+            values={
+                "custodial_accounts": [
+                    {
+                        "institution_name": "Vested",
+                        "country_name": "United States",
+                        "country_code": "US",
+                        "account_number": "DW12345",
+                        "peak_balance": 500000,
+                        "closing_balance": 450000,
+                    },
+                    {
+                        "institution_name": "Interactive Brokers",
+                        "country_name": "United States",
+                        "country_code": "US",
+                        "account_number": "U9876543",
+                        "peak_balance": 2000000,
+                        "closing_balance": 1800000,
+                    },
+                ]
+            },
+            assessment_year=AY,
+        )
+        assert result["ui_data"]["status"] == "accepted"
+        from finagent.storage.tax_ops import get_tax_filing
+        filing = get_tax_filing(USER_ID, AY)
+        assert len(filing.foreign_assets.custodial_accounts) == 2
+        assert filing.foreign_assets.custodial_accounts[1].institution_name == "Interactive Brokers"
+        assert filing.foreign_assets.custodial_accounts[1].peak_balance == 2000000
+
+    def test_accepts_foreign_assets_bank_accounts(self):
+        """Foreign bank accounts (not brokerage) should also persist."""
+        tax_filing_start(user_id=USER_ID, assessment_year=AY)
+        result = tax_update_filing(
+            user_id=USER_ID,
+            input_type="foreign_assets",
+            values={
+                "bank_accounts": [{
+                    "bank_name": "Chase Bank",
+                    "country_name": "United States",
+                    "country_code": "US",
+                    "account_number": "123456789",
+                    "peak_balance": 300000,
+                    "closing_balance": 250000,
+                    "interest_accrued": 5000,
+                }]
+            },
+            assessment_year=AY,
+        )
+        assert result["ui_data"]["status"] == "accepted"
+        from finagent.storage.tax_ops import get_tax_filing
+        filing = get_tax_filing(USER_ID, AY)
+        assert len(filing.foreign_assets.bank_accounts) == 1
+        assert filing.foreign_assets.bank_accounts[0].bank_name == "Chase Bank"
+        assert filing.foreign_assets.bank_accounts[0].interest_accrued == 5000
+
+    def test_foreign_assets_replaces_previous(self):
+        """Updating foreign_assets should replace the entire structure, not append."""
+        tax_filing_start(user_id=USER_ID, assessment_year=AY)
+        # First update: one account
+        tax_update_filing(
+            user_id=USER_ID,
+            input_type="foreign_assets",
+            values={"custodial_accounts": [{"institution_name": "Vested", "country_code": "US"}]},
+            assessment_year=AY,
+        )
+        # Second update: different account
+        tax_update_filing(
+            user_id=USER_ID,
+            input_type="foreign_assets",
+            values={"custodial_accounts": [{"institution_name": "IBKR", "country_code": "US"}]},
+            assessment_year=AY,
+        )
+        from finagent.storage.tax_ops import get_tax_filing
+        filing = get_tax_filing(USER_ID, AY)
+        # Should be replaced, not appended
+        assert len(filing.foreign_assets.custodial_accounts) == 1
+        assert filing.foreign_assets.custodial_accounts[0].institution_name == "IBKR"
+
 
 # ---------------------------------------------------------------------------
 # Tool 4: tax_compute

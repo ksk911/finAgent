@@ -91,7 +91,7 @@ def tax_get_source_data(user_id: int, assessment_year: str = "2026-27") -> dict:
 @mcp.tool(
     description="Edit ONE scalar numeric field of the working filing. `update` is validated against the "
     "schema (section + field must exist). Editing unconfirms that section (re-verify after). "
-    "DO NOT use for foreign_assets — use tax_update_foreign_assets instead."
+    "For foreign_assets (list-type data), use tax_update_filing with input_type='foreign_assets' instead."
 )
 def tax_update_field(user_id: int, update: FieldUpdate, assessment_year: str = "2026-27") -> dict:
     try:
@@ -99,12 +99,12 @@ def tax_update_field(user_id: int, update: FieldUpdate, assessment_year: str = "
     except RuntimeError as exc:
         return _make_error_response("auth_error", str(exc))
 
-    # Guard: foreign_assets requires the dedicated tool (list-type, not scalar)
+    # Guard: foreign_assets requires the general update tool (list-type, not scalar)
     if update.section == "foreign_assets":
         return _make_error_response(
             "validation_error",
             "Cannot edit foreign_assets with tax_update_field (it uses lists, not scalars). "
-            "Use tax_update_foreign_assets(assets={...}) instead."
+            "Use tax_update_filing(input_type='foreign_assets', values={...}) instead."
         )
 
     try:
@@ -119,103 +119,6 @@ def tax_update_field(user_id: int, update: FieldUpdate, assessment_year: str = "
         "ui_data": {"section": update.section, "field": update.field,
                     "value": update.value, "status": "accepted"},
         "ui_component": "tax_update_field",
-    }
-
-
-@mcp.tool(
-    description=(
-        "Save foreign asset disclosure data (Schedule FA). Use when the user has "
-        "US stocks, RSUs, foreign ETFs, or any foreign brokerage holdings.\n\n"
-        "The `assets` parameter is a dict with lists of entries per table:\n"
-        "- custodial_accounts: brokerage accounts (E*TRADE, DriveWealth, Schwab)\n"
-        "- equity_debt_interests: stock/ETF holdings (one entry per purchase lot)\n"
-        "- other_income: dividends received from foreign sources\n"
-        "- bank_accounts: foreign bank accounts\n\n"
-        "Per-lot reporting: create one equity_debt_interests entry per purchase/vest date. "
-        "peak_balance and closing_balance are per-STOCK totals (repeat across lots of same stock).\n\n"
-        "Example:\n"
-        '  assets={"custodial_accounts": [{"country_name": "United States", '
-        '"country_code": "US", "institution_name": "Morgan Stanley Smith Barney", '
-        '"institution_address": "1585 Broadway, New York NY 10036", "zip_code": "10036", '
-        '"account_number": "XXX-123456", "status": "OWNER", '
-        '"account_open_date": "2021-03-15", "peak_balance": 2500000, '
-        '"closing_balance": 2100000, "gross_amount_paid_credited": 0, '
-        '"nature_of_amount": "N"}], '
-        '"equity_debt_interests": [{"country_name": "United States", '
-        '"country_code": "US", "name_of_entity": "AMAZON", '
-        '"address_of_entity": "410 Terry Ave Seattle", "zip_code": "98109", '
-        '"nature_of_entity": "E Commerce", "date_acquired": "2022-07-15", '
-        '"initial_value": 248741, "peak_balance": 529632, '
-        '"closing_balance": 516250, "total_gross_amount_paid": 0, '
-        '"total_gross_proceeds": 0}]}\n\n'
-        "All monetary values in INR. Dates in YYYY-MM-DD format.\n"
-        "CBDT country code for US = '2'."
-    )
-)
-def tax_update_foreign_assets(user_id: int, assets: dict, assessment_year: str = "2026-27") -> dict:
-    """Save foreign assets (Schedule FA) to the tax filing."""
-    try:
-        ctx = resolve_context_from_env(user_id=user_id)
-    except RuntimeError as exc:
-        return _make_error_response("auth_error", str(exc))
-
-    from finagent.models.tax import ForeignAssets
-
-    filing = get_tax_filing(ctx.user_id, assessment_year)
-    if filing is None:
-        return _make_error_response("validation_error", f"No filing for AY {assessment_year}. Start one first.")
-
-    # Validate and construct using Pydantic — overwrites entire foreign_assets
-    # (resilient to corrupted state from prior bad writes)
-    fa_fields = {k: v for k, v in assets.items() if k in ForeignAssets.model_fields}
-    if not fa_fields:
-        return _make_error_response(
-            "validation_error",
-            "No valid foreign asset lists provided. Expected keys: "
-            "custodial_accounts, equity_debt_interests, bank_accounts, other_income, etc."
-        )
-
-    try:
-        filing.foreign_assets = ForeignAssets.model_validate(fa_fields)
-    except Exception:
-        # If filing is corrupted, reset foreign_assets first then apply
-        filing.foreign_assets = ForeignAssets()
-        filing.foreign_assets = ForeignAssets.model_validate(fa_fields)
-
-    filing.foreign_assets = ForeignAssets.model_validate(fa_fields)
-
-    # Mark section as overridden and unconfirm
-    if "foreign_assets" not in filing.user_overridden_sections:
-        filing.user_overridden_sections.append("foreign_assets")
-    filing.unconfirm_section("foreign_assets")
-
-    from finagent.storage.tax_ops import save_tax_filing
-    save_tax_filing(filing)
-
-    fa = filing.foreign_assets
-    total_entries = (
-        len(fa.bank_accounts) + len(fa.custodial_accounts)
-        + len(fa.equity_debt_interests) + len(fa.cash_value_insurance)
-        + len(fa.financial_interests) + len(fa.immovable_properties)
-        + len(fa.other_assets) + len(fa.signing_authority_accounts)
-        + len(fa.trusts) + len(fa.other_income)
-    )
-
-    return {
-        "agent_summary": (
-            f"Saved {total_entries} foreign asset entries for Schedule FA. "
-            f"Custodial: {len(fa.custodial_accounts)}, "
-            f"Equity/Debt: {len(fa.equity_debt_interests)}, "
-            f"Other income: {len(fa.other_income)}. "
-            f"Section 'foreign_assets' now needs verification."
-        ),
-        "ui_data": {
-            "assessment_year": assessment_year,
-            "total_entries": total_entries,
-            "has_foreign_assets": fa.has_any_assets,
-            "status": "accepted",
-        },
-        "ui_component": "tax_update_foreign_assets",
     }
 
 
