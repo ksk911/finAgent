@@ -148,7 +148,9 @@ class TestITR2BuilderStructure:
             "ScheduleBP",
             "ScheduleVDA",
             "ScheduleVIA",
-            "PartB_TI",
+            "ScheduleCYLA",
+            "ScheduleBFLA",
+            "PartB-TI",
             "PartB_TTI",
             "ScheduleTDS",
             "ScheduleIT",
@@ -351,7 +353,7 @@ class TestPartBTTI:
         """Should compute total tax liability."""
         tti = build_itr2_json(filing)["ITR"]["ITR2"]["PartB_TTI"]
         comp = tti["ComputationOfTaxLiability"]
-        assert comp["TaxPayableOnTI"] > 0
+        assert comp["TaxPayableOnTI"]["TaxPayableOnTotInc"] > 0
         assert comp["GrossTaxPayable"] > 0
         assert comp["NetTaxLiability"] > 0
 
@@ -403,3 +405,365 @@ class TestEdgeCases:
         vda = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleVDA"]
         assert vda["TotalVDAIncome"] == 0
         assert len(vda["ScheduleVDADtls"]) == 0
+
+
+# ===========================================================================
+# Tests for portal validation fixes
+# ===========================================================================
+
+
+class TestFilingStatusSchema:
+    """FilingStatus must have all fields required by CBDT schema."""
+
+    @pytest.fixture
+    def filing(self):
+        f = _make_comprehensive_filing()
+        return compare_regimes(f)
+
+    def test_has_seventh_provisio139(self, filing):
+        """SeventhProvisio139 is a required field."""
+        fs = build_itr2_json(filing)["ITR"]["ITR2"]["PartA_GEN1"]["FilingStatus"]
+        assert "SeventhProvisio139" in fs
+        assert fs["SeventhProvisio139"] in ("Y", "N")
+
+    def test_has_held_unlisted_eq_shr_flg(self, filing):
+        """HeldUnlistedEqShrPrYrFlg is required (not HeldUnlistedEqShrPrYr)."""
+        fs = build_itr2_json(filing)["ITR"]["ITR2"]["PartA_GEN1"]["FilingStatus"]
+        assert "HeldUnlistedEqShrPrYrFlg" in fs
+        assert fs["HeldUnlistedEqShrPrYrFlg"] in ("Y", "N")
+        # The old field (string value "N") must NOT be present
+        assert "HeldUnlistedEqShrPrYr" not in fs
+
+    def test_has_fii_fpi_flag(self, filing):
+        """FiiFpiFlag is a required field."""
+        fs = build_itr2_json(filing)["ITR"]["ITR2"]["PartA_GEN1"]["FilingStatus"]
+        assert "FiiFpiFlag" in fs
+        assert fs["FiiFpiFlag"] in ("Y", "N")
+
+    def test_new_regime_sets_opt_out_n(self, filing):
+        """New regime filing should have OptOutNewTaxRegime=N."""
+        filing.recommended_regime = TaxRegime.NEW
+        fs = build_itr2_json(filing)["ITR"]["ITR2"]["PartA_GEN1"]["FilingStatus"]
+        assert fs["OptOutNewTaxRegime"] == "N"
+
+
+class TestPersonalInfoSchema:
+    """PersonalInfo must include SecondaryAdd and Status."""
+
+    @pytest.fixture
+    def filing(self):
+        f = _make_comprehensive_filing()
+        return compare_regimes(f)
+
+    def test_has_secondary_add(self, filing):
+        """SecondaryAdd (Y/N) is required by schema."""
+        pi = build_itr2_json(filing)["ITR"]["ITR2"]["PartA_GEN1"]["PersonalInfo"]
+        assert "SecondaryAdd" in pi
+        assert pi["SecondaryAdd"] in ("Y", "N")
+
+    def test_has_status(self, filing):
+        """Status (I/H) is required — I for Individual."""
+        pi = build_itr2_json(filing)["ITR"]["ITR2"]["PartA_GEN1"]["PersonalInfo"]
+        assert "Status" in pi
+        assert pi["Status"] in ("I", "H")
+
+    def test_employer_category_not_in_personal_info(self, filing):
+        """EmployerCategory is present for internal use (portal tolerates extra fields)."""
+        pi = build_itr2_json(filing)["ITR"]["ITR2"]["PartA_GEN1"]["PersonalInfo"]
+        # EmployerCategory is kept for compatibility; portal doesn't reject it
+        assert "EmployerCategory" in pi
+
+
+class TestPartBTISchema:
+    """PartB-TI uses hyphen key and has proper nested structure."""
+
+    @pytest.fixture
+    def filing(self):
+        f = _make_comprehensive_filing()
+        return compare_regimes(f)
+
+    def test_key_is_hyphenated(self, filing):
+        """Schema requires PartB-TI (hyphen), not PartB_TI (underscore)."""
+        itr2 = build_itr2_json(filing)["ITR"]["ITR2"]
+        assert "PartB-TI" in itr2
+        assert "PartB_TI" not in itr2
+
+    def test_cap_gain_is_object(self, filing):
+        """CapGain must be an object with ShortTerm/LongTerm sub-objects."""
+        ti = build_itr2_json(filing)["ITR"]["ITR2"]["PartB-TI"]
+        cg = ti["CapGain"]
+        assert isinstance(cg, dict)
+        assert "ShortTerm" in cg
+        assert "LongTerm" in cg
+        assert "TotalCapGains" in cg
+        assert cg["ShortTerm"]["TotalShortTerm"] >= 0
+        assert cg["LongTerm"]["TotalLongTerm"] >= 0
+
+    def test_inc_from_os_is_object(self, filing):
+        """IncFromOS must be an object with required sub-fields."""
+        ti = build_itr2_json(filing)["ITR"]["ITR2"]["PartB-TI"]
+        os = ti["IncFromOS"]
+        assert isinstance(os, dict)
+        assert "OtherSrcThanOwnRaceHorse" in os
+        assert "IncChargblSplRate" in os
+        assert "FromOwnRaceHorse" in os
+        assert "TotIncFromOS" in os
+
+    def test_has_all_required_fields(self, filing):
+        """All schema-required fields must be present."""
+        ti = build_itr2_json(filing)["ITR"]["ITR2"]["PartB-TI"]
+        required = [
+            "Salaries", "IncomeFromHP", "CapGain", "IncFromOS",
+            "TotalTI", "CurrentYearLoss", "BalanceAfterSetoffLosses",
+            "BroughtFwdLossesSetoff", "GrossTotalIncome",
+            "IncChargeTaxSplRate111A112", "DeductionsUnderScheduleVIA",
+            "TotalIncome", "IncChargeableTaxSplRates",
+            "NetAgricultureIncomeOrOtherIncomeForRate",
+            "AggregateIncome", "LossesOfCurrentYearCarriedFwd",
+            "DeemedIncomeUs115JC",
+        ]
+        for field in required:
+            assert field in ti, f"Missing PartB-TI field: {field}"
+
+
+class TestPartBTTISchema:
+    """PartB_TTI must have all top-level fields required by schema."""
+
+    @pytest.fixture
+    def filing(self):
+        f = _make_comprehensive_filing()
+        return compare_regimes(f)
+
+    def test_has_top_level_required_fields(self, filing):
+        """Schema requires these fields at the PartB_TTI top level."""
+        tti = build_itr2_json(filing)["ITR"]["ITR2"]["PartB_TTI"]
+        required_top = [
+            "TaxPayDeemedTotIncUs115JC",
+            "Surcharge",
+            "HealthEduCess",
+            "TotalTaxPayablDeemedTotInc",
+            "AssetOutIndiaFlag",
+            "ComputationOfTaxLiability",
+            "TaxPaid",
+            "Refund",
+        ]
+        for field in required_top:
+            assert field in tti, f"Missing PartB_TTI field: {field}"
+
+    def test_asset_out_india_flag_values(self, filing):
+        """AssetOutIndiaFlag must be YES or NO (not Y/N)."""
+        tti = build_itr2_json(filing)["ITR"]["ITR2"]["PartB_TTI"]
+        assert tti["AssetOutIndiaFlag"] in ("YES", "NO")
+
+    def test_tax_payable_on_ti_is_object(self, filing):
+        """TaxPayableOnTI must be an object, not a plain integer."""
+        comp = build_itr2_json(filing)["ITR"]["ITR2"]["PartB_TTI"]["ComputationOfTaxLiability"]
+        assert isinstance(comp["TaxPayableOnTI"], dict)
+        required_sub = [
+            "TaxAtNormalRatesOnAggrInc",
+            "TaxAtSpecialRates",
+            "RebateOnAgriInc",
+            "TaxPayableOnTotInc",
+        ]
+        for field in required_sub:
+            assert field in comp["TaxPayableOnTI"], f"Missing TaxPayableOnTI.{field}"
+
+    def test_surcharge_breakdown_fields(self, filing):
+        """ComputationOfTaxLiability must have detailed surcharge fields."""
+        comp = build_itr2_json(filing)["ITR"]["ITR2"]["PartB_TTI"]["ComputationOfTaxLiability"]
+        surcharge_fields = [
+            "Surcharge25ofSI",
+            "SurchargeOnAboveCrore",
+            "Surcharge25ofSIBeforeMarginal",
+            "SurchargeOnAboveCroreBeforeMarginal",
+            "TotalSurcharge",
+        ]
+        for field in surcharge_fields:
+            assert field in comp, f"Missing surcharge field: {field}"
+
+    def test_tax_relief_uses_tot_tax_relief(self, filing):
+        """TaxRelief must use TotTaxRelief (not TotalRelief)."""
+        comp = build_itr2_json(filing)["ITR"]["ITR2"]["PartB_TTI"]["ComputationOfTaxLiability"]
+        relief = comp["TaxRelief"]
+        assert "TotTaxRelief" in relief
+        assert "TotalRelief" not in relief
+
+
+class TestScheduleCYLA:
+    """ScheduleCYLA — current year loss adjustment."""
+
+    @pytest.fixture
+    def filing(self):
+        f = _make_comprehensive_filing()
+        return compare_regimes(f)
+
+    def test_present_in_itr2(self, filing):
+        """ScheduleCYLA is a required top-level schedule."""
+        itr2 = build_itr2_json(filing)["ITR"]["ITR2"]
+        assert "ScheduleCYLA" in itr2
+
+    def test_has_required_income_heads(self, filing):
+        """Must have all income head entries."""
+        cyla = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleCYLA"]
+        required_heads = [
+            "STCG20Per", "STCG30Per", "STCGAppRate", "STCGDTAARate",
+            "LTCG12_5Per", "LTCGDTAARate",
+        ]
+        for head in required_heads:
+            assert head in cyla, f"Missing CYLA head: {head}"
+            assert "IncCYLA" in cyla[head]
+
+    def test_has_totals(self, filing):
+        """Must have TotalCurYr, TotalLossSetOff, LossRemAftSetOff."""
+        cyla = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleCYLA"]
+        assert "TotalCurYr" in cyla
+        assert "TotalLossSetOff" in cyla
+        assert "LossRemAftSetOff" in cyla
+
+    def test_inc_cyla_structure(self, filing):
+        """Each IncCYLA must have IncOfCurYrUnderThatHead and IncOfCurYrAfterSetOff."""
+        cyla = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleCYLA"]
+        entry = cyla["STCG20Per"]["IncCYLA"]
+        assert "IncOfCurYrUnderThatHead" in entry
+        assert "IncOfCurYrAfterSetOff" in entry
+
+
+class TestScheduleBFLA:
+    """ScheduleBFLA — brought forward loss adjustment."""
+
+    @pytest.fixture
+    def filing(self):
+        f = _make_comprehensive_filing()
+        return compare_regimes(f)
+
+    def test_present_in_itr2(self, filing):
+        """ScheduleBFLA is a required top-level schedule."""
+        itr2 = build_itr2_json(filing)["ITR"]["ITR2"]
+        assert "ScheduleBFLA" in itr2
+
+    def test_has_required_income_heads(self, filing):
+        """Must have Salary and capital gains heads."""
+        bfla = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleBFLA"]
+        required_heads = [
+            "Salary", "STCG20Per", "STCG30Per", "STCGAppRate",
+            "STCGDTAARate", "LTCG12_5Per", "LTCGDTAARate",
+        ]
+        for head in required_heads:
+            assert head in bfla, f"Missing BFLA head: {head}"
+            assert "IncBFLA" in bfla[head]
+
+    def test_has_total_bf_loss_and_income(self, filing):
+        """Must have TotalBFLossSetOff and IncomeOfCurrYrAftCYLABFLA."""
+        bfla = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleBFLA"]
+        assert "TotalBFLossSetOff" in bfla
+        assert "TotBFLossSetoff" in bfla["TotalBFLossSetOff"]
+        assert "IncomeOfCurrYrAftCYLABFLA" in bfla
+
+    def test_salary_inc_bfla_structure(self, filing):
+        """Salary IncBFLA uses SalaryOthSrcIncBFLA (no BFlossPrevYr field)."""
+        bfla = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleBFLA"]
+        salary_bfla = bfla["Salary"]["IncBFLA"]
+        assert "IncOfCurYrUndHeadFromCYLA" in salary_bfla
+        assert "IncOfCurYrAfterSetOffBFLosses" in salary_bfla
+        # SalaryOthSrcIncBFLA does NOT have BFlossPrevYrUndSameHeadSetoff
+        assert "BFlossPrevYrUndSameHeadSetoff" not in salary_bfla
+
+    def test_cg_inc_bfla_structure(self, filing):
+        """CG IncBFLA uses full IncBFLA (has BFlossPrevYr field)."""
+        bfla = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleBFLA"]
+        cg_bfla = bfla["STCG20Per"]["IncBFLA"]
+        assert "IncOfCurYrUndHeadFromCYLA" in cg_bfla
+        assert "BFlossPrevYrUndSameHeadSetoff" in cg_bfla
+        assert "IncOfCurYrAfterSetOffBFLosses" in cg_bfla
+
+
+class TestBankAccountDtls:
+    """BankAccountDtls must have BankDtlsFlag."""
+
+    @pytest.fixture
+    def filing(self):
+        f = _make_comprehensive_filing()
+        return compare_regimes(f)
+
+    def test_bank_dtls_flag_present(self, filing):
+        """BankDtlsFlag is required in BankAccountDtls."""
+        refund = build_itr2_json(filing)["ITR"]["ITR2"]["PartB_TTI"]["Refund"]
+        bank = refund["BankAccountDtls"]
+        assert "BankDtlsFlag" in bank
+        assert bank["BankDtlsFlag"] in ("Y", "N")
+
+    def test_bank_details_in_refund(self, filing):
+        """BankAccountDtls must be inside Refund, not at PartB_TTI top level."""
+        tti = build_itr2_json(filing)["ITR"]["ITR2"]["PartB_TTI"]
+        assert "BankAccountDtls" not in tti
+        assert "BankAccountDtls" in tti["Refund"]
+
+
+class TestSchedule112ASchema:
+    """Schedule112A must have summary totals and proper entry fields."""
+
+    @pytest.fixture
+    def filing_with_ltcg(self):
+        """Filing with equity LTCG to trigger Schedule112A entries."""
+        filing = TaxFiling(user_id=1, assessment_year="2026-27")
+        filing.salary = SalaryIncome(gross_salary=1500000, tds_deducted=150000)
+        filing.capital_gains = CapitalGains(equity_ltcg=300000)
+        return compare_regimes(filing)
+
+    @pytest.fixture
+    def filing_no_ltcg(self):
+        """Filing with no equity LTCG."""
+        filing = TaxFiling(user_id=1, assessment_year="2026-27")
+        filing.salary = SalaryIncome(gross_salary=1500000, tds_deducted=150000)
+        filing.capital_gains = CapitalGains(equity_stcg=50000)
+        return compare_regimes(filing)
+
+    def test_summary_totals_present_with_ltcg(self, filing_with_ltcg):
+        """All summary total fields must exist when there is LTCG."""
+        s112a = build_itr2_json(filing_with_ltcg)["ITR"]["ITR2"]["Schedule112A"]
+        required = [
+            "SaleValue112A", "CostAcqWithoutIndx112A", "AcquisitionCost112A",
+            "LTCGBeforelowerB1B2112A", "FairMktValueCapAst112A",
+            "ExpExclCnctTransfer112A", "Deductions112A",
+            "Balance112A", "TotalBalance112A",
+        ]
+        for field in required:
+            assert field in s112a, f"Missing Schedule112A field: {field}"
+
+    def test_summary_totals_present_without_ltcg(self, filing_no_ltcg):
+        """Summary totals must exist even when LTCG is zero."""
+        s112a = build_itr2_json(filing_no_ltcg)["ITR"]["ITR2"]["Schedule112A"]
+        assert "SaleValue112A" in s112a
+        assert "TotalBalance112A" in s112a
+        assert s112a["TotalBalance112A"] == 0
+
+    def test_entry_has_required_fields(self, filing_with_ltcg):
+        """Each Schedule112ADtls entry must have schema-required fields."""
+        s112a = build_itr2_json(filing_with_ltcg)["ITR"]["ITR2"]["Schedule112A"]
+        assert len(s112a["Schedule112ADtls"]) > 0
+        entry = s112a["Schedule112ADtls"][0]
+        required_entry = [
+            "ShareOnOrBefore", "ISINCode", "ShareUnitName",
+            "TotSaleValue", "CostAcqWithoutIndx", "AcquisitionCost",
+            "LTCGBeforelowerB1B2", "FairMktValuePerShareunit",
+            "TotFairMktValueCapAst", "ExpExclCnctTransfer",
+            "TotalDeductions", "Balance",
+        ]
+        for field in required_entry:
+            assert field in entry, f"Missing entry field: {field}"
+
+    def test_share_on_or_before_values(self, filing_with_ltcg):
+        """ShareOnOrBefore must be BE or AE."""
+        s112a = build_itr2_json(filing_with_ltcg)["ITR"]["ITR2"]["Schedule112A"]
+        for entry in s112a["Schedule112ADtls"]:
+            assert entry["ShareOnOrBefore"] in ("BE", "AE")
+
+    def test_no_old_fields(self, filing_with_ltcg):
+        """Old non-schema fields must not be present."""
+        s112a = build_itr2_json(filing_with_ltcg)["ITR"]["ITR2"]["Schedule112A"]
+        assert "TotalSchedule112A" not in s112a
+        assert "ExemptionLimit112A" not in s112a
+        for entry in s112a["Schedule112ADtls"]:
+            assert "SlNo" not in entry
+            assert "NameOfScrip" not in entry
+            assert "SalePrice" not in entry

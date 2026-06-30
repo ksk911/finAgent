@@ -79,10 +79,12 @@ def build_itr2_json(filing: TaxFiling) -> dict:
                 "ScheduleBP": _build_schedule_bp(filing),
                 "ScheduleVDA": _build_schedule_vda(filing),
                 "ScheduleVIA": _build_schedule_via(filing, regime),
+                "ScheduleCYLA": _build_schedule_cyla(filing, computation),
+                "ScheduleBFLA": _build_schedule_bfla(filing, computation),
                 "ScheduleFSI": _build_schedule_fsi(filing),
                 "ScheduleTR1": _build_schedule_tr(filing),
                 "ScheduleFA": _build_schedule_fa(filing),
-                "PartB_TI": _build_part_b_ti(filing, computation, regime),
+                "PartB-TI": _build_part_b_ti(filing, computation, regime),
                 "PartB_TTI": _build_part_b_tti(filing, computation),
                 "ScheduleTDS": _build_schedule_tds(filing),
                 "ScheduleIT": _build_schedule_it(filing),
@@ -157,17 +159,18 @@ def _build_part_a_gen1(filing: TaxFiling, regime: TaxRegime) -> dict:
                 "MobileNo": int(pi.mobile) if pi.mobile and pi.mobile.isdigit() else 9999999999,
                 "EmailAddress": pi.email or "placeholder@example.com",
             },
+            "SecondaryAdd": "N",
+            "Status": "I",  # Individual
             "EmployerCategory": _employer_category(filing),
         },
         "FilingStatus": {
             "ReturnFileSec": 11,  # Section 139(1) — on or before due date
             "OptOutNewTaxRegime": "N" if regime == TaxRegime.NEW else "Y",
-            "HeldUnlistedEqShrPrYr": "N",
-            "HeldDirInFirmOrLLPOrAOPOrBOI": "N",
-            "PortfolioMgmtSchm": "N",
+            "SeventhProvisio139": "N",
+            "HeldUnlistedEqShrPrYrFlg": "N",
+            "FiiFpiFlag": "N",
             "ResidentialStatus": "RES",  # Resident
             "ItrFilingDueDate": "2026-07-31",
-            "ForeignAssetFlag": "Y" if filing.foreign_assets.has_any_assets else "N",
         },
     }
 
@@ -443,46 +446,100 @@ def _build_schedule_112a(filing: TaxFiling) -> dict:
             total_ltcg += int(max(0, cg.rsu_sale - cg.rsu_cost))
 
         if total_ltcg <= 0:
-            return {"Schedule112ADtls": [], "TotalSchedule112A": 0}
+            return {
+                "Schedule112ADtls": [],
+                "SaleValue112A": 0,
+                "CostAcqWithoutIndx112A": 0,
+                "AcquisitionCost112A": 0,
+                "LTCGBeforelowerB1B2112A": 0,
+                "FairMktValueCapAst112A": 0,
+                "ExpExclCnctTransfer112A": 0,
+                "Deductions112A": 0,
+                "Balance112A": 0,
+                "TotalBalance112A": 0,
+            }
 
         return {
             "Schedule112ADtls": [
                 {
-                    "SlNo": 1,
-                    "ISINCode": "AGGREGATE",
-                    "NameOfScrip": "Aggregate equity/MF LTCG (add per-ISIN details in portal)",
-                    "NumSharesOrUnits": 0,
-                    "SalePrice": 0,
-                    "FMVPer31stJan2018": 0,
-                    "CostOfAcquisition": 0,
-                    "TotalCapGain": total_ltcg,
-                    "ExemptUs112A": min(total_ltcg, 125000),
+                    "ShareOnOrBefore": "AE",
+                    "ISINCode": "INNOTREQUIRD",
+                    "ShareUnitName": "CONSOLIDATED",
+                    "NumSharesUnits": 0,
+                    "SalePricePerShareUnit": 0,
+                    "TotSaleValue": total_ltcg,
+                    "CostAcqWithoutIndx": 0,
+                    "AcquisitionCost": 0,
+                    "LTCGBeforelowerB1B2": total_ltcg,
+                    "FairMktValuePerShareunit": 0,
+                    "TotFairMktValueCapAst": 0,
+                    "ExpExclCnctTransfer": 0,
+                    "TotalDeductions": min(total_ltcg, 125000),
+                    "Balance": max(0, total_ltcg - 125000),
                 }
             ],
-            "TotalSchedule112A": total_ltcg,
-            "ExemptionLimit112A": min(total_ltcg, 125000),
+            "SaleValue112A": total_ltcg,
+            "CostAcqWithoutIndx112A": 0,
+            "AcquisitionCost112A": 0,
+            "LTCGBeforelowerB1B2112A": total_ltcg,
+            "FairMktValueCapAst112A": 0,
+            "ExpExclCnctTransfer112A": 0,
+            "Deductions112A": min(total_ltcg, 125000),
+            "Balance112A": max(0, total_ltcg - 125000),
+            "TotalBalance112A": max(0, total_ltcg - 125000),
         }
 
     # Detailed per-ISIN entries
     entries = []
-    for i, txn in enumerate(transactions, 1):
-        entries.append({
-            "SlNo": i,
-            "ISINCode": txn.get("isin", ""),
-            "NameOfScrip": txn.get("name", ""),
-            "NumSharesOrUnits": txn.get("quantity", 0),
-            "SalePrice": int(txn.get("sell_value", 0)),
-            "FMVPer31stJan2018": int(txn.get("fmv_31jan2018", 0)),
-            "CostOfAcquisition": int(txn.get("cost", 0)),
-            "TotalCapGain": int(txn.get("gain", 0)),
-        })
+    tot_sale = 0
+    tot_cost_without_indx = 0
+    tot_acq_cost = 0
+    tot_ltcg_before = 0
+    tot_fmv = 0
+    tot_exp = 0
+    tot_deductions = 0
+    tot_balance = 0
 
-    total = sum(e["TotalCapGain"] for e in entries)
+    for i, txn in enumerate(transactions, 1):
+        sale_value = int(txn.get("sell_value", 0))
+        cost = int(txn.get("cost", 0))
+        fmv = int(txn.get("fmv_31jan2018", 0))
+        gain = int(txn.get("gain", 0))
+        entry = {
+            "ShareOnOrBefore": "BE" if txn.get("acquired_before_31jan2018", False) else "AE",
+            "ISINCode": txn.get("isin", "INNOTREQUIRD") or "INNOTREQUIRD",
+            "ShareUnitName": txn.get("name", "CONSOLIDATED") or "CONSOLIDATED",
+            "NumSharesUnits": txn.get("quantity", 0),
+            "SalePricePerShareUnit": txn.get("sale_price_per_unit", 0),
+            "TotSaleValue": sale_value,
+            "CostAcqWithoutIndx": cost,
+            "AcquisitionCost": cost,
+            "LTCGBeforelowerB1B2": max(0, gain),
+            "FairMktValuePerShareunit": txn.get("fmv_per_unit", 0),
+            "TotFairMktValueCapAst": fmv,
+            "ExpExclCnctTransfer": 0,
+            "TotalDeductions": 0,
+            "Balance": max(0, gain),
+        }
+        entries.append(entry)
+        tot_sale += sale_value
+        tot_cost_without_indx += cost
+        tot_acq_cost += cost
+        tot_ltcg_before += max(0, gain)
+        tot_fmv += fmv
+        tot_balance += max(0, gain)
 
     return {
         "Schedule112ADtls": entries,
-        "TotalSchedule112A": total,
-        "ExemptionLimit112A": min(max(0, total), 125000),
+        "SaleValue112A": tot_sale,
+        "CostAcqWithoutIndx112A": tot_cost_without_indx,
+        "AcquisitionCost112A": tot_acq_cost,
+        "LTCGBeforelowerB1B2112A": tot_ltcg_before,
+        "FairMktValueCapAst112A": tot_fmv,
+        "ExpExclCnctTransfer112A": tot_exp,
+        "Deductions112A": tot_deductions,
+        "Balance112A": tot_balance,
+        "TotalBalance112A": tot_balance,
     }
 
 
@@ -716,6 +773,112 @@ def _build_schedule_via(filing: TaxFiling, regime: TaxRegime) -> dict:
 
 
 # ===========================================================================
+# ScheduleCYLA — Current Year Loss Adjustment
+# ===========================================================================
+
+
+def _build_schedule_cyla(filing: TaxFiling, computation: TaxComputation) -> dict:
+    """ScheduleCYLA — set off of current year losses against income."""
+    salary = int(computation.gross_total_income)
+    hp_income = int(filing.house_property.net_income) if filing.house_property.properties else 0
+    equity_stcg = int(filing.capital_gains.equity_stcg + filing.capital_gains.mf_stcg)
+    equity_ltcg = int(max(0, filing.capital_gains.equity_ltcg + filing.capital_gains.mf_ltcg - 125000))
+    os_income = int(filing.interest_income.total + filing.dividend_income.total + filing.other_income.other_sources)
+
+    def _inc_cyla(amount: int) -> dict:
+        return {
+            "IncOfCurYrUnderThatHead": max(0, amount),
+            "HPlossCurYrSetoff": 0,
+            "OthSrcLossNoRaceHorseSetoff": 0,
+            "IncOfCurYrAfterSetOff": max(0, amount),
+        }
+
+    def _hp_inc_cyla(amount: int) -> dict:
+        return {
+            "IncOfCurYrUnderThatHead": max(0, amount),
+            "OthSrcLossNoRaceHorseSetoff": 0,
+            "IncOfCurYrAfterSetOff": max(0, amount),
+        }
+
+    def _oth_src_inc_cyla(amount: int) -> dict:
+        return {
+            "IncOfCurYrUnderThatHead": max(0, amount),
+            "HPlossCurYrSetoff": 0,
+            "IncOfCurYrAfterSetOff": max(0, amount),
+        }
+
+    return {
+        "Salary": {"IncCYLA": _inc_cyla(salary)},
+        "HP": {"IncCYLA": _hp_inc_cyla(hp_income)},
+        "STCG20Per": {"IncCYLA": _inc_cyla(equity_stcg)},
+        "STCG30Per": {"IncCYLA": _inc_cyla(0)},
+        "STCGAppRate": {"IncCYLA": _inc_cyla(0)},
+        "STCGDTAARate": {"IncCYLA": _inc_cyla(0)},
+        "LTCG12_5Per": {"IncCYLA": _inc_cyla(equity_ltcg)},
+        "LTCGDTAARate": {"IncCYLA": _inc_cyla(0)},
+        "OthSrcExclRaceHorse": {"IncCYLA": _oth_src_inc_cyla(os_income)},
+        "OthSrcRaceHorse": {"IncCYLA": _inc_cyla(0)},
+        "IncOSDTAA": {"IncCYLA": _inc_cyla(0)},
+        "TotalCurYr": {
+            "TotHPlossCurYr": 0,
+            "TotOthSrcLossNoRaceHorse": 0,
+        },
+        "TotalLossSetOff": {
+            "TotHPlossCurYrSetoff": 0,
+            "TotOthSrcLossNoRaceHorseSetoff": 0,
+        },
+        "LossRemAftSetOff": {
+            "BalHPlossCurYrAftSetoff": 0,
+            "BalOthSrcLossNoRaceHorseAftSetoff": 0,
+        },
+    }
+
+
+# ===========================================================================
+# ScheduleBFLA — Brought Forward Loss Adjustment
+# ===========================================================================
+
+
+def _build_schedule_bfla(filing: TaxFiling, computation: TaxComputation) -> dict:
+    """ScheduleBFLA — set off of brought forward losses from prior years."""
+    salary = int(computation.gross_total_income)
+    equity_stcg = int(filing.capital_gains.equity_stcg + filing.capital_gains.mf_stcg)
+    equity_ltcg = int(max(0, filing.capital_gains.equity_ltcg + filing.capital_gains.mf_ltcg - 125000))
+    os_income = int(filing.interest_income.total + filing.dividend_income.total + filing.other_income.other_sources)
+
+    def _inc_bfla(amount: int) -> dict:
+        return {
+            "IncOfCurYrUndHeadFromCYLA": max(0, amount),
+            "BFlossPrevYrUndSameHeadSetoff": 0,
+            "IncOfCurYrAfterSetOffBFLosses": max(0, amount),
+        }
+
+    def _salary_oth_src_inc_bfla(amount: int) -> dict:
+        return {
+            "IncOfCurYrUndHeadFromCYLA": max(0, amount),
+            "IncOfCurYrAfterSetOffBFLosses": max(0, amount),
+        }
+
+    return {
+        "Salary": {"IncBFLA": _salary_oth_src_inc_bfla(salary)},
+        "HP": {"IncBFLA": _inc_bfla(0)},
+        "STCG20Per": {"IncBFLA": _inc_bfla(equity_stcg)},
+        "STCG30Per": {"IncBFLA": _inc_bfla(0)},
+        "STCGAppRate": {"IncBFLA": _inc_bfla(0)},
+        "STCGDTAARate": {"IncBFLA": _inc_bfla(0)},
+        "LTCG12_5Per": {"IncBFLA": _inc_bfla(equity_ltcg)},
+        "LTCGDTAARate": {"IncBFLA": _inc_bfla(0)},
+        "OthSrcExclRaceHorse": {"IncBFLA": _salary_oth_src_inc_bfla(os_income)},
+        "OthSrcRaceHorse": {"IncBFLA": _inc_bfla(0)},
+        "IncOSDTAA": {"IncBFLA": _salary_oth_src_inc_bfla(0)},
+        "TotalBFLossSetOff": {
+            "TotBFLossSetoff": 0,
+        },
+        "IncomeOfCurrYrAftCYLABFLA": int(computation.gross_total_income),
+    }
+
+
+# ===========================================================================
 # PartB_TI — Total Income Computation
 # ===========================================================================
 
@@ -725,32 +888,71 @@ def _build_part_b_ti(
     computation: TaxComputation,
     regime: TaxRegime,
 ) -> dict:
-    """PartB_TI — computation of total income."""
-    salary_income = int(computation.gross_total_income)  # Already includes all heads
+    """PartB-TI — computation of total income (schema key is PartB-TI with hyphen)."""
+    salary_income = int(computation.gross_total_income)
     hp_income = int(filing.house_property.net_income) if filing.house_property.properties else 0
-    cg_total = int(
-        filing.capital_gains.equity_stcg + filing.capital_gains.mf_stcg
-        + filing.capital_gains.equity_ltcg + filing.capital_gains.mf_ltcg
-        + filing.capital_gains.property_ltcg + filing.capital_gains.debt_stcg
-        + filing.capital_gains.debt_ltcg
-    )
+
+    # Capital gains breakdown
+    equity_stcg = int(filing.capital_gains.equity_stcg + filing.capital_gains.mf_stcg)
+    stcg_app_rate = int(filing.capital_gains.fno_profit) if hasattr(filing.capital_gains, 'fno_profit') else 0
+    debt_stcg = int(filing.capital_gains.debt_stcg)
+    equity_ltcg = int(max(0, filing.capital_gains.equity_ltcg + filing.capital_gains.mf_ltcg - 125000))
+    property_ltcg = int(filing.capital_gains.property_ltcg + filing.capital_gains.debt_ltcg)
+    total_stcg = equity_stcg + debt_stcg + stcg_app_rate
+    total_ltcg = equity_ltcg + property_ltcg
+    cg_total = total_stcg + total_ltcg
+    crypto_vda = int(filing.crypto_income.taxable_gain) if hasattr(filing, 'crypto_income') else 0
+
+    # Other sources
+    os_normal = int(filing.interest_income.total + filing.dividend_income.total + filing.other_income.other_sources)
+    os_spl_rate = int(filing.winnings_income.total) if hasattr(filing, 'winnings_income') else 0
+    os_total = os_normal + os_spl_rate
+
+    # Total income from all heads
+    total_ti = int(salary_income + hp_income + cg_total + crypto_vda + os_total)
+
+    # Income chargeable at special rates (STCG 111A + LTCG 112A + crypto + winnings)
+    inc_spl_rate = equity_stcg + equity_ltcg + crypto_vda + os_spl_rate
 
     return {
         "Salaries": int(computation.gross_total_income),
-        "IncFromHP": hp_income,
-        "ProfBusGain": int(filing.capital_gains.fno_profit + filing.freelance_income.taxable_profit),
-        "CapGain": cg_total,
-        "IncFromOS": int(filing.interest_income.total + filing.dividend_income.total + filing.other_income.other_sources),
-        "GrossTotalIncome": int(computation.gross_total_income),
-        "DeductionsUnderVIA": int(computation.total_deductions),
-        "TotalIncome": int(computation.taxable_income),
-        "IncChargeableAtSpclRate": {
-            "STCG111A": int(filing.capital_gains.equity_stcg + filing.capital_gains.mf_stcg),
-            "LTCG112A": int(max(0, filing.capital_gains.equity_ltcg + filing.capital_gains.mf_ltcg - 125000)),
-            "LTCG112": int(filing.capital_gains.property_ltcg),
-            "VDAIncome115BBH": int(filing.crypto_income.taxable_gain),
-            "Winnings115BB": int(filing.winnings_income.total),
+        "IncomeFromHP": max(0, hp_income),
+        "CapGain": {
+            "ShortTerm": {
+                "ShortTerm20Per": equity_stcg,
+                "ShortTerm30Per": 0,
+                "ShortTermAppRate": stcg_app_rate + debt_stcg,
+                "ShortTermSplRateDTAA": 0,
+                "TotalShortTerm": total_stcg,
+            },
+            "LongTerm": {
+                "LongTerm12_5Per": equity_ltcg + property_ltcg,
+                "LongTermSplRateDTAA": 0,
+                "TotalLongTerm": total_ltcg,
+            },
+            "ShortTermLongTermTotal": cg_total,
+            "CapGains30Per115BBH": crypto_vda,
+            "TotalCapGains": cg_total + crypto_vda,
         },
+        "IncFromOS": {
+            "OtherSrcThanOwnRaceHorse": os_normal,
+            "IncChargblSplRate": os_spl_rate,
+            "FromOwnRaceHorse": 0,
+            "TotIncFromOS": os_total,
+        },
+        "TotalTI": total_ti,
+        "CurrentYearLoss": 0,
+        "BalanceAfterSetoffLosses": total_ti,
+        "BroughtFwdLossesSetoff": 0,
+        "GrossTotalIncome": int(computation.gross_total_income),
+        "IncChargeTaxSplRate111A112": inc_spl_rate,
+        "DeductionsUnderScheduleVIA": int(computation.total_deductions),
+        "TotalIncome": int(computation.taxable_income),
+        "IncChargeableTaxSplRates": inc_spl_rate,
+        "NetAgricultureIncomeOrOtherIncomeForRate": 0,
+        "AggregateIncome": int(computation.taxable_income),
+        "LossesOfCurrentYearCarriedFwd": 0,
+        "DeemedIncomeUs115JC": 0,
     }
 
 
@@ -782,11 +984,25 @@ def _build_part_b_tti(filing: TaxFiling, computation: TaxComputation) -> dict:
     bal_payable = int(balance) if balance > 0 else 0
 
     return {
+        "TaxPayDeemedTotIncUs115JC": 0,
+        "Surcharge": surcharge,
+        "HealthEduCess": cess,
+        "TotalTaxPayablDeemedTotInc": 0,
+        "AssetOutIndiaFlag": "YES" if filing.foreign_assets.has_any_assets else "NO",
         "ComputationOfTaxLiability": {
-            "TaxPayableOnTI": tax_on_income,
+            "TaxPayableOnTI": {
+                "TaxAtNormalRatesOnAggrInc": tax_on_income,
+                "TaxAtSpecialRates": 0,
+                "RebateOnAgriInc": 0,
+                "TaxPayableOnTotInc": tax_on_income,
+            },
             "Rebate87A": rebate,
             "TaxPayableOnRebate": tax_after_rebate,
-            "Surcharge25": surcharge,
+            "Surcharge25ofSI": 0,
+            "SurchargeOnAboveCrore": surcharge,
+            "Surcharge25ofSIBeforeMarginal": 0,
+            "SurchargeOnAboveCroreBeforeMarginal": surcharge,
+            "TotalSurcharge": surcharge,
             "EducationCess": cess,
             "GrossTaxLiability": gross_tax_liability,
             "GrossTaxPayable": total_tax_liability,
@@ -796,7 +1012,7 @@ def _build_part_b_tti(filing: TaxFiling, computation: TaxComputation) -> dict:
                 "Section89": 0,
                 "Section90": 0,
                 "Section91": 0,
-                "TotalRelief": 0,
+                "TotTaxRelief": 0,
             },
             "NetTaxLiability": total_tax_liability,
             "IntrstPay": {
@@ -820,8 +1036,8 @@ def _build_part_b_tti(filing: TaxFiling, computation: TaxComputation) -> dict:
         },
         "Refund": {
             "RefundDue": refund_due,
+            "BankAccountDtls": _build_bank_details(filing),
         },
-        "BankAccountDtls": _build_bank_details(filing),
     }
 
 
@@ -1268,6 +1484,7 @@ def _build_bank_details(filing: TaxFiling) -> dict:
     """Bank account details for refund credit."""
     pi = filing.personal_info
     return {
+        "BankDtlsFlag": "Y",
         "AddtnlBankDetails": [
             {
                 "IFSCCode": pi.bank_ifsc or "SBIN0000001",
