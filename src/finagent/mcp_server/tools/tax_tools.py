@@ -355,8 +355,11 @@ def tax_parse_document(
         "- The user confirms a discrepancy should be added to the filing\n\n"
         "input_type must be one of: salary, interest, dividend, rent, capital_gains, "
         "deductions, other_income, crypto, freelance, winnings, house_property, tds, foreign_assets.\n\n"
-        "values is a dict with the relevant amounts. Examples:\n"
-        '- salary: {"gross_salary": 1800000, "hra_exemption": 240000, "professional_tax": 2400}\n'
+        "values is a dict with the relevant amounts or text values. Examples:\n"
+        '- salary: {"gross_salary": 1800000, "hra_exemption": 240000, "professional_tax": 2400, '
+        '"employer_name": "Amazon", "employer_tan": "BLRA05499E", '
+        '"employer_address": "Block E Embassy Golf Links Domlur", '
+        '"employer_city": "Bengaluru", "employer_state": "Karnataka", "employer_pin_code": "560071"}\n'
         '- interest: {"savings_interest": 12400, "fd_interest": 38000, "p2p_interest": 20000, '
         '"bond_interest": 15000, "rd_interest": 5000, "epf_interest": 8000, "refund_interest": 1200}\n'
         '- dividend: {"total": 8200}\n'
@@ -439,7 +442,7 @@ def tax_update_filing(
     if not values or not isinstance(values, dict):
         return _make_error_response(
             "validation_error",
-            "values must be a non-empty dict with field names and amounts.",
+            "values must be a non-empty dict with field names and values.",
         )
 
     # Persist manual input if storage is available
