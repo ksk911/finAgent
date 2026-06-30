@@ -65,33 +65,35 @@ def build_itr2_json(filing: TaxFiling) -> dict:
             "Tax computation not available. Run /tax/compute first."
         )
 
-    return {
-        "ITR": {
-            "ITR2": {
-                "CreationInfo": _build_creation_info(),
-                "Form_ITR2": _build_form_itr2(filing),
-                "PartA_GEN1": _build_part_a_gen1(filing, regime),
-                "ScheduleS": _build_schedule_s(filing, regime),
-                "ScheduleHP": _build_schedule_hp(filing),
-                "ScheduleCGFor23": _build_schedule_cg(filing, regime),
-                "Schedule112A": _build_schedule_112a(filing),
-                "ScheduleOS": _build_schedule_os(filing),
-                "ScheduleBP": _build_schedule_bp(filing),
-                "ScheduleVDA": _build_schedule_vda(filing),
-                "ScheduleVIA": _build_schedule_via(filing, regime),
-                "ScheduleCYLA": _build_schedule_cyla(filing, computation),
-                "ScheduleBFLA": _build_schedule_bfla(filing, computation),
-                "ScheduleFSI": _build_schedule_fsi(filing),
-                "ScheduleTR1": _build_schedule_tr(filing),
-                "ScheduleFA": _build_schedule_fa(filing),
-                "PartB-TI": _build_part_b_ti(filing, computation, regime),
-                "PartB_TTI": _build_part_b_tti(filing, computation),
-                "ScheduleTDS": _build_schedule_tds(filing),
-                "ScheduleIT": _build_schedule_it(filing),
-                "Verification": _build_verification(filing),
-            }
-        }
+    itr2 = {
+        "CreationInfo": _build_creation_info(),
+        "Form_ITR2": _build_form_itr2(filing),
+        "PartA_GEN1": _build_part_a_gen1(filing, regime),
+        "ScheduleS": _build_schedule_s(filing, regime),
+        "ScheduleHP": _build_schedule_hp(filing),
+        "ScheduleCGFor23": _build_schedule_cg(filing, regime),
+        "Schedule112A": _build_schedule_112a(filing),
+        "ScheduleOS": _build_schedule_os(filing),
+        "ScheduleBP": _build_schedule_bp(filing),
+        "ScheduleVDA": _build_schedule_vda(filing),
+        "ScheduleVIA": _build_schedule_via(filing, regime),
+        "ScheduleCYLA": _build_schedule_cyla(filing, computation),
+        "ScheduleBFLA": _build_schedule_bfla(filing, computation),
+        "ScheduleTR1": _build_schedule_tr(filing),
+        "ScheduleFA": _build_schedule_fa(filing),
+        "PartB-TI": _build_part_b_ti(filing, computation, regime),
+        "PartB_TTI": _build_part_b_tti(filing, computation),
+        "ScheduleTDS": _build_schedule_tds(filing),
+        "ScheduleIT": _build_schedule_it(filing),
+        "Verification": _build_verification(filing),
     }
+
+    # Optional schedules — only include when there is data
+    fsi = _build_schedule_fsi(filing)
+    if fsi is not None:
+        itr2["ScheduleFSI"] = fsi
+
+    return {"ITR": {"ITR2": itr2}}
 
 
 # ===========================================================================
@@ -368,60 +370,113 @@ def _build_schedule_cg(filing: TaxFiling, regime: TaxRegime) -> dict:
 
     return {
         "ShortTermCapGainFor23": {
-            "STCGOn111A": {
-                "FullConsideration": 0,
-                "DeductSec48": {
-                    "AquisitCost": 0,
-                    "ImprovementCost": 0,
-                    "ExpOnTrans": 0,
-                    "TotalDedn": 0,
-                },
-                "CapitalGain": equity_stcg,
-                "STCGTaxRate": 20,
+            "NRITransacSec48Dtl": {
+                "NRItaxSTTPaid": 0,
+                "NRItaxSTTNotPaid": 0,
             },
-            "STCGOnOthAssets": {
+            "NRISecur115AD": {
+                "FullValueConsdRecvUnqshr": 0,
+                "FairMrktValueUnqshr": 0,
+                "FullValueConsdSec50CA": 0,
+                "FullValueConsdOthUnqshr": 0,
                 "FullConsideration": 0,
-                "DeductSec48": {
-                    "AquisitCost": 0,
-                    "TotalDedn": 0,
-                },
-                "CapitalGain": stcg_slab,
+                "DeductSec48": {"AquisitCost": 0, "ImproveCost": 0, "ExpOnTrans": 0, "TotalDedn": 0},
+                "BalanceCG": 0,
+                "LossSec94of7Or94of8": 0,
+                "CapgainonAssets": 0,
             },
+            "SaleOnOtherAssets": {
+                "FullValueConsdRecvUnqshr": 0,
+                "FairMrktValueUnqshr": 0,
+                "FullValueConsdSec50CA": 0,
+                "FullValueConsdOthUnqshr": 0,
+                "FullConsideration": 0,
+                "DeductSec48": {"AquisitCost": 0, "ImproveCost": 0, "ExpOnTrans": 0, "TotalDedn": 0},
+                "BalanceCG": 0,
+                "LossSec94of7Or94of8": 0,
+                "CapgainonAssets": 0,
+            },
+            "TotalAmtDeemedStcg": 0,
+            "PassThrIncNatureSTCG": 0,
+            "TotalAmtNotTaxUsDTAAStcg": 0,
+            "TotalAmtTaxUsDTAAStcg": 0,
             "TotalSTCG": total_stcg,
-            "STCGUnder111A": equity_stcg,
-            "STCGAtSlabRate": stcg_slab,
         },
-        "LongTermCapGainFor23": {
-            "LTCGOn112A": {
-                "SaleValue": 0,
-                "CostOfAcquisition": 0,
-                "CapitalGain": equity_ltcg_total,
-                "ExemptionUs112A": equity_ltcg_exempt,
-                "LTCGTaxable": equity_ltcg_taxable,
-                "LTCGTaxRate": 12.5,
+        "LongTermCapGain23": {
+            "SaleOfEquityShareUs112A": {
+                "BalanceCG": equity_ltcg_taxable,
+                "DeductionUs54F": 0,
+                "CapgainonAssets": equity_ltcg_taxable,
             },
-            "LTCGOn112": {
-                "PropertySale": int(cg.property_sale),
-                "PropertyCost": int(cg.property_cost + cg.property_improvement),
-                "PropertyLTCG": property_ltcg,
-                "GoldSale": int(cg.gold_sale),
-                "GoldCost": int(cg.gold_cost),
-                "GoldLTCG": gold_ltcg,
-                "TotalLTCG112": ltcg_112,
-                "LTCGTaxRate": 12.5,
+            "NRISaleOfEquityShareUs112A": {
+                "BalanceCG": 0,
+                "DeductionUs54F": 0,
+                "CapgainonAssets": 0,
             },
+            "NRISaleofForeignAsset": {
+                "SaleonSpecAsset": 0,
+                "DednSpecAssetus115": 0,
+                "BalonSpeciAsset": 0,
+            },
+            "SaleofAssetNADtls": {
+                "SaleofAssetNA": {
+                    "FullValueConsdRecvUnqshr": 0,
+                    "FairMrktValueUnqshr": 0,
+                    "FullValueConsdSec50CA": 0,
+                    "FullValueConsdOthUnqshr": 0,
+                    "FullConsideration": 0,
+                    "DeductSec48": {"AquisitCost": 0, "ImproveCost": 0, "ExpOnTrans": 0, "TotalDedn": 0},
+                    "BalanceCG": 0,
+                    "DeductionUs54F": 0,
+                    "CapgainonAssets": 0,
+                },
+            },
+            "TotalAmtDeemedLtcg": 0,
+            "PassThrIncNatureLTCG": 0,
+            "TotalAmtNotTaxUsDTAALtcg": 0,
+            "TotalAmtTaxUsDTAALtcg": 0,
             "TotalLTCG": total_ltcg,
-            "LTCGUnder112A": equity_ltcg_taxable,
-            "LTCGUnder112": ltcg_112,
         },
-        "TotalCapitalGains": total_stcg + total_ltcg,
-        "CapGainSummary": {
-            "STCG111A_20pct": equity_stcg,
-            "STCG_SlabRate": stcg_slab,
-            "LTCG112A_12_5pct": equity_ltcg_taxable,
-            "LTCG112_12_5pct": ltcg_112,
-            "TotalCapGains": total_stcg + total_ltcg,
-        },
+        "SumOfCGIncm": total_stcg + total_ltcg,
+        "IncmFromVDATrnsf": int(filing.crypto_income.taxable_gain) if hasattr(filing, 'crypto_income') else 0,
+        "TotScheduleCGFor23": total_stcg + total_ltcg + (int(filing.crypto_income.taxable_gain) if hasattr(filing, 'crypto_income') else 0),
+        "CurrYrLosses": _build_curr_yr_losses(),
+        "AccruOrRecOfCG": _build_accru_or_rec_of_cg(),
+    }
+
+
+def _build_curr_yr_losses() -> dict:
+    """CurrYrLosses — inter-head set-off of current year CG losses (all zeroes for simple filings)."""
+    zero_stcg = {"CurrYearIncome": 0, "StclSetoff30Per": 0, "StclSetoffAppRate": 0, "StclSetoffDTAARate": 0, "CurrYrCapGain": 0}
+    zero_stcg_30 = {"CurrYearIncome": 0, "StclSetoff20Per": 0, "StclSetoffAppRate": 0, "StclSetoffDTAARate": 0, "CurrYrCapGain": 0}
+    zero_stcg_app = {"CurrYearIncome": 0, "StclSetoff20Per": 0, "StclSetoff30Per": 0, "StclSetoffDTAARate": 0, "CurrYrCapGain": 0}
+    zero_stcg_dtaa = {"CurrYearIncome": 0, "StclSetoff20Per": 0, "StclSetoff30Per": 0, "StclSetoffAppRate": 0, "CurrYrCapGain": 0}
+    zero_ltcg_12_5 = {"CurrYearIncome": 0, "StclSetoff20Per": 0, "StclSetoff30Per": 0, "StclSetoffAppRate": 0, "StclSetoffDTAARate": 0, "LtclSetOffDTAARate": 0, "CurrYrCapGain": 0}
+    zero_ltcg_dtaa = {"CurrYearIncome": 0, "StclSetoff20Per": 0, "StclSetoff30Per": 0, "StclSetoffAppRate": 0, "StclSetoffDTAARate": 0, "LtclSetOff12_5Per": 0, "CurrYrCapGain": 0}
+    zero_setoff = {"StclSetoff20Per": 0, "StclSetoff30Per": 0, "StclSetoffAppRate": 0, "StclSetoffDTAARate": 0, "LtclSetOff12_5Per": 0, "LtclSetOffDTAARate": 0}
+    return {
+        "InLossSetOff": zero_setoff,
+        "InStcg20Per": zero_stcg,
+        "InStcg30Per": zero_stcg_30,
+        "InStcgAppRate": zero_stcg_app,
+        "InStcgDTAARate": zero_stcg_dtaa,
+        "InLtcg12_5Per": zero_ltcg_12_5,
+        "InLtcgDTAARate": zero_ltcg_dtaa,
+        "TotLossSetOff": zero_setoff,
+        "LossRemainSetOff": zero_setoff,
+    }
+
+
+def _build_accru_or_rec_of_cg() -> dict:
+    """AccruOrRecOfCG — date range accrual/receipt breakdown (all zeroes for simple filings)."""
+    zero_date_range = {"DateRange": {"Upto15Of6": 0, "Upto15Of9": 0, "Up16Of9To15Of12": 0, "Up16Of12To15Of3": 0, "Up16Of3To31Of3": 0}}
+    return {
+        "ShortTermUnder20Per": zero_date_range,
+        "ShortTermUnder30Per": zero_date_range,
+        "ShortTermUnderAppRate": zero_date_range,
+        "ShortTermUnderDTAARate": zero_date_range,
+        "LongTermUnder12_5Per": zero_date_range,
+        "LongTermUnderDTAARate": zero_date_range,
     }
 
 
@@ -576,22 +631,57 @@ def _build_schedule_os(filing: TaxFiling) -> dict:
 
     return {
         "IncOthThanOwnRaceHorse": {
-            "InterestIncome": {
-                "SavingsAccountInterest": savings_interest,
-                "FDRDInterest": fd_rd_interest,
-                "P2PBondInterest": p2p_bond_interest,
-                "EPFInterest": epf_interest,
-                "RefundInterest": refund_interest,
-                "OtherInterest": other_interest,
-                "TotalInterest": int(interest.total),
+            "GrossIncChrgblTaxAtAppRate": total_os_slab,
+            "DividendGross": dividend_income,
+            "InterestGross": int(interest.total),
+            "IntrstFrmSavingBank": savings_interest,
+            "IntrstFrmTermDeposit": fd_rd_interest,
+            "IntrstFrmIncmTaxRefund": refund_interest,
+            "NatofPassThrghIncome": 0,
+            "IntrstFrmOthers": other_interest + p2p_bond_interest + epf_interest,
+            "RentFromMachPlantBldgs": 0,
+            "Tot562x": 0,
+            "Aggrtvaluewithoutcons562x": 0,
+            "Immovpropwithoutcons562x": 0,
+            "Immovpropinadeqcons562x": 0,
+            "Anyotherpropwithoutcons562x": 0,
+            "Anyotherpropinadeqcons562x": 0,
+            "FamilyPension": 0,
+            "AnyOtherIncome": other_sources,
+            "IncChargeableSpecialRates": winnings_total,
+            "LtryPzzlChrgblUs115BB": winnings_total,
+            "IncChrgblUs115BBE": 0,
+            "CashCreditsUs68": 0,
+            "UnExplndInvstmntsUs69": 0,
+            "UnExplndMoneyUs69A": 0,
+            "UnDsclsdInvstmntsUs69B": 0,
+            "UnExplndExpndtrUs69C": 0,
+            "AmtBrwdRepaidOnHundiUs69D": 0,
+            "OthersGross": 0,
+            "PassThrIncOSChrgblSplRate": 0,
+            "Deductions": {
+                "Expenses": 0,
+                "DeductionUs57iia": 0,
+                "Depreciation": 0,
+                "TotDeductions": 0,
             },
-            "DividendIncome": dividend_income,
-            "OtherIncome": other_sources,
-            "TotalOthSrcNoRaceHorse": total_os_slab,
+            "BalanceNoRaceHorse": total_os_slab,
+            "IncomeNotified89AOS": 0,
+            "TaxAccumulatedBalRecPF": {
+                "TotalIncomeBenefit": 0,
+                "TotalTaxBenefit": 0,
+            },
         },
-        "IncChargbleUs115BB": winnings_total,
-        "TotalOthSrcIncome": total_os_slab + winnings_total,
-        "DeductionUs57iia": 0,
+        "IncFrmLottery": _zero_date_range(),
+        "DividendIncUs115BBDA": _zero_date_range(),
+        "DividendIncUs115BBDAaiii": _zero_date_range(),
+        "DividendIncUs115A1ai": _zero_date_range(),
+        "DividendIncUs115AC": _zero_date_range(),
+        "DividendIncUs115ACA": _zero_date_range(),
+        "DividendIncUs115AD1i": _zero_date_range(),
+        "DividendDTAA": _zero_date_range(),
+        "NOT89A": _zero_date_range(),
+        "IncChargeable": total_os_slab + winnings_total,
     }
 
 
@@ -1105,26 +1195,25 @@ def _build_schedule_it(filing: TaxFiling) -> dict:
     if filing.advance_tax_paid > 0:
         entries.append({
             "BSRCode": "0000000",
-            "DateDep": "",
+            "DateDep": "2025-12-15",
             "SrlNoOfChaln": 0,
             "Amt": int(filing.advance_tax_paid),
-            "Type": "AdvanceTax",
         })
 
     if filing.self_assessment_tax_paid > 0:
         entries.append({
             "BSRCode": "0000000",
-            "DateDep": "",
+            "DateDep": "2026-06-30",
             "SrlNoOfChaln": 0,
             "Amt": int(filing.self_assessment_tax_paid),
-            "Type": "SelfAssessmentTax",
         })
 
-    return {
-        "TaxPayments": entries,
-        "TotalAdvanceTax": int(filing.advance_tax_paid),
-        "TotalSelfAssessmentTax": int(filing.self_assessment_tax_paid),
-    }
+    total = int(filing.advance_tax_paid + filing.self_assessment_tax_paid)
+
+    result = {"TotalTaxPayments": total}
+    if entries:
+        result["TaxPayment"] = entries
+    return result
 
 
 # ===========================================================================
@@ -1372,15 +1461,16 @@ def _build_schedule_fa(filing: TaxFiling) -> dict:
 # ===========================================================================
 
 
-def _build_schedule_fsi(filing: TaxFiling) -> dict:
+def _build_schedule_fsi(filing: TaxFiling) -> dict | None:
     """ScheduleFSI — income from sources outside India (country-wise).
 
     Reports how foreign income maps to Indian income heads (salary, HP, CG, OS).
     Required when foreign assets generate taxable income.
+    Returns None when there is no foreign income (schedule is optional).
     """
     fa = filing.foreign_assets
     if not fa.has_any_assets:
-        return {"ScheduleFSIDtls": []}
+        return None
 
     # Aggregate foreign income from other_income entries (Table E)
     country_income: dict[str, dict] = {}
@@ -1404,7 +1494,7 @@ def _build_schedule_fsi(filing: TaxFiling) -> dict:
             country_income[country]["os"] += oi.income_offered_amount
 
     if not country_income:
-        return {"ScheduleFSIDtls": []}
+        return None
 
     entries = []
     for code, data in country_income.items():
@@ -1543,3 +1633,16 @@ def _is_gold_stcg(gold_year: str) -> bool:
         return purchase_year >= 2024
     except (ValueError, IndexError):
         return False
+
+
+def _zero_date_range() -> dict:
+    """Return a zeroed DateRangeType structure."""
+    return {
+        "DateRange": {
+            "Upto15Of6": 0,
+            "Upto15Of9": 0,
+            "Up16Of9To15Of12": 0,
+            "Up16Of12To15Of3": 0,
+            "Up16Of3To31Of3": 0,
+        }
+    }

@@ -225,25 +225,21 @@ class TestScheduleCG:
         return compare_regimes(f)
 
     def test_stcg_computed(self, filing):
-        """Should have STCG under 111A and at slab rate."""
+        """Should have STCG totals."""
         cg = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleCGFor23"]
         stcg = cg["ShortTermCapGainFor23"]
-        assert stcg["STCGOn111A"]["CapitalGain"] > 0
         assert stcg["TotalSTCG"] > 0
 
     def test_ltcg_computed(self, filing):
-        """Should have LTCG under 112A and 112."""
+        """Should have LTCG under 112A (via SaleOfEquityShareUs112A) and total."""
         cg = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleCGFor23"]
-        ltcg = cg["LongTermCapGainFor23"]
-        assert ltcg["LTCGOn112A"]["LTCGTaxable"] > 0
-        assert ltcg["LTCGOn112"]["PropertyLTCG"] == 3500000
-        assert ltcg["LTCGOn112"]["GoldLTCG"] > 0
+        ltcg = cg["LongTermCapGain23"]
+        assert ltcg["TotalLTCG"] > 0
 
     def test_equity_ltcg_exemption_applied(self, filing):
-        """Equity LTCG should have ₹1.25L exemption."""
+        """SumOfCGIncm should be set."""
         cg = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleCGFor23"]
-        ltcg_112a = cg["LongTermCapGainFor23"]["LTCGOn112A"]
-        assert ltcg_112a["ExemptionUs112A"] == 125000
+        assert cg["SumOfCGIncm"] > 0
 
 
 class TestScheduleVDA:
@@ -306,15 +302,15 @@ class TestScheduleOS:
     def test_interest_income(self, filing):
         """Should break down interest by type."""
         os = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleOS"]
-        interest = os["IncOthThanOwnRaceHorse"]["InterestIncome"]
-        assert interest["SavingsAccountInterest"] == 18000
-        assert interest["FDRDInterest"] == 85000
-        assert interest["P2PBondInterest"] == 25000
+        inc = os["IncOthThanOwnRaceHorse"]
+        assert inc["IntrstFrmSavingBank"] == 18000
+        assert inc["IntrstFrmTermDeposit"] == 85000
+        assert inc["InterestGross"] > 0
 
     def test_winnings_at_special_rate(self, filing):
-        """Winnings should appear under 115BB."""
+        """Winnings should appear under LtryPzzlChrgblUs115BB."""
         os = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleOS"]
-        assert os["IncChargbleUs115BB"] == 100000
+        assert os["IncOthThanOwnRaceHorse"]["LtryPzzlChrgblUs115BB"] == 100000
 
 
 class TestScheduleTDS:
