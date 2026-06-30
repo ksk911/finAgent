@@ -150,9 +150,11 @@ class TestITR2BuilderStructure:
             "ScheduleVIA",
             "ScheduleCYLA",
             "ScheduleBFLA",
+            "ScheduleSI",
             "PartB-TI",
             "PartB_TTI",
-            "ScheduleTDS",
+            "ScheduleTDS1",
+            "ScheduleTDS2",
             "ScheduleIT",
             "Verification",
         ]
@@ -321,19 +323,19 @@ class TestScheduleTDS:
         return compare_regimes(f)
 
     def test_tds_salary(self, filing):
-        """Should report salary TDS."""
-        tds = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleTDS"]
-        assert tds["TotalTDS1"] == 420000
+        """Should report salary TDS in ScheduleTDS1."""
+        tds1 = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleTDS1"]
+        assert tds1["TotalTDSonSalaries"] == 420000
 
     def test_tds_non_salary(self, filing):
-        """Should report non-salary TDS."""
-        tds = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleTDS"]
-        assert tds["TotalTDS2"] == 35000
+        """Should report non-salary TDS in ScheduleTDS2."""
+        tds2 = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleTDS2"]
+        assert tds2["TotalTDSonOthThanSals"] == 35000
 
     def test_tcs(self, filing):
-        """Should report TCS."""
-        tds = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleTDS"]
-        assert tds["TotalTCS"] == 5000
+        """TCS is tracked in filing but reported via PartB_TTI TaxesPaid."""
+        tti = build_itr2_json(filing)["ITR"]["ITR2"]["PartB_TTI"]
+        assert tti["TaxPaid"]["TaxesPaid"]["TCS"] == 5000
 
 
 class TestPartBTTI:
@@ -888,3 +890,113 @@ class TestScheduleVIASchema:
         assert "Section80G" in deduct
         assert "Section80GGA" in deduct
         assert "TotalChapVIADeductions" in deduct
+
+
+class TestScheduleTDS1Schema:
+    """ScheduleTDS1 — TDS on salary per employer."""
+
+    @pytest.fixture
+    def filing(self):
+        f = _make_comprehensive_filing()
+        return compare_regimes(f)
+
+    def test_present_in_itr2(self, filing):
+        """ScheduleTDS1 is a top-level key."""
+        assert "ScheduleTDS1" in build_itr2_json(filing)["ITR"]["ITR2"]
+
+    def test_has_total(self, filing):
+        """TotalTDSonSalaries is required."""
+        tds1 = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleTDS1"]
+        assert "TotalTDSonSalaries" in tds1
+        assert tds1["TotalTDSonSalaries"] > 0
+
+    def test_entry_structure(self, filing):
+        """Each TDSonSalary entry has correct schema fields."""
+        tds1 = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleTDS1"]
+        assert "TDSonSalary" in tds1
+        entry = tds1["TDSonSalary"][0]
+        assert "EmployerOrDeductorOrCollectDetl" in entry
+        assert "TAN" in entry["EmployerOrDeductorOrCollectDetl"]
+        assert "EmployerOrDeductorOrCollecterName" in entry["EmployerOrDeductorOrCollectDetl"]
+        assert "IncChrgSal" in entry
+        assert "TotalTDSSal" in entry
+
+
+class TestScheduleTDS2Schema:
+    """ScheduleTDS2 — TDS on non-salary income."""
+
+    @pytest.fixture
+    def filing(self):
+        f = _make_comprehensive_filing()
+        return compare_regimes(f)
+
+    def test_present_in_itr2(self, filing):
+        """ScheduleTDS2 is a top-level key."""
+        assert "ScheduleTDS2" in build_itr2_json(filing)["ITR"]["ITR2"]
+
+    def test_has_total(self, filing):
+        """TotalTDSonOthThanSals is required."""
+        tds2 = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleTDS2"]
+        assert "TotalTDSonOthThanSals" in tds2
+        assert tds2["TotalTDSonOthThanSals"] == 35000
+
+    def test_entry_structure(self, filing):
+        """Each TDSOthThanSalaryDtls entry has required fields."""
+        tds2 = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleTDS2"]
+        assert "TDSOthThanSalaryDtls" in tds2
+        entry = tds2["TDSOthThanSalaryDtls"][0]
+        assert "TDSCreditName" in entry
+        assert entry["TDSCreditName"] in ("S", "O")
+        assert "TANOfDeductor" in entry
+        assert "TDSSection" in entry
+        assert "TaxDeductCreditDtls" in entry
+        assert "TaxClaimedOwnHands" in entry["TaxDeductCreditDtls"]
+        assert "AmtCarriedFwd" in entry
+
+
+class TestScheduleSISchema:
+    """ScheduleSI — income at special rates."""
+
+    @pytest.fixture
+    def filing(self):
+        f = _make_comprehensive_filing()
+        return compare_regimes(f)
+
+    def test_present_in_itr2(self, filing):
+        """ScheduleSI is a top-level key."""
+        assert "ScheduleSI" in build_itr2_json(filing)["ITR"]["ITR2"]
+
+    def test_has_totals(self, filing):
+        """TotSplRateInc and TotSplRateIncTax are required."""
+        si = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleSI"]
+        assert "TotSplRateInc" in si
+        assert "TotSplRateIncTax" in si
+        assert si["TotSplRateInc"] > 0
+        assert si["TotSplRateIncTax"] > 0
+
+    def test_entry_structure(self, filing):
+        """Each SplCodeRateTax entry has SecCode, rate, income, tax."""
+        si = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleSI"]
+        assert "SplCodeRateTax" in si
+        entry = si["SplCodeRateTax"][0]
+        assert "SecCode" in entry
+        assert "SplRatePercent" in entry
+        assert "SplRateInc" in entry
+        assert "SplRateIncTax" in entry
+
+    def test_crypto_at_30pct(self, filing):
+        """Crypto should appear at 30% under 5BBH."""
+        si = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleSI"]
+        crypto_entries = [e for e in si["SplCodeRateTax"] if e["SecCode"] == "5BBH"]
+        assert len(crypto_entries) == 1
+        assert crypto_entries[0]["SplRatePercent"] == 30
+        assert crypto_entries[0]["SplRateInc"] == 300000
+
+    def test_no_entries_when_no_special_income(self):
+        """Filing with only salary should have zero totals."""
+        filing = TaxFiling(user_id=1, assessment_year="2026-27")
+        filing.salary = SalaryIncome(gross_salary=1500000, tds_deducted=150000)
+        filing = compare_regimes(filing)
+        si = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleSI"]
+        assert si["TotSplRateInc"] == 0
+        assert si["TotSplRateIncTax"] == 0

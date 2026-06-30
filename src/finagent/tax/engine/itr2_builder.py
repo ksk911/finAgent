@@ -79,11 +79,13 @@ def build_itr2_json(filing: TaxFiling) -> dict:
         "ScheduleVIA": _build_schedule_via(filing, regime),
         "ScheduleCYLA": _build_schedule_cyla(filing, computation),
         "ScheduleBFLA": _build_schedule_bfla(filing, computation),
+        "ScheduleSI": _build_schedule_si(filing, computation),
         "ScheduleTR1": _build_schedule_tr(filing),
         "ScheduleFA": _build_schedule_fa(filing),
         "PartB-TI": _build_part_b_ti(filing, computation, regime),
         "PartB_TTI": _build_part_b_tti(filing, computation),
-        "ScheduleTDS": _build_schedule_tds(filing),
+        "ScheduleTDS1": _build_schedule_tds1(filing),
+        "ScheduleTDS2": _build_schedule_tds2(filing),
         "ScheduleIT": _build_schedule_it(filing),
         "Verification": _build_verification(filing),
     }
@@ -224,7 +226,9 @@ def _build_schedule_s(filing: TaxFiling, regime: TaxRegime) -> dict:
                 "Salarys": {
                     "GrossSalary": gross_salary,
                     "Salary": int(salary.gross_salary),
+                    "NatureOfSalary": _build_nature_of_salary(salary),
                     "ValueOfPerquisites": int(salary.perquisites),
+                    "NatureOfPerquisites": _build_nature_of_perquisites(salary),
                     "ProfitsinLieuOfSalary": int(salary.profits_in_lieu),
                     "IncomeNotified89A": 0,
                     "IncomeNotifiedOther89A": 0,
@@ -1146,51 +1150,116 @@ def _build_part_b_tti(filing: TaxFiling, computation: TaxComputation) -> dict:
 # ===========================================================================
 
 
-def _build_schedule_tds(filing: TaxFiling) -> dict:
-    """ScheduleTDS — TDS deducted on salary and other income."""
+def _build_schedule_tds1(filing: TaxFiling) -> dict:
+    """ScheduleTDS1 — TDS on salary (per-employer)."""
     salary = filing.salary
-
-    tds1 = []  # TDS on salary — one row per employer (Schedule TDS1)
     employers = filing.employer_salaries if filing.employer_salaries else ([salary] if salary.tds_deducted > 0 else [])
+
+    tds_entries = []
     for emp in employers:
         if emp.tds_deducted > 0 or emp.gross_salary > 0:
-            tds1.append({
-                "EmployerOrDeductorOrCollector": emp.employer_name or "Employer",
-                "TANOfDeductor": emp.employer_tan or "AAAA00000A",
-                "IncomeUnderHeadSalary": int(emp.gross_salary),
-                "TaxDeducted": int(emp.tds_deducted),
-                "TaxClaimedThisYear": int(emp.tds_deducted),
+            tds_entries.append({
+                "EmployerOrDeductorOrCollectDetl": {
+                    "TAN": emp.employer_tan or "DELA00000A",
+                    "EmployerOrDeductorOrCollecterName": emp.employer_name or "Employer",
+                },
+                "IncChrgSal": int(emp.gross_salary),
+                "TotalTDSSal": int(emp.tds_deducted),
             })
 
-    tds2 = []  # TDS on other income
+    total_tds_salary = sum(e["TotalTDSSal"] for e in tds_entries)
+
+    result = {"TotalTDSonSalaries": total_tds_salary}
+    if tds_entries:
+        result["TDSonSalary"] = tds_entries
+    return result
+
+
+def _build_schedule_tds2(filing: TaxFiling) -> dict:
+    """ScheduleTDS2 — TDS on income other than salary."""
+    tds_entries = []
+
     if filing.tds_non_salary > 0:
-        tds2.append({
-            "TANOfDeductor": "AGGREGATE",
-            "NatureOfIncome": "Interest/Dividends/Other",
-            "GrossAmount": int(filing.interest_income.total + filing.dividend_income.total),
-            "TaxDeducted": int(filing.tds_non_salary),
-            "TaxClaimedThisYear": int(filing.tds_non_salary),
+        tds_entries.append({
+            "TDSCreditName": "S",
+            "TANOfDeductor": "DELA00000A",
+            "TDSSection": "94A",
+            "TaxDeductCreditDtls": {
+                "TaxClaimedOwnHands": int(filing.tds_non_salary),
+            },
+            "AmtCarriedFwd": 0,
         })
 
-    tcs = []  # Tax Collected at Source
-    if filing.tcs > 0:
-        tcs.append({
-            "TANOfCollector": "AGGREGATE",
-            "NatureOfIncome": "TCS (foreign travel/purchase)",
-            "AmountPaid": 0,
-            "TaxCollected": int(filing.tcs),
-            "TaxClaimedThisYear": int(filing.tcs),
+    result = {"TotalTDSonOthThanSals": int(filing.tds_non_salary)}
+    if tds_entries:
+        result["TDSOthThanSalaryDtls"] = tds_entries
+    return result
+
+
+def _build_schedule_si(filing: TaxFiling, computation: TaxComputation) -> dict:
+    """ScheduleSI — income chargeable at special rates."""
+    entries = []
+
+    # Equity STCG @ 20% (Section 111A)
+    equity_stcg = int(filing.capital_gains.equity_stcg + filing.capital_gains.mf_stcg)
+    if equity_stcg > 0:
+        entries.append({
+            "SecCode": "1A",
+            "SplRatePercent": 20,
+            "SplRateInc": equity_stcg,
+            "SplRateIncTax": int(equity_stcg * 0.20),
         })
 
-    return {
-        "ScheduleTDS1": tds1,
-        "TotalTDS1": int(salary.tds_deducted),
-        "ScheduleTDS2": tds2,
-        "TotalTDS2": int(filing.tds_non_salary),
-        "ScheduleTCS": tcs,
-        "TotalTCS": int(filing.tcs),
-        "TotalTDSClaimed": int(salary.tds_deducted + filing.tds_non_salary + filing.tcs),
+    # Equity LTCG @ 12.5% (Section 112A)
+    equity_ltcg = int(max(0, filing.capital_gains.equity_ltcg + filing.capital_gains.mf_ltcg - 125000))
+    if equity_ltcg > 0:
+        entries.append({
+            "SecCode": "2A",
+            "SplRatePercent": 12.5,
+            "SplRateInc": equity_ltcg,
+            "SplRateIncTax": int(equity_ltcg * 0.125),
+        })
+
+    # Property/other LTCG @ 12.5% (Section 112)
+    other_ltcg = int(filing.capital_gains.property_ltcg + filing.capital_gains.debt_ltcg)
+    if other_ltcg > 0:
+        entries.append({
+            "SecCode": "21",
+            "SplRatePercent": 12.5,
+            "SplRateInc": other_ltcg,
+            "SplRateIncTax": int(other_ltcg * 0.125),
+        })
+
+    # Crypto/VDA @ 30% (Section 115BBH)
+    crypto_gain = int(filing.crypto_income.taxable_gain)
+    if crypto_gain > 0:
+        entries.append({
+            "SecCode": "5BBH",
+            "SplRatePercent": 30,
+            "SplRateInc": crypto_gain,
+            "SplRateIncTax": int(crypto_gain * 0.30),
+        })
+
+    # Winnings @ 30% (Section 115BB)
+    winnings = int(filing.winnings_income.total)
+    if winnings > 0:
+        entries.append({
+            "SecCode": "5BB",
+            "SplRatePercent": 30,
+            "SplRateInc": winnings,
+            "SplRateIncTax": int(winnings * 0.30),
+        })
+
+    tot_inc = sum(e["SplRateInc"] for e in entries)
+    tot_tax = sum(e["SplRateIncTax"] for e in entries)
+
+    result = {
+        "TotSplRateInc": tot_inc,
+        "TotSplRateIncTax": tot_tax,
     }
+    if entries:
+        result["SplCodeRateTax"] = entries
+    return result
 
 
 # ===========================================================================
@@ -1656,3 +1725,116 @@ def _zero_date_range() -> dict:
             "Up16Of3To31Of3": 0,
         }
     }
+
+
+# Mapping from common salary component names to CBDT NatureDesc codes
+_SALARY_COMPONENT_MAP = {
+    "basic": "1", "basic pay": "1", "basic salary": "1",
+    "da": "2", "dearness allowance": "2",
+    "conveyance": "3", "conveyance allowance": "3", "transport allowance": "3",
+    "hra": "4", "house rent allowance": "4",
+    "lta": "5", "leave travel allowance": "5", "leave travel concession": "5",
+    "children education allowance": "6", "education allowance": "6",
+    "nps": "8", "employer nps": "8", "pension contribution": "8",
+    "annuity": "11", "pension": "11",
+    "gratuity": "13",
+    "commission": "14", "fees": "14",
+    "advance salary": "15",
+    "leave encashment": "16",
+    "bonus": "OTH", "special allowance": "OTH", "other allowance": "OTH",
+    "incentive": "OTH", "variable pay": "OTH", "performance bonus": "OTH",
+    "relocation": "OTH", "joining bonus": "OTH", "meal allowance": "OTH",
+    "telephone": "OTH", "internet": "OTH", "medical": "OTH",
+}
+
+# Mapping for perquisite component names
+_PERQUISITE_COMPONENT_MAP = {
+    "accommodation": "1", "housing": "1", "rent free accommodation": "1",
+    "car": "2", "vehicle": "2", "automotive": "2",
+    "sweeper": "3", "gardener": "3", "watchman": "3", "attendant": "3",
+    "gas": "4", "electricity": "4", "water": "4", "utilities": "4",
+    "loan": "5", "interest free loan": "5", "concessional loan": "5",
+    "holiday": "6", "travel": "7",
+    "meals": "8", "food": "8",
+    "education": "9",
+    "gift": "10", "voucher": "10",
+    "credit card": "11",
+    "club": "12",
+    "esop": "17", "stock option": "17", "rsu": "17", "stock": "17", "espp": "17",
+    "epf employer excess": "18", "superannuation": "18",
+}
+
+
+def _build_nature_of_salary(salary) -> dict:
+    """Build NatureOfSalary from salary_breakup if available."""
+    breakup = salary.salary_breakup
+    if not breakup:
+        # Fallback: single entry with full salary amount
+        if salary.gross_salary > 0:
+            return {"OthersIncDtls": [{"NatureDesc": "1", "OthAmount": int(salary.gross_salary)}]}
+        return {"OthersIncDtls": []}
+
+    entries = []
+    for item in breakup:
+        component = (item.get("component") or "").strip().lower()
+        amount = int(item.get("amount", 0))
+        if amount <= 0:
+            continue
+
+        # Check if this is a perquisite (skip — handled separately)
+        is_perq = any(k in component for k in ("perquisite", "perq", "esop", "rsu", "stock option"))
+        if is_perq:
+            continue
+
+        # Map to NatureDesc code
+        nature_code = "OTH"
+        for keyword, code in _SALARY_COMPONENT_MAP.items():
+            if keyword in component:
+                nature_code = code
+                break
+
+        entry = {"NatureDesc": nature_code, "OthAmount": amount}
+        if nature_code == "OTH":
+            entry["OthNatOfInc"] = item.get("component", "Other")[:50]
+        entries.append(entry)
+
+    if not entries:
+        return {"OthersIncDtls": []}
+    return {"OthersIncDtls": entries}
+
+
+def _build_nature_of_perquisites(salary) -> dict:
+    """Build NatureOfPerquisites from salary_breakup items tagged as perquisites."""
+    breakup = salary.salary_breakup
+    entries = []
+
+    if breakup:
+        for item in breakup:
+            component = (item.get("component") or "").strip().lower()
+            amount = int(item.get("amount", 0))
+            if amount <= 0:
+                continue
+
+            # Only pick perquisite-like items
+            is_perq = any(k in component for k in _PERQUISITE_COMPONENT_MAP)
+            if not is_perq:
+                # Check if explicitly tagged as perquisite
+                if "perquisite" not in component and "perq" not in component:
+                    continue
+
+            nature_code = "OTH"
+            for keyword, code in _PERQUISITE_COMPONENT_MAP.items():
+                if keyword in component:
+                    nature_code = code
+                    break
+
+            entry = {"NatureDesc": nature_code, "OthAmount": amount}
+            if nature_code == "OTH":
+                entry["OthNatOfInc"] = item.get("component", "Other perquisite")[:50]
+            entries.append(entry)
+
+    # If no breakup but perquisites value exists, add a single entry
+    if not entries and salary.perquisites > 0:
+        entries.append({"NatureDesc": "OTH", "OthNatOfInc": "Perquisites", "OthAmount": int(salary.perquisites)})
+
+    return {"OthersIncDtls": entries}
