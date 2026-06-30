@@ -215,11 +215,19 @@ def _build_schedule_s(filing: TaxFiling, regime: TaxRegime) -> dict:
                 "NameOfEmployer": salary.employer_name or "Employer",
                 "NatureOfEmployment": "OTH",
                 "TANofEmployer": salary.employer_tan or "AAAA00000A",
+                "AddressDetail": {
+                    "AddrDetail": salary.employer_name or "Employer",
+                    "CityOrTownOrDistrict": filing.personal_info.city or " ",
+                    "StateCode": _state_code(filing.personal_info.state),
+                    "PinCode": int(filing.personal_info.pin_code) if filing.personal_info.pin_code else 110001,
+                },
                 "Salarys": {
                     "GrossSalary": gross_salary,
                     "Salary": int(salary.gross_salary),
                     "ValueOfPerquisites": int(salary.perquisites),
-                    "ProfitsInLieu": int(salary.profits_in_lieu),
+                    "ProfitsinLieuOfSalary": int(salary.profits_in_lieu),
+                    "IncomeNotified89A": 0,
+                    "IncomeNotifiedOther89A": 0,
                 },
             }
         ],

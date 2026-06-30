@@ -762,3 +762,129 @@ class TestSchedule112ASchema:
             assert "SlNo" not in entry
             assert "NameOfScrip" not in entry
             assert "SalePrice" not in entry
+
+
+class TestScheduleSSchema:
+    """ScheduleS must match CBDT schema structure."""
+
+    @pytest.fixture
+    def filing(self):
+        f = _make_comprehensive_filing()
+        return compare_regimes(f)
+
+    def test_salaries_is_array(self, filing):
+        """Salaries must be an array of employer objects."""
+        ss = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleS"]
+        assert isinstance(ss["Salaries"], list)
+        assert len(ss["Salaries"]) >= 1
+
+    def test_salary_entry_has_address_detail(self, filing):
+        """Each salary entry must have AddressDetail."""
+        entry = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleS"]["Salaries"][0]
+        assert "AddressDetail" in entry
+        addr = entry["AddressDetail"]
+        assert "AddrDetail" in addr
+        assert "CityOrTownOrDistrict" in addr
+        assert "StateCode" in addr
+        assert "PinCode" in addr
+
+    def test_salary_entry_has_required_salarys_fields(self, filing):
+        """Salarys sub-object must have ProfitsinLieuOfSalary and 89A fields."""
+        entry = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleS"]["Salaries"][0]
+        salarys = entry["Salarys"]
+        assert "ProfitsinLieuOfSalary" in salarys
+        assert "IncomeNotified89A" in salarys
+        assert "IncomeNotifiedOther89A" in salarys
+
+    def test_has_flat_required_fields(self, filing):
+        """Top-level flat fields must all be present."""
+        ss = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleS"]
+        required = [
+            "TotalGrossSalary", "AllwncExtentExemptUs10", "NetSalary",
+            "DeductionUS16", "DeductionUnderSection16ia",
+            "EntertainmntalwncUs16ii", "ProfessionalTaxUs16iii",
+            "TotIncUnderHeadSalaries",
+        ]
+        for field in required:
+            assert field in ss, f"Missing ScheduleS field: {field}"
+
+    def test_no_old_structure(self, filing):
+        """Old non-schema fields must not be present."""
+        ss = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleS"]
+        assert "DeductionUnderSection16" not in ss
+        assert "IncomeFromSalary" not in ss
+
+
+class TestScheduleVDASchema:
+    """ScheduleVDA must use TotIncCapGain and correct entry fields."""
+
+    @pytest.fixture
+    def filing(self):
+        f = _make_comprehensive_filing()
+        return compare_regimes(f)
+
+    def test_has_tot_inc_cap_gain(self, filing):
+        """TotIncCapGain is the required field (not TotalVDAIncome)."""
+        vda = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleVDA"]
+        assert "TotIncCapGain" in vda
+        assert "TotalVDAIncome" not in vda
+        assert "TaxOnVDA" not in vda
+
+    def test_entry_fields_match_schema(self, filing):
+        """VDA entry must use schema field names."""
+        vda = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleVDA"]
+        entry = vda["ScheduleVDADtls"][0]
+        required = [
+            "DateofAcquisition", "DateofTransfer", "HeadUndIncTaxed",
+            "AcquisitionCost", "ConsidReceived", "IncomeFromVDA",
+        ]
+        for field in required:
+            assert field in entry, f"Missing VDA entry field: {field}"
+        # Old fields must not be present
+        assert "SlNo" not in entry
+        assert "ConsiderationReceived" not in entry
+        assert "CostOfAcquisition" not in entry
+
+
+class TestScheduleTR1Schema:
+    """ScheduleTR1 must have TaxReliefOutsideIndiaNotDTAA."""
+
+    @pytest.fixture
+    def filing(self):
+        f = _make_comprehensive_filing()
+        return compare_regimes(f)
+
+    def test_has_not_dtaa_field(self, filing):
+        """TaxReliefOutsideIndiaNotDTAA is required (not Section91)."""
+        tr = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleTR1"]
+        assert "TaxReliefOutsideIndiaNotDTAA" in tr
+        assert "TaxReliefOutsideIndiaSection91" not in tr
+
+
+class TestScheduleVIASchema:
+    """ScheduleVIA DeductUndChapVIA must always have Section80D/80G/80GGA."""
+
+    def test_new_regime_has_required_sections(self):
+        """Even under new regime, Section80D/80G/80GGA must be present."""
+        filing = TaxFiling(user_id=1, assessment_year="2026-27")
+        filing.salary = SalaryIncome(gross_salary=1500000, tds_deducted=150000)
+        filing.recommended_regime = TaxRegime.NEW
+        filing = compare_regimes(filing)
+        via = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleVIA"]
+        deduct = via["DeductUndChapVIA"]
+        assert "Section80D" in deduct
+        assert "Section80G" in deduct
+        assert "Section80GGA" in deduct
+
+    def test_old_regime_has_required_sections(self):
+        """Old regime should also have all required fields."""
+        filing = TaxFiling(user_id=1, assessment_year="2026-27")
+        filing.salary = SalaryIncome(gross_salary=1500000, tds_deducted=150000)
+        filing.recommended_regime = TaxRegime.OLD
+        filing = compare_regimes(filing)
+        via = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleVIA"]
+        deduct = via["DeductUndChapVIA"]
+        assert "Section80D" in deduct
+        assert "Section80G" in deduct
+        assert "Section80GGA" in deduct
+        assert "TotalChapVIADeductions" in deduct
