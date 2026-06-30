@@ -1130,6 +1130,8 @@ SECTION_FIELD_MAP: dict[str, dict] = {
     "salary": {
         "model_path": "salary",
         "fields": [
+            "employer_name", "employer_tan",
+            "employer_address", "employer_city", "employer_state", "employer_pin_code",
             "gross_salary", "perquisites", "profits_in_lieu",
             "hra_exemption", "lta_exemption", "other_exemptions",
             "standard_deduction", "professional_tax",

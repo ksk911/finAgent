@@ -1557,6 +1557,16 @@ def _apply_manual_input(filing, input_type: str, values: dict) -> None:
             filing.salary.tds_deducted = float(values["tds_deducted"])
         if "employer_name" in values:
             filing.salary.employer_name = str(values["employer_name"])
+        if "employer_tan" in values:
+            filing.salary.employer_tan = str(values["employer_tan"])
+        if "employer_address" in values:
+            filing.salary.employer_address = str(values["employer_address"])
+        if "employer_city" in values:
+            filing.salary.employer_city = str(values["employer_city"])
+        if "employer_state" in values:
+            filing.salary.employer_state = str(values["employer_state"])
+        if "employer_pin_code" in values:
+            filing.salary.employer_pin_code = str(values["employer_pin_code"])
 
     elif input_type == "crypto":
         if "sale_value" in values:

@@ -588,6 +588,14 @@ async def tax_manual_input(ay: str, request_body: dict, user_id: int = Depends(r
         filing.salary.employer_name = str(request_body["employer_name"])
     if "employer_tan" in request_body:
         filing.salary.employer_tan = str(request_body["employer_tan"])
+    if "employer_address" in request_body:
+        filing.salary.employer_address = str(request_body["employer_address"])
+    if "employer_city" in request_body:
+        filing.salary.employer_city = str(request_body["employer_city"])
+    if "employer_state" in request_body:
+        filing.salary.employer_state = str(request_body["employer_state"])
+    if "employer_pin_code" in request_body:
+        filing.salary.employer_pin_code = str(request_body["employer_pin_code"])
     if "gross_salary" in request_body:
         filing.salary.gross_salary = float(request_body["gross_salary"])
     if "perquisites" in request_body:

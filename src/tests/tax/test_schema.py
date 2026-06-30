@@ -26,10 +26,11 @@ def test_editable_sections_point_at_existing_tool():
 
 def test_known_gaps_flagged_not_editable():
     by_id = {s["section"]: s for s in S.describe_schema()["sections"]}
-    # salary + tds are sourced from docs/AIS today — honestly flagged
-    for sec in ("salary", "tds"):
-        assert by_id[sec]["editable"] is False
-        assert by_id[sec]["how_to_edit"].get("note")
+    # tds is sourced from docs/AIS today — honestly flagged as not editable
+    assert by_id["tds"]["editable"] is False
+    assert by_id["tds"]["how_to_edit"].get("note")
+    # salary is now editable via tax_update_filing
+    assert by_id["salary"]["editable"] is True
 
 
 def test_current_values_surface_from_filing():
