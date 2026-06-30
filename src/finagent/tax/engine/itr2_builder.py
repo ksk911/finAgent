@@ -99,7 +99,10 @@ def build_itr2_json(filing: TaxFiling) -> dict:
     if (filing.capital_gains.fno_profit != 0
             or filing.capital_gains.fno_turnover > 0
             or filing.freelance_income.gross_receipts > 0):
-        itr2["ScheduleBP"] = _build_schedule_bp(filing)
+        # Note: ScheduleBP is NOT part of ITR-2 schema. If user has business income,
+        # they need ITR-3. F&O profit is reported within ScheduleCGFor23 for ITR-2.
+        # We intentionally do NOT include ScheduleBP.
+        pass
 
     if filing.crypto_income.sale_value > 0:
         itr2["ScheduleVDA"] = _build_schedule_vda(filing)
@@ -188,7 +191,6 @@ def _build_part_a_gen1(filing: TaxFiling, regime: TaxRegime) -> dict:
             },
             "SecondaryAdd": "N",
             "Status": "I",  # Individual
-            "EmployerCategory": _employer_category(filing),
         },
         "FilingStatus": {
             "ReturnFileSec": 11,  # Section 139(1) — on or before due date

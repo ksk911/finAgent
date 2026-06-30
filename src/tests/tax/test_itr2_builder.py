@@ -141,12 +141,9 @@ class TestITR2BuilderStructure:
             "Form_ITR2",
             "PartA_GEN1",
             "ScheduleS",
-            "ScheduleHP",
             "ScheduleCGFor23",
             "Schedule112A",
             "ScheduleOS",
-            "ScheduleBP",
-            "ScheduleVDA",
             "ScheduleVIA",
             "ScheduleCYLA",
             "ScheduleBFLA",
@@ -160,6 +157,10 @@ class TestITR2BuilderStructure:
         ]
         for key in required_keys:
             assert key in itr2, f"Missing schedule: {key}"
+
+        # Conditional schedules present because comprehensive filing has this data
+        assert "ScheduleHP" in itr2  # has house properties
+        assert "ScheduleVDA" in itr2  # has crypto
 
     def test_creation_info(self, filing):
         """CreationInfo should have software version."""
@@ -266,30 +267,18 @@ class TestScheduleVDA:
 
 
 class TestScheduleBP:
-    """Test business/professional income schedule."""
+    """ScheduleBP is NOT part of ITR-2 schema (ITR-2 is for non-business income).
+    F&O and freelance users need ITR-3. Verify it's not included."""
 
     @pytest.fixture
     def filing(self):
         f = _make_comprehensive_filing()
         return compare_regimes(f)
 
-    def test_fno_included(self, filing):
-        """F&O profit should appear in ScheduleBP."""
-        bp = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleBP"]
-        assert bp["ProfitFromFnO"]["NetProfit"] == 150000
-        assert bp["ProfitFromFnO"]["Turnover"] == 8000000
-
-    def test_freelance_44ada(self, filing):
-        """Freelance under 44ADA should appear."""
-        bp = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleBP"]
-        assert len(bp["NatOfBus44ADA"]) == 1
-        assert bp["NatOfBus44ADA"][0]["GrossReceipts"] == 600000
-        assert bp["NatOfBus44ADA"][0]["ProfitUs44ADA"] == 300000
-
-    def test_no_audit_for_low_turnover(self, filing):
-        """₹80L turnover should not require audit."""
-        bp = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleBP"]
-        assert bp["AuditRequired44AB"] == "N"
+    def test_schedule_bp_not_in_itr2(self, filing):
+        """ScheduleBP must not appear in ITR-2 output."""
+        itr2 = build_itr2_json(filing)["ITR"]["ITR2"]
+        assert "ScheduleBP" not in itr2
 
 
 class TestScheduleOS:
@@ -464,10 +453,9 @@ class TestPersonalInfoSchema:
         assert pi["Status"] in ("I", "H")
 
     def test_employer_category_not_in_personal_info(self, filing):
-        """EmployerCategory is present for internal use (portal tolerates extra fields)."""
+        """EmployerCategory is NOT a valid PersonalInfo field in ITR-2 schema."""
         pi = build_itr2_json(filing)["ITR"]["ITR2"]["PartA_GEN1"]["PersonalInfo"]
-        # EmployerCategory is kept for compatibility; portal doesn't reject it
-        assert "EmployerCategory" in pi
+        assert "EmployerCategory" not in pi
 
 
 class TestPartBTISchema:
