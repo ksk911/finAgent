@@ -68,9 +68,9 @@ def test_empty_inputs_yield_empty_filing():
 
 class _FakeForm16Result:
     """Minimal Form16Result stand-in — duck-typed, no connector import."""
-    def __init__(self, gross, confidence):
+    def __init__(self, gross, confidence, employer_tan="AAAA0000A"):
         from finagent.models.tax import SalaryIncome, Deductions
-        self.salary = SalaryIncome(gross_salary=gross)
+        self.salary = SalaryIncome(gross_salary=gross, employer_tan=employer_tan)
         self.deductions = Deductions(ppf_contribution=50_000)
         self.confidence = confidence
 

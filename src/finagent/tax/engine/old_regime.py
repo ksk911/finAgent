@@ -56,10 +56,12 @@ def compute(filing: TaxFiling, slabs: dict) -> TaxComputation:
     exemptions = salary.hra_exemption + salary.lta_exemption + salary.other_exemptions
 
     # Section 16: Standard deduction + professional tax + entertainment allowance
-    standard_deduction = (
-        salary.standard_deduction
-        if salary.standard_deduction > 0
-        else slabs["standard_deduction"]
+    # Old regime statutory limit is ₹50K (AY 2026-27). The Form 16 parser may store
+    # ₹75K if the employer used new regime for TDS — cap it to the old regime limit.
+    old_regime_std_ded_limit = slabs["standard_deduction"]  # 50000
+    standard_deduction = min(
+        salary.standard_deduction if salary.standard_deduction > 0 else old_regime_std_ded_limit,
+        old_regime_std_ded_limit,
     )
     section_16 = standard_deduction + salary.professional_tax + salary.entertainment_allowance
 

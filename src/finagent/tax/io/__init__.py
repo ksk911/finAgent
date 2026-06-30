@@ -127,15 +127,20 @@ def apply_form16(filing: TaxFiling, form16_results) -> TaxFiling:
     protected = set(filing.user_overridden_sections) | set(filing.section_confirmations.keys())
 
     if "salary" not in protected:
-        # Merge incoming employer records — dedup by TAN or employer_name
-        existing = {
-            (s.employer_tan or s.employer_name): s
+        # Merge incoming employer records — dedup by TAN or employer_name.
+        # When multiple results share the same key (re-parses of the same doc),
+        # keep the highest-confidence version.
+        existing: dict[str, tuple[float, object]] = {
+            (s.employer_tan or s.employer_name): (0.0, s)
             for s in filing.employer_salaries
         }
         for r in results:
             key = r.salary.employer_tan or r.salary.employer_name or str(len(existing))
-            existing[key] = r.salary  # new upload overwrites same employer
-        filing.employer_salaries = list(existing.values())
+            conf = getattr(r, "confidence", 0.0)
+            prev_conf = existing.get(key, (-1.0, None))[0]
+            if conf >= prev_conf:
+                existing[key] = (conf, r.salary)
+        filing.employer_salaries = [v[1] for v in existing.values()]
         filing.salary = _aggregate_salary(filing.employer_salaries)
 
     if "deductions" not in protected:
