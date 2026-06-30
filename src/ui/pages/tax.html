@@ -202,9 +202,18 @@
           <div class="card-body mt-5 pt-5 border-t">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label class="tax-label">Full Name (as per PAN)</label>
-                <input id="pi-name" type="text" class="tax-input">
-                <p id="pi-name-error" class="hidden text-xs text-red-600 mt-1 font-medium">Name is required</p>
+                <label class="tax-label">First Name (as per PAN)</label>
+                <input id="pi-first-name" type="text" class="tax-input">
+                <p id="pi-first-name-error" class="hidden text-xs text-red-600 mt-1 font-medium">First name is required</p>
+              </div>
+              <div>
+                <label class="tax-label">Middle Name</label>
+                <input id="pi-middle-name" type="text" class="tax-input" placeholder="Optional">
+              </div>
+              <div>
+                <label class="tax-label">Last Name / Surname (as per PAN)</label>
+                <input id="pi-last-name" type="text" class="tax-input">
+                <p id="pi-last-name-error" class="hidden text-xs text-red-600 mt-1 font-medium">Last name is required</p>
               </div>
               <div>
                 <label class="tax-label">PAN Number</label>

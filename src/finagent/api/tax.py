@@ -889,6 +889,12 @@ async def tax_personal_info_save(ay: str, request_body: dict, user_id: int = Dep
     pi = filing.personal_info
     if "name" in request_body:
         pi.name = str(request_body["name"])
+    if "first_name" in request_body:
+        pi.first_name = str(request_body["first_name"])
+    if "middle_name" in request_body:
+        pi.middle_name = str(request_body["middle_name"])
+    if "last_name" in request_body:
+        pi.last_name = str(request_body["last_name"])
     if "pan" in request_body:
         pi.pan = str(request_body["pan"])
     if "aadhaar" in request_body:

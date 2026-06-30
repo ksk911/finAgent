@@ -394,9 +394,18 @@ async function prefillPersonalInfo() {
     if (piRes.ok) {
       const piData = await piRes.json();
       const pi = piData.personal_info;
-      if (pi && (pi.pan || pi.name)) {
+      if (pi && (pi.pan || pi.name || pi.first_name)) {
         // Filing has saved personal info — use it
-        if (pi.name) _setIfEmpty('pi-name', pi.name);
+        if (pi.first_name) _setIfEmpty('pi-first-name', pi.first_name);
+        if (pi.middle_name) _setIfEmpty('pi-middle-name', pi.middle_name);
+        if (pi.last_name) _setIfEmpty('pi-last-name', pi.last_name);
+        // Legacy: if only name is set (no first/last), split it
+        if (!pi.first_name && pi.name) {
+          const parts = pi.name.trim().split(/\s+/);
+          _setIfEmpty('pi-first-name', parts[0] || '');
+          if (parts.length > 2) _setIfEmpty('pi-middle-name', parts[1] || '');
+          _setIfEmpty('pi-last-name', parts.length > 1 ? parts[parts.length - 1] : '');
+        }
         if (pi.pan) _setIfEmpty('pi-pan', pi.pan);
         if (pi.aadhaar) {
           const a = pi.aadhaar.replace(/[^0-9]/g, '');
@@ -454,7 +463,13 @@ async function prefillPersonalInfo() {
       if (aisEntry) {
         const aisData = aisEntry.ais_data || aisEntry;
         // AIS name/PAN override any previously filled value (e.g. from Form 16 upload)
-        if (aisData.name) { const el = $('pi-name'); if (el) el.value = aisData.name; }
+        if (aisData.name) {
+          // AIS gives full name — split into first/last for the separate fields
+          const parts = aisData.name.trim().split(/\s+/);
+          const fnEl = $('pi-first-name'); if (fnEl) fnEl.value = parts[0] || '';
+          if (parts.length > 2) { const mnEl = $('pi-middle-name'); if (mnEl) mnEl.value = parts[1] || ''; }
+          const lnEl = $('pi-last-name'); if (lnEl) lnEl.value = parts.length > 1 ? parts[parts.length - 1] : '';
+        }
         if (aisData.pan) { const el = $('pi-pan'); if (el) el.value = aisData.pan.toUpperCase(); }
         if (aisData.aadhaar) _setAadhaarHint(aisData.aadhaar);
         if (aisData.mobile) _setIfEmpty('pi-mobile', aisData.mobile);
@@ -487,7 +502,12 @@ async function prefillPersonalInfo() {
         const address = pi.employee_address ||
           (entry.part_a && entry.part_a.employee && entry.part_a.employee.address) || '';
 
-        if (name) _setIfEmpty('pi-name', name);
+        if (name) {
+          const parts = name.trim().split(/\s+/);
+          _setIfEmpty('pi-first-name', parts[0] || '');
+          if (parts.length > 2) _setIfEmpty('pi-middle-name', parts[1] || '');
+          _setIfEmpty('pi-last-name', parts.length > 1 ? parts[parts.length - 1] : '');
+        }
         if (pan) _setIfEmpty('pi-pan', pan.toUpperCase());
         if (address) { _setIfEmpty('pi-address', address); _applyAddressParsing(address); }
       }
@@ -1752,7 +1772,8 @@ function _setCardAutoFilled(cardId) {
 // Show confirm button when user manually fills any field in a card
 function _showConfirmIfCardHasData(fieldId) {
   const fieldToCard = {
-    'pi-name': 'identity', 'pi-pan': 'identity', 'pi-aadhaar': 'identity', 'pi-dob': 'identity',
+    'pi-first-name': 'identity', 'pi-middle-name': 'identity', 'pi-last-name': 'identity',
+    'pi-pan': 'identity', 'pi-aadhaar': 'identity', 'pi-dob': 'identity',
     'pi-address': 'address', 'pi-city': 'address', 'pi-pin': 'address',
     'pi-state': 'address', 'pi-mobile': 'address', 'pi-email': 'address',
     'pi-bank-name': 'bank', 'pi-bank-acct': 'bank', 'pi-bank-ifsc': 'bank', 'pi-bank-type': 'bank',
@@ -1764,7 +1785,7 @@ function _showConfirmIfCardHasData(fieldId) {
   if (badge && badge.textContent.trim().toLowerCase() === 'confirmed') return;
   // Check if any field in this card has a value
   const cardFields = {
-    identity: ['pi-name', 'pi-pan', 'pi-aadhaar', 'pi-dob'],
+    identity: ['pi-first-name', 'pi-last-name', 'pi-pan', 'pi-aadhaar', 'pi-dob'],
     address: ['pi-address', 'pi-city', 'pi-pin', 'pi-state', 'pi-mobile', 'pi-email'],
     bank: ['pi-bank-name', 'pi-bank-acct', 'pi-bank-ifsc'],
   };
@@ -1956,7 +1977,8 @@ async function saveAllInputs() {
 async function savePersonalInfo() {
   const piBody = {};
   const piFields = {
-    name: 'pi-name', pan: 'pi-pan', aadhaar: 'pi-aadhaar',
+    first_name: 'pi-first-name', middle_name: 'pi-middle-name', last_name: 'pi-last-name',
+    pan: 'pi-pan', aadhaar: 'pi-aadhaar',
     dob: 'pi-dob', mobile: 'pi-mobile', email: 'pi-email',
     address: 'pi-address', city: 'pi-city', state: 'pi-state',
     pin_code: 'pi-pin', bank_name: 'pi-bank-name',
@@ -1974,6 +1996,12 @@ async function savePersonalInfo() {
       }
     }
   }
+  // Compose legacy name field for backward compat
+  const fn = piBody.first_name || '';
+  const mn = piBody.middle_name || '';
+  const ln = piBody.last_name || '';
+  piBody.name = [fn, mn, ln].filter(Boolean).join(' ');
+
   // Bank type from select
   const bankType = $('pi-bank-type');
   if (bankType && bankType.value) piBody.bank_type = bankType.value.toLowerCase();
@@ -1994,7 +2022,7 @@ function _schedulePersonalInfoSave() {
   _piSaveTimer = setTimeout(() => {
     // Only save if all fields with values pass validation
     const allIds = [
-      'pi-name', 'pi-pan', 'pi-aadhaar', 'pi-dob', 'pi-mobile', 'pi-email',
+      'pi-first-name', 'pi-last-name', 'pi-pan', 'pi-aadhaar', 'pi-dob', 'pi-mobile', 'pi-email',
       'pi-address', 'pi-city', 'pi-state', 'pi-pin',
       'pi-bank-name', 'pi-bank-acct', 'pi-bank-ifsc',
     ];
@@ -2005,7 +2033,7 @@ function _schedulePersonalInfoSave() {
 
 function initPersonalInfoAutoSave() {
   const ids = [
-    'pi-name', 'pi-pan', 'pi-aadhaar', 'pi-dob', 'pi-mobile', 'pi-email',
+    'pi-first-name', 'pi-last-name', 'pi-pan', 'pi-aadhaar', 'pi-dob', 'pi-mobile', 'pi-email',
     'pi-address', 'pi-city', 'pi-state', 'pi-pin',
     'pi-bank-name', 'pi-bank-acct', 'pi-bank-ifsc', 'pi-bank-type',
   ];
@@ -2097,10 +2125,12 @@ function _validateField(id) {
   const val = el.value.trim();
 
   switch (id) {
-    case 'pi-name':
-      const nameValid = val.length >= 2;
+    case 'pi-first-name':
+    case 'pi-last-name': {
+      const nameValid = val.length >= 1;
       _showError(id, val.length > 0 && !nameValid);
       return nameValid || val.length === 0;
+    }
 
     case 'pi-pan': {
       if (!val) { _showError(id, false); return true; }
@@ -2186,13 +2216,13 @@ function _validateField(id) {
 
 function _validateCard(cardId) {
   const cardFields = {
-    identity: ['pi-name', 'pi-pan', 'pi-aadhaar', 'pi-dob'],
+    identity: ['pi-first-name', 'pi-last-name', 'pi-pan', 'pi-aadhaar', 'pi-dob'],
     address: ['pi-address', 'pi-city', 'pi-pin', 'pi-state', 'pi-mobile', 'pi-email'],
     bank: ['pi-bank-name', 'pi-bank-acct', 'pi-bank-ifsc'],
   };
   // Fields that must not be empty when confirming a card
   const requiredFields = {
-    identity: ['pi-name', 'pi-pan', 'pi-aadhaar', 'pi-dob'],
+    identity: ['pi-first-name', 'pi-last-name', 'pi-pan', 'pi-aadhaar', 'pi-dob'],
     address: ['pi-address', 'pi-city', 'pi-pin', 'pi-state', 'pi-mobile', 'pi-email'],
     bank: ['pi-bank-name', 'pi-bank-acct', 'pi-bank-ifsc'],
   };

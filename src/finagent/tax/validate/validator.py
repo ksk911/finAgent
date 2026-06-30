@@ -93,7 +93,12 @@ def _validate_personal_info(
     pi = filing.personal_info
 
     # Name
-    if not pi.name or len(pi.name.strip()) < 2:
+    if pi.first_name or pi.last_name:
+        if not pi.first_name or len(pi.first_name.strip()) < 1:
+            errors.append("First name is required.")
+        if not pi.last_name or len(pi.last_name.strip()) < 1:
+            errors.append("Last name / surname is required.")
+    elif not pi.name or len(pi.name.strip()) < 2:
         errors.append("Name is required (at least 2 characters).")
 
     # PAN

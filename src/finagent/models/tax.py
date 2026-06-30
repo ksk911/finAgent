@@ -648,7 +648,10 @@ class TaxComputation(BaseModel):
 class PersonalInfo(BaseModel):
     """Taxpayer personal details needed for ITR filing."""
 
-    name: str = ""
+    name: str = ""  # Full name (legacy / display)
+    first_name: str = ""
+    middle_name: str = ""
+    last_name: str = ""
     pan: str = ""
     aadhaar: str = ""
     dob: str = ""  # YYYY-MM-DD (ISO format for storage)

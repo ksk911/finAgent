@@ -47,9 +47,16 @@ from finagent.models.tax import (
 def build_itr2_json(filing: TaxFiling) -> dict:
     """Build ITR-2 JSON from a computed TaxFiling.
 
+    PRECONDITION: This function must only be called after the filing passes
+    validate_filing() from finagent.tax.validate. The service layer
+    (generate_itr) enforces this gate. Calling this directly with incomplete
+    personal info will produce invalid output — the validator catches missing
+    PAN, Aadhaar, name, DOB, address, and bank details before we get here.
+
     Args:
         filing: A TaxFiling that has been processed by compare_regimes()
-                with both regime computations available.
+                with both regime computations available, and has passed
+                validate_filing() without errors.
 
     Returns:
         Dictionary matching the official ITR-2 JSON schema (root: ITR.ITR2).
@@ -118,10 +125,12 @@ def _build_creation_info() -> dict:
 
 def _build_form_itr2(filing: TaxFiling) -> dict:
     """Form_ITR2 — form identification header."""
+    # Extract AY start year from assessment_year (e.g. "2026-27" → "2026")
+    ay = filing.assessment_year.split("-")[0] if filing.assessment_year else "2026"
     return {
         "FormName": "ITR-2",
         "Description": "For Individuals and HUFs not having income from profits and gains of business or profession",
-        "AssessmentYear": "2026",
+        "AssessmentYear": ay,
         "SchemaVer": "Ver1.0",
         "FormVer": "Ver1.0",
     }
@@ -136,11 +145,16 @@ def _build_part_a_gen1(filing: TaxFiling, regime: TaxRegime) -> dict:
     """PartA_GEN1 — personal details and filing status."""
     pi = filing.personal_info
 
-    # Split name into first/middle/last (best effort)
-    name_parts = pi.name.strip().split() if pi.name.strip() else [" "]
-    first_name = name_parts[0] if name_parts else " "
-    middle_name = name_parts[1] if len(name_parts) > 2 else ""
-    last_name = name_parts[-1] if len(name_parts) > 1 else " "
+    # Use explicit name fields; fall back to splitting full name if not provided
+    if pi.first_name or pi.last_name:
+        first_name = pi.first_name or " "
+        middle_name = pi.middle_name or ""
+        last_name = pi.last_name or " "
+    else:
+        name_parts = pi.name.strip().split() if pi.name.strip() else [" "]
+        first_name = name_parts[0] if name_parts else " "
+        middle_name = name_parts[1] if len(name_parts) > 2 else ""
+        last_name = name_parts[-1] if len(name_parts) > 1 else " "
 
     return {
         "PersonalInfo": {
