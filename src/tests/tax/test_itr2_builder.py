@@ -393,15 +393,14 @@ class TestEdgeCases:
         result = build_itr2_json(filing)
         assert "ITR2" in result["ITR"]
 
-    def test_no_crypto_produces_empty_vda(self):
-        """If no crypto, ScheduleVDA should be empty."""
+    def test_no_crypto_produces_no_vda(self):
+        """If no crypto, ScheduleVDA should not be present."""
         filing = TaxFiling(user_id=1, assessment_year="2026-27")
         filing.salary = SalaryIncome(gross_salary=1500000, tds_deducted=150000)
         filing.capital_gains = CapitalGains(equity_stcg=50000)
         filing = compare_regimes(filing)
-        vda = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleVDA"]
-        assert vda["TotIncCapGain"] == 0
-        assert len(vda["ScheduleVDADtls"]) == 0
+        itr2 = build_itr2_json(filing)["ITR"]["ITR2"]
+        assert "ScheduleVDA" not in itr2
 
 
 # ===========================================================================
@@ -851,16 +850,28 @@ class TestScheduleVDASchema:
 class TestScheduleTR1Schema:
     """ScheduleTR1 must have TaxReliefOutsideIndiaNotDTAA."""
 
-    @pytest.fixture
-    def filing(self):
-        f = _make_comprehensive_filing()
-        return compare_regimes(f)
-
-    def test_has_not_dtaa_field(self, filing):
+    def test_has_not_dtaa_field(self):
         """TaxReliefOutsideIndiaNotDTAA is required (not Section91)."""
+        from finagent.models.tax import ForeignAssets, ForeignBankAccount
+        filing = TaxFiling(user_id=1, assessment_year="2026-27")
+        filing.salary = SalaryIncome(gross_salary=1500000, tds_deducted=150000)
+        filing.foreign_assets = ForeignAssets(bank_accounts=[
+            ForeignBankAccount(country_name="US", country_code="US",
+                               institution_name="Bank of America",
+                               account_number="123456", peak_balance=100000,
+                               closing_balance=80000)
+        ])
+        filing = compare_regimes(filing)
         tr = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleTR1"]
         assert "TaxReliefOutsideIndiaNotDTAA" in tr
         assert "TaxReliefOutsideIndiaSection91" not in tr
+
+    def test_not_present_without_foreign_assets(self):
+        """ScheduleTR1 is omitted when there are no foreign assets."""
+        filing = TaxFiling(user_id=1, assessment_year="2026-27")
+        filing.salary = SalaryIncome(gross_salary=1500000, tds_deducted=150000)
+        filing = compare_regimes(filing)
+        assert "ScheduleTR1" not in build_itr2_json(filing)["ITR"]["ITR2"]
 
 
 class TestScheduleVIASchema:

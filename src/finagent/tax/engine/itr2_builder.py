@@ -77,18 +77,13 @@ def build_itr2_json(filing: TaxFiling) -> dict:
         "Form_ITR2": _build_form_itr2(filing),
         "PartA_GEN1": _build_part_a_gen1(filing, regime),
         "ScheduleS": _build_schedule_s(filing, regime),
-        "ScheduleHP": _build_schedule_hp(filing),
         "ScheduleCGFor23": _build_schedule_cg(filing, regime),
         "Schedule112A": _build_schedule_112a(filing),
         "ScheduleOS": _build_schedule_os(filing),
-        "ScheduleBP": _build_schedule_bp(filing),
-        "ScheduleVDA": _build_schedule_vda(filing),
         "ScheduleVIA": _build_schedule_via(filing, regime),
         "ScheduleCYLA": _build_schedule_cyla(filing, computation),
         "ScheduleBFLA": _build_schedule_bfla(filing, computation),
         "ScheduleSI": _build_schedule_si(filing, computation),
-        "ScheduleTR1": _build_schedule_tr(filing),
-        "ScheduleFA": _build_schedule_fa(filing),
         "PartB-TI": _build_part_b_ti(filing, computation, regime),
         "PartB_TTI": _build_part_b_tti(filing, computation),
         "ScheduleTDS1": _build_schedule_tds1(filing),
@@ -97,7 +92,21 @@ def build_itr2_json(filing: TaxFiling) -> dict:
         "Verification": _build_verification(filing),
     }
 
-    # Optional schedules — only include when there is data
+    # Optional schedules — only include when there is relevant data
+    if filing.house_property.properties:
+        itr2["ScheduleHP"] = _build_schedule_hp(filing)
+
+    if (filing.capital_gains.fno_profit != 0
+            or filing.capital_gains.fno_turnover > 0
+            or filing.freelance_income.gross_receipts > 0):
+        itr2["ScheduleBP"] = _build_schedule_bp(filing)
+
+    if filing.crypto_income.sale_value > 0:
+        itr2["ScheduleVDA"] = _build_schedule_vda(filing)
+
+    if filing.foreign_assets.has_any_assets:
+        itr2["ScheduleFA"] = _build_schedule_fa(filing)
+        itr2["ScheduleTR1"] = _build_schedule_tr(filing)
     fsi = _build_schedule_fsi(filing)
     if fsi is not None:
         itr2["ScheduleFSI"] = fsi
