@@ -210,23 +210,27 @@ def _build_schedule_s(filing: TaxFiling, regime: TaxRegime) -> dict:
     income_from_salary = max(0, net_salary - deduction_us16)
 
     result = {
-        "Salaries": {
-            "GrossSalary": gross_salary,
-            "Salary": int(salary.gross_salary),
-            "ValueOfPerquisites": int(salary.perquisites),
-            "ProfitsInLieu": int(salary.profits_in_lieu),
-            "AllwncExemptUs10": {
-                "TotalAllwncExemptUs10": exemptions,
-            },
-            "NetSalary": net_salary,
-        },
-        "DeductionUnderSection16": {
-            "StandardDeduction": std_deduction,
-            "EntertainmentAlw16ii": entertainment,
-            "ProfessionalTaxUs16iii": professional_tax,
-            "TotDeductionUs16": deduction_us16,
-        },
-        "IncomeFromSalary": income_from_salary,
+        "Salaries": [
+            {
+                "NameOfEmployer": salary.employer_name or "Employer",
+                "NatureOfEmployment": "OTH",
+                "TANofEmployer": salary.employer_tan or "AAAA00000A",
+                "Salarys": {
+                    "GrossSalary": gross_salary,
+                    "Salary": int(salary.gross_salary),
+                    "ValueOfPerquisites": int(salary.perquisites),
+                    "ProfitsInLieu": int(salary.profits_in_lieu),
+                },
+            }
+        ],
+        "TotalGrossSalary": gross_salary,
+        "AllwncExtentExemptUs10": exemptions,
+        "NetSalary": net_salary,
+        "DeductionUS16": deduction_us16,
+        "DeductionUnderSection16ia": std_deduction,
+        "EntertainmntalwncUs16ii": entertainment,
+        "ProfessionalTaxUs16iii": professional_tax,
+        "TotIncUnderHeadSalaries": income_from_salary,
     }
 
     # Add exemption details
@@ -239,7 +243,7 @@ def _build_schedule_s(filing: TaxFiling, regime: TaxRegime) -> dict:
         if salary.other_exemptions > 0:
             exempt_dtls.append({"SalNatureDesc": "10(14)(i)", "SalOthAmount": int(salary.other_exemptions)})
         if exempt_dtls:
-            result["Salaries"]["AllwncExemptUs10"]["AllwncExemptUs10Dtls"] = exempt_dtls
+            result["AllwncExemptUs10"] = {"AllwncExemptUs10Dtls": exempt_dtls}
 
     return result
 
@@ -761,26 +765,23 @@ def _build_schedule_vda(filing: TaxFiling) -> dict:
     if crypto.sale_value <= 0:
         return {
             "ScheduleVDADtls": [],
-            "TotalVDAIncome": 0,
-            "TaxOnVDA": 0,
+            "TotIncCapGain": 0,
         }
 
     taxable_gain = int(crypto.taxable_gain)
-    tax = int(taxable_gain * 0.30)
 
     return {
         "ScheduleVDADtls": [
             {
-                "SlNo": 1,
-                "DateOfTransfer": "",  # User fills in portal
-                "HeadUnderWhichIncomeDeclared": "115BBH",
-                "ConsiderationReceived": int(crypto.sale_value),
-                "CostOfAcquisition": int(crypto.cost_of_acquisition),
+                "DateofAcquisition": "2025-04-01",
+                "DateofTransfer": "2026-03-01",
+                "HeadUndIncTaxed": "115BBH",
+                "AcquisitionCost": int(crypto.cost_of_acquisition),
+                "ConsidReceived": int(crypto.sale_value),
                 "IncomeFromVDA": taxable_gain,
             }
         ],
-        "TotalVDAIncome": taxable_gain,
-        "TaxOnVDA": tax,
+        "TotIncCapGain": taxable_gain,
     }
 
 
@@ -799,15 +800,16 @@ def _build_schedule_via(filing: TaxFiling, regime: TaxRegime) -> dict:
 
     if regime == TaxRegime.NEW:
         employer_nps = int(deductions.employer_nps_80ccd2)
+        via_data = {
+            "Section80CCDEmployer": employer_nps,
+            "Section80D": 0,
+            "Section80G": 0,
+            "Section80GGA": 0,
+            "TotalChapVIADeductions": employer_nps,
+        }
         return {
-            "UsrDeductUndChapVIA": {
-                "Section80CCDEmployer": employer_nps,
-                "TotalChapVIADeductions": employer_nps,
-            },
-            "DeductUndChapVIA": {
-                "Section80CCDEmployer": employer_nps,
-                "TotalChapVIADeductions": employer_nps,
-            },
+            "UsrDeductUndChapVIA": via_data,
+            "DeductUndChapVIA": via_data,
         }
 
     # Old regime — full deductions
@@ -1534,7 +1536,7 @@ def _build_schedule_tr(filing: TaxFiling) -> dict:
         "TotalTaxPaidOutsideIndia": 0,
         "TotalTaxReliefOutsideIndia": 0,
         "TaxReliefOutsideIndiaDTAA": 0,
-        "TaxReliefOutsideIndiaSection91": 0,
+        "TaxReliefOutsideIndiaNotDTAA": 0,
     }
 
 

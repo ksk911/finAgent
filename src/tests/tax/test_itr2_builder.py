@@ -183,9 +183,9 @@ class TestScheduleS:
     def test_salary_income_computed(self, filing):
         """ScheduleS should show salary income after deductions."""
         ss = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleS"]
-        assert ss["Salaries"]["GrossSalary"] > 0
-        assert ss["IncomeFromSalary"] > 0
-        assert ss["IncomeFromSalary"] < ss["Salaries"]["GrossSalary"]
+        assert ss["TotalGrossSalary"] > 0
+        assert ss["TotIncUnderHeadSalaries"] > 0
+        assert ss["TotIncUnderHeadSalaries"] < ss["TotalGrossSalary"]
 
 
 class TestScheduleHP:
@@ -251,17 +251,16 @@ class TestScheduleVDA:
         return compare_regimes(f)
 
     def test_crypto_income(self, filing):
-        """Should report crypto gain and 30% tax."""
+        """Should report crypto gain."""
         vda = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleVDA"]
-        assert vda["TotalVDAIncome"] == 300000  # 500000 - 200000
-        assert vda["TaxOnVDA"] == 90000  # 300000 * 0.30
+        assert vda["TotIncCapGain"] == 300000  # 500000 - 200000
 
     def test_crypto_details(self, filing):
         """Should have transaction details."""
         vda = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleVDA"]
         assert len(vda["ScheduleVDADtls"]) == 1
-        assert vda["ScheduleVDADtls"][0]["ConsiderationReceived"] == 500000
-        assert vda["ScheduleVDADtls"][0]["CostOfAcquisition"] == 200000
+        assert vda["ScheduleVDADtls"][0]["ConsidReceived"] == 500000
+        assert vda["ScheduleVDADtls"][0]["AcquisitionCost"] == 200000
 
 
 class TestScheduleBP:
@@ -399,7 +398,7 @@ class TestEdgeCases:
         filing.capital_gains = CapitalGains(equity_stcg=50000)
         filing = compare_regimes(filing)
         vda = build_itr2_json(filing)["ITR"]["ITR2"]["ScheduleVDA"]
-        assert vda["TotalVDAIncome"] == 0
+        assert vda["TotIncCapGain"] == 0
         assert len(vda["ScheduleVDADtls"]) == 0
 
 
