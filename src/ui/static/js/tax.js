@@ -554,6 +554,10 @@ async function prefillIncomeFields() {
     if (filingSal.gross_salary) {
       _setIfEmpty('tax-f-employer-name', filingSal.employer_name || '');
       _setIfEmpty('tax-f-employer-tan', filingSal.employer_tan || '');
+      _setIfEmpty('tax-f-employer-address', filingSal.employer_address || '');
+      _setIfEmpty('tax-f-employer-city', filingSal.employer_city || '');
+      _setIfEmpty('tax-f-employer-state', filingSal.employer_state || '');
+      _setIfEmpty('tax-f-employer-pin', filingSal.employer_pin_code || '');
       _setIfEmpty('tax-f-gross-salary', _fmtInr(filingSal.gross_salary));
       if (filingSal.perquisites) _setIfEmpty('tax-f-perquisites', _fmtInr(filingSal.perquisites));
       if (filingSal.hra_exemption) _setIfEmpty('tax-f-hra-exemption', _fmtInr(filingSal.hra_exemption));
@@ -671,6 +675,10 @@ async function prefillIncomeFields() {
     if (sal) {
       _setIfEmpty('tax-f-employer-name', sal.employer_name || '');
       _setIfEmpty('tax-f-employer-tan', sal.employer_tan || '');
+      _setIfEmpty('tax-f-employer-address', sal.employer_address || '');
+      _setIfEmpty('tax-f-employer-city', sal.employer_city || '');
+      _setIfEmpty('tax-f-employer-state', sal.employer_state || '');
+      _setIfEmpty('tax-f-employer-pin', sal.employer_pin_code || '');
       _setIfEmpty('tax-f-gross-salary', sal.gross_salary ? _fmtInr(sal.gross_salary) : '');
       _setIfEmpty('tax-f-perquisites', sal.perquisites ? _fmtInr(sal.perquisites) : '');
       _setIfEmpty('tax-f-hra-exemption', sal.hra_exemption ? _fmtInr(sal.hra_exemption) : '');
@@ -1904,6 +1912,8 @@ async function saveAllInputs() {
   const fields = {
     // Salary
     employer_name: 'tax-f-employer-name', employer_tan: 'tax-f-employer-tan',
+    employer_address: 'tax-f-employer-address', employer_city: 'tax-f-employer-city',
+    employer_state: 'tax-f-employer-state', employer_pin_code: 'tax-f-employer-pin',
     gross_salary: 'tax-f-gross-salary', perquisites: 'tax-f-perquisites',
     profits_in_lieu: 'tax-f-profits-lieu',
     hra_exemption: 'tax-f-hra-exemption', lta_exemption: 'tax-f-lta-exemption',

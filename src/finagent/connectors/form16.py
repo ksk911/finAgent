@@ -283,6 +283,10 @@ class Form16Connector(Connector):
         return SalaryIncome(
             employer_name=_safe_get(employer, "name", "") or "",
             employer_tan=_safe_get(employer, "tan", "") or "",
+            employer_address=_safe_get(employer, "address", "") or "",
+            employer_city=_safe_get(employer, "city", "") or "",
+            employer_state=_safe_get(employer, "state", "") or "",
+            employer_pin_code=_safe_get(employer, "pin_code", "") or _safe_get(employer, "pincode", "") or "",
             assessment_year=assessment_year,
             gross_salary=gross_salary,
             perquisites=perquisites,

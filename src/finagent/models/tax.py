@@ -85,6 +85,10 @@ class SalaryIncome(BaseModel):
 
     employer_name: str = ""
     employer_tan: str = ""
+    employer_address: str = ""  # Full address from Form 16 Part A
+    employer_city: str = ""
+    employer_state: str = ""
+    employer_pin_code: str = ""
     assessment_year: str = ""
     gross_salary: float = 0  # Section 17(1)
     perquisites: float = 0  # Section 17(2)

@@ -232,10 +232,10 @@ def _build_schedule_s(filing: TaxFiling, regime: TaxRegime) -> dict:
                 "NatureOfEmployment": "OTH",
                 "TANofEmployer": salary.employer_tan or "AAAA00000A",
                 "AddressDetail": {
-                    "AddrDetail": salary.employer_name or "Employer",
-                    "CityOrTownOrDistrict": filing.personal_info.city or " ",
-                    "StateCode": _state_code(filing.personal_info.state),
-                    "PinCode": int(filing.personal_info.pin_code) if filing.personal_info.pin_code else 110001,
+                    "AddrDetail": salary.employer_address or salary.employer_name or "Employer",
+                    "CityOrTownOrDistrict": salary.employer_city or _employer_city_from_tan(salary.employer_tan),
+                    "StateCode": _state_code(salary.employer_state) if salary.employer_state else _state_from_tan(salary.employer_tan),
+                    "PinCode": int(salary.employer_pin_code) if salary.employer_pin_code else 110001,
                 },
                 "Salarys": {
                     "GrossSalary": gross_salary,
@@ -1852,3 +1852,47 @@ def _build_nature_of_perquisites(salary) -> dict:
         entries.append({"NatureDesc": "OTH", "OthNatOfInc": "Perquisites", "OthAmount": int(salary.perquisites)})
 
     return {"OthersIncDtls": entries}
+
+
+# TAN prefix → city name (first 3 chars of TAN identify the issuing city)
+_TAN_CITY_MAP = {
+    "DEL": "New Delhi", "MUM": "Mumbai", "BLR": "Bengaluru", "CHE": "Chennai",
+    "HYD": "Hyderabad", "PNE": "Pune", "KOL": "Kolkata", "CAL": "Kolkata",
+    "AHM": "Ahmedabad", "JPR": "Jaipur", "LKN": "Lucknow", "CHN": "Chandigarh",
+    "PTN": "Patna", "BPL": "Bhopal", "NGP": "Nagpur", "SRT": "Surat",
+    "BRD": "Vadodara", "RKT": "Rajkot", "KNP": "Kanpur", "AGR": "Agra",
+    "NSK": "Nashik", "AMR": "Amritsar", "JLD": "Jalandhar",
+    "CMB": "Coimbatore", "TVD": "Thiruvananthapuram", "MRI": "Madurai",
+    "MRT": "Meerut", "SHL": "Shillong", "RCH": "Ranchi",
+    "BBN": "Bhubaneswar", "JBP": "Jabalpur", "JDH": "Jodhpur",
+    "KLP": "Kolhapur", "VPN": "Visakhapatnam", "PTL": "Patiala",
+    "RTK": "Ratnagiri", "ALD": "Allahabad",
+}
+
+# TAN prefix → state code (CBDT numeric)
+_TAN_STATE_MAP = {
+    "DEL": "07", "MUM": "27", "BLR": "29", "CHE": "33", "HYD": "36",
+    "PNE": "27", "KOL": "19", "CAL": "19", "AHM": "24", "JPR": "08",
+    "LKN": "09", "CHN": "04", "PTN": "10", "BPL": "23", "NGP": "27",
+    "SRT": "24", "BRD": "24", "RKT": "24", "KNP": "09", "AGR": "09",
+    "NSK": "27", "AMR": "03", "JLD": "03", "CMB": "33", "TVD": "32",
+    "MRI": "33", "MRT": "09", "SHL": "17", "RCH": "20", "BBN": "21",
+    "JBP": "23", "JDH": "08", "KLP": "27", "VPN": "28", "PTL": "03",
+    "RTK": "27", "ALD": "09",
+}
+
+
+def _employer_city_from_tan(tan: str) -> str:
+    """Derive employer city from TAN prefix (first 3 chars)."""
+    if not tan or len(tan) < 3:
+        return " "
+    prefix = tan[:3].upper()
+    return _TAN_CITY_MAP.get(prefix, " ")
+
+
+def _state_from_tan(tan: str) -> str:
+    """Derive employer state code from TAN prefix."""
+    if not tan or len(tan) < 3:
+        return "09"  # Default UP (most common)
+    prefix = tan[:3].upper()
+    return _TAN_STATE_MAP.get(prefix, "09")

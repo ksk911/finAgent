@@ -203,6 +203,10 @@ def assemble(
                 emp = _SI(
                     employer_name   = src.get("employer_name", ""),
                     employer_tan    = src.get("employer_tan", ""),
+                    employer_address = src.get("employer_address", ""),
+                    employer_city   = src.get("employer_city", ""),
+                    employer_state  = src.get("employer_state", ""),
+                    employer_pin_code = src.get("employer_pin_code", "") or src.get("employer_pincode", ""),
                     gross_salary    = _float("gross_salary"),
                     perquisites     = _float("perquisites"),
                     profits_in_lieu = _float("profits_in_lieu"),
