@@ -1749,16 +1749,16 @@ _SALARY_COMPONENT_MAP = {
     "hra": "4", "house rent allowance": "4",
     "lta": "5", "leave travel allowance": "5", "leave travel concession": "5",
     "children education allowance": "6", "education allowance": "6",
+    "other allowance": "7", "special allowance": "7", "meal allowance": "7",
+    "telephone": "7", "internet": "7", "medical": "7",
     "nps": "8", "employer nps": "8", "pension contribution": "8",
     "annuity": "11", "pension": "11",
     "gratuity": "13",
     "commission": "14", "fees": "14",
     "advance salary": "15",
     "leave encashment": "16",
-    "bonus": "OTH", "special allowance": "OTH", "other allowance": "OTH",
-    "incentive": "OTH", "variable pay": "OTH", "performance bonus": "OTH",
-    "relocation": "OTH", "joining bonus": "OTH", "meal allowance": "OTH",
-    "telephone": "OTH", "internet": "OTH", "medical": "OTH",
+    "bonus": "OTH", "incentive": "OTH", "variable pay": "OTH",
+    "performance bonus": "OTH", "relocation": "OTH", "joining bonus": "OTH",
 }
 
 # Mapping for perquisite component names
@@ -1774,8 +1774,14 @@ _PERQUISITE_COMPONENT_MAP = {
     "gift": "10", "voucher": "10",
     "credit card": "11",
     "club": "12",
-    "esop": "17", "stock option": "17", "rsu": "17", "stock": "17", "espp": "17",
+    "movable asset": "13",
+    "transfer of asset": "14",
+    "other benefit": "15", "amenity": "15",
+    "esop": "16", "stock option deferred": "16",
+    "rsu": "17", "stock option": "17", "stock": "17", "espp": "17",
     "epf employer excess": "18", "superannuation": "18",
+    "pf accretion": "19",
+    "esop not deferred": "21",
 }
 
 
