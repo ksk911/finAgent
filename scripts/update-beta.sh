@@ -31,13 +31,18 @@ alembic upgrade head || echo "⚠️  alembic upgrade failed — check migration
 python ../scripts/install_arth_agent.py arth-test || echo "⚠️  arth-test agent config install failed (non-fatal)"
 # arth-tax agent config is managed by arth-tax repo, not here
 
-# Install/update MCP server systemd services (arth-mcp only, arth-tax-mcp is managed by arth-tax repo)
+# Install/update MCP server systemd services
 if [ -f ../scripts/arth-mcp.service ]; then
     sudo cp ../scripts/arth-mcp.service /etc/systemd/system/
+fi
+if [ -f ../scripts/arth-tax-mcp.service ]; then
+    sudo cp ../scripts/arth-tax-mcp.service /etc/systemd/system/
 fi
 sudo systemctl daemon-reload
 sudo systemctl enable arth-mcp 2>/dev/null || true
 sudo systemctl restart arth-mcp
+sudo systemctl enable arth-tax-mcp 2>/dev/null || true
+sudo systemctl restart arth-tax-mcp
 
 # Kill any stale process holding port 8001 (prevents restart failures)
 sudo fuser -k 8001/tcp 2>/dev/null || true
