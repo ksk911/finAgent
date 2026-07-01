@@ -26,7 +26,7 @@ def _get_dev_user_id() -> int:
 
 def get_user_id(request: Request) -> int | None:
     """Extract user_id from session cookie. Returns None if not logged in."""
-    token = request.cookies.get("session")
+    token = request.cookies.get("session") or request.headers.get("x-session")
     if not token:
         return None
     if _DEV_MODE and token == _DEV_TOKEN:
