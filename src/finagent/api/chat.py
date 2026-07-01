@@ -92,7 +92,7 @@ import os
 # Per-agent ACPManager + ConversationRouter registries (one kiro subprocess per
 # agent). Dashboard chat uses the default agent; the Tax tab passes
 # agent="arth-tax" so it routes to the tax specialist. agent ⊆ allowlist.
-_VALID_AGENTS = ("arth", "arth-test", "arth-tax")
+_VALID_AGENTS = ("arth", "arth-test", "arth-tax", "arth-tax-v2")
 _DEFAULT_AGENT = os.environ.get("ARTH_AGENT_NAME", "arth")
 
 _acp_managers: dict = {}
