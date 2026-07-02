@@ -51,7 +51,8 @@ sudo systemctl restart arth-mcp
 sudo systemctl enable arth-tax-mcp 2>/dev/null || true
 sudo systemctl restart arth-tax-mcp
 
-# Kill any stale process holding port 8001 (prevents restart failures)
+# Kill stale kiro + port 8001 before restart (ensures fresh agent configs)
+sudo pkill -f kiro-cli 2>/dev/null || true
 sudo fuser -k 8001/tcp 2>/dev/null || true
 sudo systemctl restart arth-beta
 echo "Beta updated and restarted ✅"
