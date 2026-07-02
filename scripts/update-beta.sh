@@ -29,7 +29,8 @@ alembic upgrade head || echo "⚠️  alembic upgrade failed — check migration
 
 # Install/update agent configs
 python ../scripts/install_arth_agent.py arth-test || echo "⚠️  arth-test agent config install failed (non-fatal)"
-# arth-tax agent config is managed by arth-tax repo, not here
+python ../scripts/install_arth_agent.py arth-tax || echo "⚠️  arth-tax agent config install failed (non-fatal)"
+# arth-tax-v2 agent config is managed by arth-tax repo (writes to arth-tax-v2.json)
 
 # Install/update MCP server systemd services
 if [ -f ../scripts/arth-mcp.service ]; then
