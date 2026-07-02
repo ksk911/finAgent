@@ -30,7 +30,13 @@ alembic upgrade head || echo "⚠️  alembic upgrade failed — check migration
 # Install/update agent configs
 python ../scripts/install_arth_agent.py arth-test || echo "⚠️  arth-test agent config install failed (non-fatal)"
 python ../scripts/install_arth_agent.py arth-tax || echo "⚠️  arth-tax agent config install failed (non-fatal)"
-# arth-tax-v2 agent config is managed by arth-tax repo (writes to arth-tax-v2.json)
+
+# arth-tax-v2: source files live in arth-tax repo, copy to finAgent agent dir for installer
+if [ -d /home/azureuser/arth-tax/agent ]; then
+    mkdir -p ../agent/arth-tax-v2
+    cp /home/azureuser/arth-tax/agent/* ../agent/arth-tax-v2/
+    python ../scripts/install_arth_agent.py arth-tax-v2 || echo "⚠️  arth-tax-v2 agent config install failed (non-fatal)"
+fi
 
 # Install/update MCP server systemd services
 if [ -f ../scripts/arth-mcp.service ]; then

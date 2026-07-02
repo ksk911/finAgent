@@ -42,7 +42,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-VALID_AGENT_NAMES = ("arth", "arth-test", "arth-tax")
+VALID_AGENT_NAMES = ("arth", "arth-test", "arth-tax", "arth-tax-v2")
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _AGENT_SRC_ROOT = _REPO_ROOT / "agent"
