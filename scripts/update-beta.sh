@@ -34,7 +34,7 @@ python ../scripts/install_arth_agent.py arth-tax || echo "⚠️  arth-tax agent
 # arth-tax-v2: source files live in arth-tax repo, copy to finAgent agent dir for installer
 if [ -d /home/azureuser/arth-tax/agent ]; then
     mkdir -p ../agent/arth-tax-v2
-    cp /home/azureuser/arth-tax/agent/* ../agent/arth-tax-v2/
+    cp -r /home/azureuser/arth-tax/agent/* ../agent/arth-tax-v2/
     python ../scripts/install_arth_agent.py arth-tax-v2 || echo "⚠️  arth-tax-v2 agent config install failed (non-fatal)"
 fi
 
@@ -52,7 +52,8 @@ sudo systemctl enable arth-tax-mcp 2>/dev/null || true
 sudo systemctl restart arth-tax-mcp
 
 # Kill stale kiro + port 8001 before restart (ensures fresh agent configs)
-sudo pkill -f kiro-cli 2>/dev/null || true
 sudo fuser -k 8001/tcp 2>/dev/null || true
-sudo systemctl restart arth-beta
+sudo systemctl stop arth-beta 2>/dev/null || true
+sleep 1
+sudo systemctl start arth-beta
 echo "Beta updated and restarted ✅"
