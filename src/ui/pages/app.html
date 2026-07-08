@@ -2035,35 +2035,55 @@ function parseAndRenderTextWithActions(rawText, container, textEl = null, skipOt
 }
 
 function renderActionComponent(type, data, container) {
-  const renderers = { goal_card: renderGoalCard, comparison_table: renderComparisonTable, profile_card: renderProfileCard, profile_card_saved: renderProfileCardSaved, CITATION: renderCitation, THINKING: renderThinking };
+  const renderers = { goal_card: renderGoalCard, comparison_table: renderComparisonTable, profile_card: renderProfileCard, profile_card_saved: renderProfileCardSaved, CITATION: renderCitation, KB_CITATION: renderKbCitation, THINKING: renderThinking };
   const fn = renderers[type];
   if (fn) fn(data, container);
   else { const el = document.createElement('div'); el.className = 'bg-gray-50 border rounded-2xl p-4 text-xs'; el.innerHTML = `<pre class="whitespace-pre-wrap">${esc(JSON.stringify(data, null, 2))}</pre>`; container.appendChild(el); }
 }
 function renderCitation(data, container) {
   const items = Array.isArray(data) ? data : [data];
+
+  // If a Web Sources button already exists in this message, just add sources to it.
+  const existingUl = container.querySelector('ul[data-web-sources]');
+  if (existingUl) {
+    items.forEach(src => {
+      if (!src.url) return;
+      const li = document.createElement('li');
+      li.className = 'px-4 py-2 text-[11px] text-gray-500 flex items-start gap-2 hover:bg-gray-50';
+      const a = document.createElement('a');
+      a.href = src.url; a.target = '_blank';
+      a.className = 'font-bold text-blue-600 hover:underline leading-snug';
+      a.textContent = src.source || src.url;
+      li.innerHTML = `<span class="mt-0.5 shrink-0">•</span><span></span>`;
+      li.querySelector('span:last-child').appendChild(a);
+      existingUl.appendChild(li);
+    });
+    return;
+  }
+
+  // First citation — create the button and panel.
   const wrapper = document.createElement('div');
   wrapper.className = 'mt-2 inline-block';
 
-  // Small compact pill button
   const btn = document.createElement('button');
   btn.className = 'inline-flex items-center gap-1.5 px-3 py-1 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-full text-[10px] font-bold text-blue-700 transition-colors';
   btn.innerHTML = `🔗 Web Sources <svg class="w-3 h-3 text-blue-400 transition-transform duration-200 ml-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>`;
 
-  // Dropdown panel — hidden by default
   const panel = document.createElement('div');
   panel.className = 'hidden mt-1 bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden w-max max-w-sm';
   const ul = document.createElement('ul');
   ul.className = 'py-1';
+  ul.setAttribute('data-web-sources', '1'); // marker so subsequent citations can find this list
   items.forEach(src => {
+    if (!src.url) return;
     const li = document.createElement('li');
     li.className = 'px-4 py-2 text-[11px] text-gray-500 flex items-start gap-2 hover:bg-gray-50';
     const a = document.createElement('a');
-    a.href = src.url || '#'; a.target = '_blank';
+    a.href = src.url; a.target = '_blank';
     a.className = 'font-bold text-blue-600 hover:underline leading-snug';
-    a.textContent = src.source || src.url || 'Source';
-    li.innerHTML = `<span class="mt-0.5 shrink-0">•</span><span>CITATION: </span>`;
-    li.appendChild(a);
+    a.textContent = src.source || src.url;
+    li.innerHTML = `<span class="mt-0.5 shrink-0">•</span><span></span>`;
+    li.querySelector('span:last-child').appendChild(a);
     ul.appendChild(li);
   });
   panel.appendChild(ul);
@@ -2075,6 +2095,16 @@ function renderCitation(data, container) {
 
   wrapper.appendChild(btn);
   wrapper.appendChild(panel);
+  container.appendChild(wrapper);
+}
+function renderKbCitation(data, container) {
+  // Simple green badge — no file paths exposed to the user.
+  const wrapper = document.createElement('div');
+  wrapper.className = 'mt-2 inline-block';
+  const badge = document.createElement('span');
+  badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 border border-emerald-200 rounded-full text-[10px] font-bold text-emerald-700';
+  badge.textContent = '📚 Knowledge Base';
+  wrapper.appendChild(badge);
   container.appendChild(wrapper);
 }
 function renderThinking(data, container) {

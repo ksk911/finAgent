@@ -454,6 +454,29 @@ async def _translate_acp_event(translator: EventTranslator, event: ACPEvent):
                 yield f"[ACTION:{ui_component}] {_json.dumps(ui_data)}"
                 return
 
+            # Native kiro-cli web_search: {"items": [{"Json": {"results": [{"url":..., "title":..., "domain":...}]}}]}
+            # kiro-cli enforces this JSON structure at the ACP contract level — we just read it.
+            if not ui_component and "items" in output:
+                items = output.get("items")
+                if isinstance(items, list) and items:
+                    first_item = items[0]
+                    if isinstance(first_item, dict):
+                        json_block = first_item.get("Json")
+                        if isinstance(json_block, dict) and "results" in json_block:
+                            results = json_block.get("results")
+                            if isinstance(results, list) and results:
+                                web_ui_data = [
+                                    {
+                                        "url": r.get("url"),
+                                        "source": r.get("domain") or r.get("title") or r.get("url"),
+                                    }
+                                    for r in results
+                                    if isinstance(r, dict) and r.get("url")
+                                ]
+                                if web_ui_data:
+                                    yield f"[ACTION:CITATION] {_json.dumps(web_ui_data)}"
+                                    return
+
         # Emit status (skip "completed" — it's noise between steps)
         if status:
             if status == "completed":

@@ -162,6 +162,42 @@ class TestToolCall:
         result = await _collect(translator.translate(_async_iter(events)))
         assert result == ["[ACTION_STATUS] Analyzing fund performance..."]
 
+    @pytest.mark.asyncio
+    async def test_tool_call_think(self, translator):
+        """tool_call with 'think' title emits [ACTION_STATUS] with 'Thinking...'."""
+        events = [
+            {
+                "method": "session/update",
+                "params": {
+                    "update": {
+                        "sessionUpdate": "tool_call",
+                        "toolCallId": "tc_think",
+                        "title": "Running: @arth-tools/think",
+                    }
+                },
+            },
+        ]
+        result = await _collect(translator.translate(_async_iter(events)))
+        assert result == ["[ACTION_STATUS] Thinking..."]
+
+    @pytest.mark.asyncio
+    async def test_tool_call_knowledge_search(self, translator):
+        """tool_call with 'knowledge_search' title emits [ACTION_STATUS] with 'Searching knowledge base...'."""
+        events = [
+            {
+                "method": "session/update",
+                "params": {
+                    "update": {
+                        "sessionUpdate": "tool_call",
+                        "toolCallId": "tc_ks",
+                        "title": "Running: @arth-tools/knowledge_search",
+                    }
+                },
+            },
+        ]
+        result = await _collect(translator.translate(_async_iter(events)))
+        assert result == ["[ACTION_STATUS] Searching knowledge base..."]
+
 
 # --- Tests: tool_call_chunk ---
 
@@ -660,3 +696,5 @@ class TestClearState:
 
         translator.clear()
         assert translator.get_ui_payload("tc_clear") is None
+
+

@@ -280,15 +280,22 @@ class TestACPMessagePersistence:
         from finagent.kiro.conversation import SessionResult
         import finagent.api.chat as chat_mod
 
-        # Track whether save_message was called
+        # Track whether save_message OR update_message was called
         saved_messages = []
-        original_save = __import__("finagent.storage.message_ops", fromlist=["save_message"]).save_message
+        original_save = __import__("finagent.storage.message_ops", fromlist=["save_message"]).save_message  
+        original_update = __import__("finagent.storage.message_ops", fromlist=["update_message"]).update_message
 
         def tracking_save(conversation_id, role, content, meta=None):
-            saved_messages.append({"conversation_id": conversation_id, "role": role, "content": content})
+            saved_messages.append({"conversation_id": conversation_id, "role": role, "content": content})   
             return original_save(conversation_id, role, content, meta)
-
+            
+        def tracking_update(msg_id, content, meta=None):
+            # For testing, we just track the content being appended
+            saved_messages.append({"role": "assistant", "content": content})
+            return original_update(msg_id, content, meta)
+    
         monkeypatch.setattr("finagent.storage.message_ops.save_message", tracking_save)
+        monkeypatch.setattr("finagent.storage.message_ops.update_message", tracking_update)
 
         # Mock ACPManager
         mock_mgr = MagicMock()

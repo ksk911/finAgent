@@ -30,4 +30,5 @@ from finagent.mcp_server.tools import nps_lookup  # noqa: F401
 from finagent.mcp_server.tools import mf_overlap  # noqa: F401
 from finagent.mcp_server.tools import tax_tools  # noqa: F401
 from finagent.mcp_server.tools import parse_docs  # noqa: F401
-
+from finagent.mcp_server.tools import knowledge_search  # noqa: F401
+from finagent.mcp_server.tools import think  # noqa: F401

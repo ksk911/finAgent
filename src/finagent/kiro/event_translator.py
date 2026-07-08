@@ -23,6 +23,8 @@ _TOOL_FRIENDLY_TITLES: dict[str, str] = {
     "portfolio_view": "Looking up your portfolio",
     "goal_manage": "Updating your goals",
     "profile_collect": "Saving your details",
+    "think": "Thinking",
+    "knowledge_search": "Searching knowledge base",
 }
 
 # Patterns that indicate internal ACP events not meant for users
@@ -253,15 +255,23 @@ class EventTranslator:
             yield f"[ACTION_STATUS] {friendly}..."
 
     async def _handle_tool_call(self, update: dict) -> AsyncIterator[str]:
-        """R7.4: tool_call with status → emit [ACTION_STATUS]."""
+        """R7.4: tool_call with status → emit [ACTION_STATUS].
+
+        For native kiro-cli tools like web_search, the rawOutput with search
+        results is included directly on the tool_call event. We extract it here
+        to emit a CITATION event to the frontend.
+        """
         title = update.get("title")
         status = update.get("status")
+        tool_call_id = update.get("toolCallId", "")
 
-        # Use status if available, fall back to title
+        # Emit user-friendly status first
         raw = status or title
         friendly = _friendly_title(raw)
         if friendly:
             yield f"[ACTION_STATUS] {friendly}..."
+
+
 
     async def _handle_tool_call_update(self, update: dict) -> AsyncIterator[str]:
         """R7.3, R7.4: tool_call_update → emit [ACTION:component] or [ACTION_STATUS].
@@ -281,15 +291,18 @@ class EventTranslator:
             ui_component = output.get("ui_component")
             ui_data = output.get("ui_data")
 
+
             if ui_component and ui_data:
                 # R7.3: Emit [ACTION:{component}] {json(ui_data)}
                 yield f"[ACTION:{ui_component}] {json.dumps(ui_data)}"
 
                 # Track for stripping from model context (R5.5)
-                self._tool_ui_payloads[tool_call_id] = {
-                    "ui_component": ui_component,
-                    "ui_data": ui_data,
-                }
+                # But don't strip native web_search results because the model needs them!
+                if "items" not in output:
+                    self._tool_ui_payloads[tool_call_id] = {
+                        "ui_component": ui_component,
+                        "ui_data": ui_data,
+                    }
                 return
 
         # R7.4: Emit status message if present
